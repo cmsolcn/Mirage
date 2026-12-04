@@ -1,0 +1,35 @@
+# Mirage sources.yaml 示例（design §6.2）。严格解析：未知字段会报错。
+# 安装后权限 0600，属主 root；不要提交真实订阅地址到版本库。
+version: 1
+
+source:
+  type: subscription            # v0.1 唯一取值
+  url: "https://panel.example.com:2096/mihomo/SUB_ID"
+  # 也可以拆开写（二选一，同时给 url 时以 url 为准并警告）：
+  # panel_url: "https://panel.example.com:2096"
+  # sub_id: "SUB_ID"
+  timeout: 20s                  # 连接+读取总超时
+  retries: 2                    # 仅对网络错误/5xx 重试
+  user_agent: "mirage/0.1"      # 可选；默认 mirage/<version>
+  allow_insecure_http: false    # http:// 且非 loopback 时必须显式 true，否则拒绝
+
+mihomo:
+  binary: "mihomo"              # PATH 查找或绝对路径
+  config_path: "/etc/mihomo/config.yaml"
+  group: "mihomo"               # live config 属组（存在则 chown root:<group>）
+
+validate:
+  timeout: 10s                  # `mihomo -t` 超时
+
+reload:
+  mode: controller              # controller | none（none 表示只写文件）
+  timeout: 10s
+  probe:
+    controller: true            # GET /version 必做
+    connectivity:
+      enabled: false            # 默认关闭：避免受限网络/上游抖动导致误回滚
+      url: "http://www.gstatic.com/generate_204"
+      timeout: 8s
+
+state:
+  dir: "/var/lib/mirage"

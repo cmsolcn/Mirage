@@ -1,0 +1,21 @@
+# M4 集成 golden 用补丁（合成内容）：演示按名称/协议匹配并补齐/删除节点字段。
+# 注意：POC-2 实测本机面板 Reality 字段已齐全，真实 patches.yaml 可保持空规则；
+# 这里仅为覆盖补丁引擎路径（design §6.4/§6.6）。
+version: 1
+patches:
+  # 3x-ui 某些版本不输出 flow/MLKEM 字段时由补丁补齐。
+  - name: reality-mlkem
+    match:
+      type: vless
+      name: "node-c3d4"
+    set:
+      flow: xtls-rprx-vision
+      reality-opts.public-key: ZmFrZS1wdWJsaWMta2V5
+      reality-opts.short-id: "0123abcd"
+      reality-opts.support-x25519mlkem768: true
+  # 删除不再需要的旧字段（演示 delete no-op 语义：路径不存在时跳过）。
+  - name: drop-legacy
+    match:
+      name: "^node-a1b2"
+    delete:
+      - reality-opts.short-id

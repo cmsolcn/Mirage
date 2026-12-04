@@ -1,0 +1,544 @@
+# Mirage 开发计划（v0.1）
+
+> 状态：M8 发布准备完成（owner/LICENSE/VPS 已确认），待用户 VPS 真机验收后打 v0.1.0 tag · 最后更新 2026-12-04
+>
+> 配套文档：[设计方案（事实来源）](design.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
+>
+> 原则：**文档驱动、小步提交、每个里程碑可独立验证、不引入未验证依赖**。
+> 每个里程碑结束时必须能运行一条可复现的验收命令；验收证据（命令 + 输出摘要）记录在本文对应小节。
+> 涉及行为变更时，先改 `docs/design.md`，再改代码。
+
+---
+
+## 1. 里程碑总览
+
+| 里程碑 | 交付物 | 验收方式 | 依赖 | 状态 |
+|---|---|---|---|---|
+| **M0** | 方案、开发计划、AGENTS.md、本地 git 骨架 | 文档链接有效；`git log` 可见提交 | — | ✅ 完成 |
+| **M1** | Go 工具链、CLI 骨架、配置加载与校验 | `go build`、`mirage version`、坏配置退出 65 | M0 | ✅ 完成（0ae3b40） |
+| **M2** | 订阅拉取（HTTP）与本地解析 | 假面板单测覆盖 200/401/404/5xx/超时；`sync --dry-run` 打印 base（M3 起为渲染后的候选） | M1 | ✅ 完成（f2c222c） |
+| **M3** | 合并引擎（overlay + 指令 + 默认分组） | golden 测试全绿；两次渲染字节一致 | M2 | ✅ 完成（4dee1f8） |
+| **M4** | 补丁引擎（Reality 适配） | 表驱动单测；非法正则 65；顺序覆盖语义 | M3 | ✅ 完成（405c898） |
+| **M5** | 本地校验 + `mihomo -t` + 原子写 + 全链路 dry-run | 假二进制注入 0/1 退出码测试；失败时 live 不变 | M4 | 未开始 |
+| **M6** | 热重载、探测、回滚、状态与幂等 | 失败矩阵每行有测试；假 controller 注入失败可回滚 | M5 | ✅ 完成（19e42a8） |
+| **M7** | init/status/rollback、systemd units、install.sh | `init` 产物合法；`systemd-analyze verify`；install 幂等 | M6 | ✅ 完成（0498120） |
+| **M8** | 真机验收、POC 回填、README/CHANGELOG、v0.1.0 tag | 发布验收清单全过（§7） | M7 + POC | ⏳ 待用户 VPS 真机验收（发布准备已就绪） |
+
+> 时间线不是重点：M1–M6 每步都可独立运行/回滚；任何一步卡住不阻塞前面成果的可用性。
+
+---
+
+## 2. 里程碑详情
+
+### M0 文档与仓库骨架（已完成）
+
+任务：
+
+- [x] 方案文档 `docs/design.md`（架构、D1–D11 决策、配置模型、流水线、安全、POC 清单）
+- [x] 开发计划 `docs/plan.md`（本文件）
+- [x] 协作者公约 `AGENTS.md`
+- [x] 用户向 `README.md` 骨架
+- [x] 本地 git 初始化（`main` 分支，无 remote）
+
+验收证据：
+
+```
+$ git log --oneline
+初提交  docs: 初始化方案、开发计划与 AGENTS.md
+$ ls docs AGENTS.md README.md .gitignore
+```
+
+### M1 Go 工具链、CLI 骨架与配置加载
+
+交付：
+
+- 安装 Go 1.24+（开发机 Debian 13：`apt-get install golang-go`，已验证候选 1.24；备选官方 tarball）。
+- `go mod init github.com/cmsolcn/mirage`（owner=cmsolcn，2026-12-04 确认）；`go 1.24`；依赖仅 `gopkg.in/yaml.v3`；`CGO_ENABLED=0`。
+- 目录骨架：`cmd/mirage`、`internal/{app,cli,config,log,model,version}`（后续功能包在 M2–M6 按 design §4.3 补充）。
+- CLI 骨架：子命令 `init / sync / status / rollback / version` 的解析、`--help`、退出码映射（64/65/71 等）。
+- `internal/config`：`sources.yaml` / `overlay.yaml` / `patches.yaml` 的严格解析（`KnownFields`）、默认值、绝对路径校验、时长解析、错误信息带文件名与行号。
+- `internal/log`：`slog` 初始化、级别、脱敏帮助函数（先实现 `RedactURL` / `RedactSecret` 的单测）。
+- `Makefile`：`build / test / vet / fmt / lint / clean`。
+- 单测：配置解析成功/失败矩阵；CLI 参数错误退出 64；`mirage version` 输出含版本与 commit。
+
+验收：
+
+```bash
+go build ./... && go vet ./... && go test ./...
+./mirage version
+./mirage sync --dir /nonexistent; echo $?    # 65 或 71，信息清晰
+gofmt -l .                                   # 空
+```
+
+风险：无重大风险；Go 安装失败可用官方 tarball。
+
+验收证据（2026-12-04，commit `0ae3b40`）：
+
+```
+$ make check
+ok  github.com/cmsolcn/mirage/internal/app      0.003s
+ok  github.com/cmsolcn/mirage/internal/cli      0.003s
+ok  github.com/cmsolcn/mirage/internal/config   0.006s
+ok  github.com/cmsolcn/mirage/internal/log      0.001s
+$ ./mirage version
+mirage 0.1.0-dev (commit d60cda3, built 2026-12-04T09:19:45Z)
+$ ./mirage sync --dir /nonexistent; echo $?
+71
+```
+
+### M2 订阅拉取
+
+交付：
+
+- `internal/fetch`：HTTP GET、总超时、有限重试（网络/5xx）、响应体上限 3 MiB、`Content-Type` 容错、响应头提取（`Profile-Update-Interval`、`Subscription-Userinfo`）。
+- 错误分类（design §7.2）：401/403/404 → 69；超时/5xx → 75；HTML/非 YAML/空 `proxies` → 69；URL 脱敏。
+- `internal/app`：`sync` 实现到"拉取 + 解析 + L1 基础检查"为止；`--dry-run` 把 base YAML 打到 stdout（日志走 stderr；M3 起改为输出合并后的候选配置）。
+- 测试：`httptest` 假面板；合成订阅 fixture（含 vless/reality 节点，假 UUID、example.com）。
+- 记录 POC-1 输出作为 fixture 参考（脱敏后入库 `internal/testdata/subscription.sample.yaml`）。
+- 按 POC-1 实测（design §12.2）构造 fixture：base 仅含 `proxies`/`proxy-groups`/`rules`，节点名带流量后缀；响应头含 `Profile-Update-Interval` 与 `Subscription-Userinfo`。
+
+验收：
+
+```bash
+go test ./internal/fetch/... ./internal/app/...
+./mirage sync --dry-run --dir /tmp/mirage-test   # 需要伪造 sources.yaml
+```
+
+风险：真实 3x-ui 输出与合成 fixture 差异 → 尽早执行 POC-1 并回填 fixture（每次差异都会暴露合并逻辑假设错误）。
+
+验收证据（2026-12-04，commit `f2c222c`）：
+
+```
+$ make check
+ok  github.com/cmsolcn/mirage/internal/app      0.005s
+ok  github.com/cmsolcn/mirage/internal/cli      0.013s
+ok  github.com/cmsolcn/mirage/internal/fetch    0.253s
+$ ./mirage sync --dir /tmp/m2dir --dry-run | wc -c
+502
+$ # 真实订阅（脱敏记录）：200、502 B、1 proxy、interval=12h，退出码 0
+$ # 真实面板错误路径 404 → 69；本地连接拒绝（重试后）→ 75
+```
+
+注：M2 阶段 `sync` 尚未接下发流水线，非 `--dry-run` 成功拉取后返回 70 并提示 M3–M6 边界；`--dry-run --output` 以 0600 写候选文件。
+
+### M3 合并引擎
+
+交付：
+
+- `internal/merge`：
+  - 深合并（map 递归 / 数组替换 / overlay 覆盖标量）；
+  - 指令：`prepend/append-rules`、`prepend/append-proxies`、`prepend/append-proxy-groups`；
+  - 禁止键检查（overlay 中 `proxies`、`proxy-providers` → 65）；
+  - 占位填充（`[]` 与 `*`/`$ALL` → 节点名单，design §6.7）；
+  - 默认分组生成（D9）、默认规则生成；
+  - 悬空引用检查（rules 引用不存在的分组/节点 → 78）。
+- 渲染器：确定性 YAML 输出（D11）；同一输入渲染两次字节一致。
+- golden 测试：`internal/merge/testdata/*.golden.yaml` 覆盖指令组合、类型冲突、缺失键、空 proxies。
+
+验收：
+
+```bash
+go test ./internal/merge/... -run . -count=1
+# 同一 fixture 连续渲染两次 diff 为空
+```
+
+风险：数组语义边界（用户期望"追加"却写了覆盖）→ 报错信息必须给出"改用 prepend/append 指令"的修复建议（merge.go 中重名节点提示已显式给出该建议）。
+
+验收证据（2026-12-04，commit `4dee1f8`）：
+
+```
+$ make check
+ok  github.com/cmsolcn/mirage/internal/app      0.006s
+ok  github.com/cmsolcn/mirage/internal/cli      0.010s
+ok  github.com/cmsolcn/mirage/internal/merge    0.004s
+$ go test ./internal/merge/... -run TestMergeDeterministic -count=5
+ok  github.com/cmsolcn/mirage/internal/merge
+$ # golden 5 份：minimal / defaults / full / placeholders / anchor
+$ # 真实订阅 dry-run：200、502 B、1 proxy → 候选 564 B；mihomo -t 通过，退出码 0
+$ # 断言：同输入两次 Render 字节一致；锚点 fixture 渲染无 &/* 残留
+```
+
+### M4 补丁引擎
+
+交付：
+
+- `internal/patch`：规则编译（非法正则 → 65）、`match` AND 语义、`set` 点路径、`delete` 点路径、按顺序覆盖、空 match 警告。
+- 按 POC-2 结果落定 `deploy/patches.example.yaml` 模板：默认留空（该面板 Reality 字段齐全），注释中保留 Reality 缺失时启用补齐的示例。
+- 与 merge 的集成测试：base + overlay + patches → 预期 candidate（golden）。
+
+验收：
+
+```bash
+go test ./internal/patch/... ./internal/merge/...
+# golden 中 reality 节点含 support-x25519mlkem768 / udp 等目标字段
+```
+
+风险：POC-2 已回填（design §12.3）：测试面板无需 patch，模板留空但引擎能力保留；golden 仍须覆盖 set/delete/顺序覆盖，以便其他面板缺失字段时直接启用模板。
+
+状态：✅ 完成（commit `405c898`）。
+
+验收证据（2026-12-04）：
+
+```
+$ go test ./internal/patch/... ./internal/merge/... -count=1
+ok  github.com/cmsolcn/mirage/internal/patch
+ok  github.com/cmsolcn/mirage/internal/merge
+$ make check
+ok  github.com/cmsolcn/mirage/internal/{app,cli,config,fetch,log,merge,patch}  # gofmt 干净
+$ ./mirage sync --dir <临时目录> --dry-run --output candidate.yaml   # 真实订阅，临时目录已清理
+拉取订阅成功 http_status=200 bytes=502 profile_update_interval_hours=12 proxy_count=1
+候选配置已写出 bytes=564；exit=0
+$ mihomo -t -f candidate.yaml
+configuration file ... test is successful
+```
+
+集成 golden：`internal/app/testdata/m4/{overlay,patches,candidate.golden}.yaml`（merge+patch+render 全链路，含 Reality 字段补齐与 delete）。
+
+### M5 校验、原子写与全链路 dry-run
+
+交付：
+
+- `internal/validate`：L1 检查清单（design §9.1）；`mihomo -t -f <tmp>` 调用（超时、stderr 截断、退出码映射 78）；二进制解析顺序；环境错误 71。
+- `internal/fsutil`：同目录临时文件、写入、`chmod 0640`、`chown root:mihomo`（组不存在则警告）、`fsync` 文件与目录、`rename` 原子替换。
+- `sync` 全链路（写临时 + 内核校验 + 原子替换），`--dry-run` 不写 live；失败时 live 字节不变（测试断言）。
+- 测试用 stub `mihomo` 脚本（返回 0/1/超时）；可选：真实 mihomo 二进制本地跑 POC-3。
+
+验收：
+
+```bash
+go test ./internal/validate/... ./internal/fsutil/... ./internal/app/...
+# 注入 -t 失败：退出 78；live config 文件 hash 前后一致
+```
+
+风险：POC-3 已回填（design §12.4/§12.7）：`-t -f` 可用、`-d` 可选；live config 必须位于 mihomo `-d` 目录内（SAFE_PATHS 限制）。不同版本差异仍需在 M8 兼容表中记录。
+
+验收证据（2026-12-04，commit `cc0b4de`）：
+
+```
+$ make check
+CGO_ENABLED=0 go build ./...
+go vet ./...
+go test ./... -count=1
+ok  github.com/cmsolcn/mirage/internal/app      0.010s
+ok  github.com/cmsolcn/mirage/internal/cli      0.215s
+ok  github.com/cmsolcn/mirage/internal/fsutil   0.002s
+ok  github.com/cmsolcn/mirage/internal/validate 0.034s
+$ ./mirage sync --dir /tmp/m5-smoke       # 真实订阅 + mihomo v1.19.34（临时目录，用后删除）
+exit=0
+live /tmp/m5-smoke/config.yaml  权限 0640
+/tmp/mirage-poc/mihomo -d /tmp/m5-smoke -t -f /tmp/m5-smoke/config.yaml
+  -> configuration file ... test is successful
+内核校验失败注入（stub mihomo 退出 1）：退出码 78，live 字节不变，临时文件已删除
+```
+
+注：本机无 `mihomo` 属组时按 design §8 约定告警并跳过 `chown`（冒烟输出含该 WARN）。
+
+### M6 热重载、探测、回滚、状态与幂等
+
+交付：
+
+- `internal/deploy`：controller 客户端（`PUT /configs?force=true`、`GET /version`、Bearer secret）、可选连通性探测（经 mixed-port）、自动回滚（§8.2）、`reload_pending` 处理。
+- `internal/state`：`state.json` 原子读写、`flock` 排它锁、`no-op` 判定（D10）、`last-good` 更新规则（§8.1）。
+- `--no-reload` 语义（§7.3）与开机路径。
+- POC-3 已回填：`PUT /configs` 的 `path` 必须位于 mihomo `-d` home 内；重载返回 4xx/5xx 一律按失败回滚。
+- 假 controller（`httptest`）覆盖失败矩阵：重载 400/超时/回滚失败/controller 不可达/probe 失败/锁竞争。
+
+验收：
+
+```bash
+go test ./internal/deploy/... ./internal/state/... ./internal/app/... -count=1
+# 对照 design §7.1 失败矩阵，每行有对应测试
+```
+
+风险：回滚路径本身出错 → 必须有"回滚失败 = 70 + 明确日志"测试；不能只测 happy path。
+
+实现备注：
+
+- 退出码：no-op = 0、`--no-reload` 成功 = 0（`reload_pending=true`）、重载/探测失败且回滚成功 = 75、回滚失败 = 70、锁竞争 = 75（跳过本次）、缺少 `external-controller`/`secret` = 65。
+- `--dry-run` 不触 controller、不写 live、不动 state；mihomo 不可用时降级为仅 L1 并警告（design §7.4）。
+- `--force` 跳过 no-op；`reload.mode=none` 与 `--no-reload` 同义。
+- 连通性探测默认关闭（design §9.3）；开启时经 `127.0.0.1:<mixed-port>` 访问 probe.url。
+
+验收证据（2026-12-04，commit `19e42a8`）：
+
+```bash
+$ make check
+ok  github.com/cmsolcn/mirage/internal/app      0.026s
+ok  github.com/cmsolcn/mirage/internal/cli      0.388s
+ok  github.com/cmsolcn/mirage/internal/deploy   0.006s
+ok  github.com/cmsolcn/mirage/internal/state    0.004s
+# 其余包略，全部通过；gofmt -l . 为空
+
+# 真实环境（mihomo v1.19.34 + 真实订阅；临时目录已清理）：
+$ ./mirage sync --dir /tmp/m6-smoke/input ; echo $?
+0    # 首次：1 node / 502B → L1 + mihomo -t 通过 → live 773B 0640 → PUT /configs 204 → 探测 v1.19.34
+$ ./mirage sync --dir /tmp/m6-smoke/input ; echo $?
+0    # 二次：sha 未变 + controller 健康 → no-op，未重载
+$ kill <mihomo>; ./mirage sync --dir /tmp/m6-smoke/input ; echo $?
+70   # 热重载与回滚重载均连接失败：退出 70，live 字节未变，state last_result=error
+```
+
+### M7 init、status、rollback 与 systemd 交付
+
+交付：
+
+- `mirage init`：交互式 + `--non-interactive`（flags: `--panel-url/--sub-id/--url/--mihomo/--dir/--force`）；生成 `sources.yaml`（0600，含随机 controller secret 的 overlay 模板）、`overlay.yaml`、`patches.yaml`；已存在时拒绝覆盖除非 `--force`。
+- `mirage status`：人类可读 + `--json`（schema 稳定，与 state.json 对齐）；controller 在线探测（超时短，不阻塞）。
+- `mirage rollback`：恢复 last-good 并重载，打印结果。
+- `deploy/`：`mirage-sync.service`、`mirage-sync.timer`、`mihomo.service.example`、`sources.example.yaml`、`overlay.example.yaml`、`patches.example.yaml`。
+- `scripts/install.sh`：`set -euo pipefail`；安装二进制到 `/opt/mirage`；创建目录与权限；安装 units；可选 `--init`；幂等；提供 `--uninstall` 说明。
+- `systemd-analyze verify` 校验 unit；shellcheck（若可用）。
+
+验收：
+
+```bash
+./mirage init --non-interactive --url https://example.com/mihomo/FAKE --dir /tmp/mirage-init
+./mirage status --json --dir /tmp/mirage-init | jq .schema
+systemd-analyze verify deploy/mirage-sync.service deploy/mirage-sync.timer
+bash -n scripts/install.sh
+```
+
+风险：init 覆盖用户已有配置 → 默认拒绝 + `--force` 二次确认；install.sh 改系统文件需要 root，文档写明。
+
+验收证据（2026-12-04，commit `0498120`）：
+
+```text
+$ ./mirage init --non-interactive --url https://panel.example.com:2096/mihomo/FAKE --dir /tmp/mirage-m7
+初始化完成：/tmp/mirage-m7
+  created  /tmp/mirage-m7/sources.yaml
+  created  /tmp/mirage-m7/overlay.yaml
+  created  /tmp/mirage-m7/patches.yaml
+# 三者权限均为 0600；overlay 含 32 位随机 hex secret
+
+$ ./mirage status --dir /tmp/mirage-m7 --json
+{
+  "schema": 1,
+  "reload_pending": false,
+  "source": {},
+  "controller": {},
+  "mihomo": {"validate_ok": false}
+}
+$ echo $?
+0
+
+$ ./mirage rollback --dir /tmp/mirage-m7; echo $?
+71   # 尚无 last-good（首装）
+
+$ make check
+ok  github.com/cmsolcn/mirage/internal/app     0.032s
+ok  github.com/cmsolcn/mirage/internal/cli     0.441s
+ok  github.com/cmsolcn/mirage/internal/deploy  0.007s
+ok  github.com/cmsolcn/mirage/internal/state   0.003s
+ok  github.com/cmsolcn/mirage/internal/validate 0.043s
+# 其余包同样 ok；gofmt 无输出
+
+$ bash -n scripts/install.sh && echo syntax-ok
+syntax-ok
+
+# systemd-analyze verify 要求 ExecStart 路径存在；以临时副本替换路径后验证通过：
+$ systemd-analyze verify /tmp/mirage-verify/mirage-sync.service \
+    /tmp/mirage-verify/mirage-sync.timer /tmp/mirage-verify/mihomo.service; echo $?
+0
+```
+
+说明：`init` 的交互模式另有测试覆盖（stdin 两行 → 合成 `https://<panel>/mihomo/<sub-id>`）；`status --json` 直接序列化 `state.json` 结构（schema 1），字段与 state.json 对齐。
+
+### M8 真机验收与 v0.1 发布
+
+交付：
+
+- 执行 POC-1 ~ POC-5 并回填 `design.md §12.7`。
+- 真机安装演练：全新环境从 `install.sh` 到 timer 首次成功；重启机器验证 `ExecStartPre` 路径。
+- 故障演练（design §12.6）全部通过。
+- 文档：README（安装/快速开始/配置说明/故障排查）、CHANGELOG.md、LICENSE（待用户确认，建议 MIT）。
+- 打本地 annotated tag `v0.1.0`（不 push）。
+
+当前进度（2026-12-04）：
+
+- ✅ 已完成：`scripts/e2e-real.sh`（默认关闭 TUN、沙箱目录、含故障演练；`--geodata` 支持 geodata 预置/自动探测，缺失时沙箱降级替换 GEOIP 规则）；README 用户文档重写（含 geodata 故障排查）；CHANGELOG.md；`docs/release-checklist.md`（gate 逐项状态、发布步骤、沙箱环境与限制）；`make check` 全绿；错误码矩阵 18/18 PASS（sync/status/rollback，真实二进制 + 真实 mihomo，假面板/假 controller）。 另：跨架构 linux/amd64、linux/arm64 静态交叉构建通过，`go test -race ./...` 全绿。 `install.sh` 全流程 sandbox（mount namespace + stub systemctl）验证通过：首装 `--init` 生成 3 个 0600 输入、重复安装幂等、`--enable`、`--uninstall` 保留配置。 另在假环境（stub systemctl + 真实 mihomo + 假面板）用安装产物跑通 `install.sh --init`→`sync --no-reload`→启动 mihomo→完整 sync（reloaded）→no-op→`status`→`rollback` 全链路（沙箱关闭 TUN）。
+- 🔍 本地验收实例（2026-12-04）：应要求启动真实订阅 + mihomo v1.19.34 实例，Web 面板（metacubexd）/controller 在线、sync/热重载/no-op 证据已记录（[release-checklist](release-checklist.md)），等待用户反馈验收结果。
+- ✅ 2026-12-04 用户确认：VPS 为 **Debian 12 arm64**（用户自行跑脚本）、面板验收通过、LICENSE=**MIT**、GitHub owner=`cmsolcn`；module path 已全仓库替换为 `github.com/cmsolcn/mirage`，新增 MIT `LICENSE` 与 GitHub Actions CI，README 更新仓库地址/平台/许可证。
+- ⏳ 阻塞（需用户执行）：POC-4 TUN 真机冒烟、真机安装→重启→timer 连续 2 次、真机故障演练（用户执行 `scripts/e2e-real.sh` 后回填）；GitHub 仓库创建与 `git push`/tag 需用户在 GitHub 侧执行（本环境无凭据）。因此**未打 tag**、未编造真机结论。
+
+验收证据：
+
+```bash
+$ make check
+ok  github.com/cmsolcn/mirage/internal/app    ...   # 12 个包全绿，gofmt 无输出
+
+$ bash -n scripts/install.sh scripts/e2e-real.sh; echo $?
+0
+
+$ scripts/e2e-real.sh --url <假面板> --mihomo /tmp/mirage-poc/mihomo
+... e2e-real: PASS=13 FAIL=0
+# 覆盖：dry-run + 真实 mihomo -t、--no-reload 首写 live、controller 就绪、
+# 完整重载 sync、第二次 no-op、面板不可达 75 且 live 不变、--no-reload 失败 0、恢复一致、无 secret 泄露
+
+$ systemd-analyze verify <临时副本，ExecStart 指向现有二进制>; echo $?
+0
+
+# 沙箱错误码矩阵（/tmp/matrix.sh，18 项）：--no-reload 0/69、坏 YAML 69 且 live 不变、
+# 404→69、500→75、dry-run 降级 0、--output 用法 64、status 坏 state→71、
+# rollback 无 last-good→71、controller 不可达→70（回滚失败需人工介入）、锁占用→75
+== matrix PASS=18 FAIL=0 ==
+# 注：沙箱无 geodata，矩阵把 GEOIP 规则换为 IP-CIDR，避免 mihomo -t 联网下载 MMDB 超时；
+# 真实环境请预置 geodata 或使用 e2e-real.sh --geodata。
+
+$ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o /tmp/mirage-arm64 ./cmd/mirage
+$ file /tmp/mirage-arm64   # ELF aarch64, statically linked
+$ CGO_ENABLED=1 go test -race ./... -count=1   # 全绿
+
+$ unshare -m bash -c '<stub systemctl>; bash scripts/install.sh --init ...; bash scripts/install.sh; bash scripts/install.sh --uninstall'
+# 首装生成 3 个 0600 输入；幂等安装保留用户修改；--enable 调 systemctl；卸载删除 units 保留配置
+```
+
+验收：见 §7 发布 gate；真机记录模板见 [`docs/release-checklist.md`](release-checklist.md)。
+
+---
+
+## 3. 规划仓库结构
+
+```
+Mirage/
+├── AGENTS.md
+├── README.md
+├── LICENSE                  # M8 确定
+├── CHANGELOG.md             # M8
+├── Makefile                 # M1
+├── go.mod / go.sum          # M1
+├── cmd/
+│   └── mirage/main.go       # M1
+├── internal/
+│   ├── cli/                 # 子命令与参数（M1/M7）
+│   ├── app/                 # 流水线编排（M2–M6）
+│   ├── config/              # 输入加载与校验（M1）
+│   ├── fetch/               # 订阅 HTTP 拉取（M2）
+│   ├── merge/               # 深合并/指令/默认分组（M3）
+│   ├── patch/               # 节点补丁（M4）
+│   ├── validate/            # L1 + mihomo -t（M5）
+│   ├── deploy/              # 原子写/重载/探测/回滚（M5–M6）
+│   ├── state/               # state.json/锁/幂等（M6）
+│   ├── fsutil/              # 原子文件工具（M5）
+│   ├── log/                 # slog 与脱敏（M1）
+│   ├── version/             # 版本注入（M1）
+│   ├── model/               # 共享类型（M1）
+│   └── testdata/            # 合成 fixture（M2+）
+├── deploy/
+│   ├── mirage-sync.service
+│   ├── mirage-sync.timer
+│   ├── mihomo.service.example
+│   ├── sources.example.yaml
+│   ├── overlay.example.yaml
+│   └── patches.example.yaml
+├── scripts/
+│   ├── install.sh           # M7
+│   └── e2e-real.sh          # M8（手动，真实环境）
+└── docs/
+    ├── design.md
+    └── plan.md
+```
+
+## 4. 测试策略
+
+| 层级 | 范围 | 工具 | 运行时机 |
+|---|---|---|---|
+| 单元测试 | merge/patch/config/state/fsutil/log 等纯逻辑 | `go test`，表驱动 + golden | 每次提交 |
+| 集成测试 | fetch/app/validate/deploy：假面板 + 假 controller + stub mihomo + `t.TempDir()` | `httptest`、`exec` 指向临时脚本 | 每次提交 |
+| 端到端（本地） | `mirage init` → `mirage sync --dry-run` → 完整 sync（假 controller、stub 内核） | `go test ./internal/app`；`scripts/e2e-real.sh` 沙箱模式 | 里程碑结束 |
+| 真机 E2E | 真实 3x-ui + mihomo + TUN | `scripts/e2e-real.sh`（手动，需 POC 环境） | M8 / 发布前 |
+
+规则：
+
+- 单元/集成测试**不得**访问真实网络、真实面板、真实 `/etc` 或真实 mihomo 进程。
+- 外部副作用（HTTP、exec、文件、时钟）通过接口注入；生产实现与测试实现同名不同包。
+- golden 文件更新必须人工 review diff（脚本提供 `-update` flag）。
+- 一次只测一个行为；失败信息必须能定位到步骤。
+
+## 5. Git 与提交节奏
+
+- 本地仓库，`main` 分支直进（单人项目）；大改动用 `feature/<name>` 分支。
+- 每个任务一个提交；提交信息 Conventional Commits（`feat/fix/docs/test/refactor/chore`），中文描述可用。
+- 提交前必须通过：`go build ./... && go vet ./... && go test ./... && gofmt -l .`（空输出）。
+- 不配置 remote、不 push；用户确认正式版后自行上传 GitHub。
+- M8 打 `v0.1.0` annotated tag。
+- 版本号来源通过 `-ldflags -X` 注入；`mirage version` 输出 `version / commit / build date`。
+
+## 6. 风险登记
+
+| # | 风险 | 概率 | 影响 | 缓解 |
+|---|---|---|---|---|
+| R1 | 3x-ui 订阅输出字段/结构漂移，merge 假设失效 | 中 | 高 | POC-1 尽早；订阅解析保持 `map[string]any` 前向兼容；golden 定期用真实输出复核 |
+| R2 | Reality/MLKEM 字段缺失或版本不兼容 | 中 | 高 | POC-2/3；patch 引擎兜底；文档记录已验证版本 |
+| R3 | 误回滚（探测误判把好配置换回旧配置） | 中 | 中 | 连通性探测默认关闭；回滚仅由重载失败触发；`status` 可见 |
+| R4 | 文件权限/属组错误导致 mihomo 无法读配置 | 低 | 高 | 显式 chmod/chown + 集成测试断言；POC-4 真机验证 |
+| R5 | 回滚路径自身失败导致断网 | 低 | 高 | 回滚失败退出 70 + 明确恢复命令；last-good 仅在成功后被覆盖；M8 演练 |
+| R6 | 合成 fixture 与真实输出差异导致后期返工 | 中 | 中 | POC-1 后立即用脱敏真实样本替换 fixture |
+| R7 | GitHub 下载 mihomo/依赖网络不稳定 | 中 | 低 | 测试用 stub；真机安装时手动/镜像下载；源码构建不依赖网络（vendor 可后续加） |
+| R8 | systemd 沙箱 `ProtectSystem=strict` 与写路径冲突 | 低 | 中 | `ReadWritePaths` 显式列 `/etc/mihomo /var/lib/mirage`；M7 `systemd-analyze verify` + M8 真机 |
+| R9 | 订阅 URL/sub-id 泄露（日志/状态/命令行） | 低 | 高 | 统一脱敏函数 + 单测；代码评审红线；发布前 `journalctl`/`ps` 检查 |
+| R10 | 范围蔓延（做成面板/daemon） | 中 | 中 | design §2.2 非目标 + AGENTS 红线；新需求先走 v0.2 backlog |
+
+## 7. POC 与发布 Gate
+
+### 7.1 人工依赖（用户执行或提供输出）
+
+- **POC-1** 订阅输出形态（design §12.2）→ 阻塞 M2 fixture 定稿。
+- **POC-2** Reality 字段（§12.3）→ 阻塞 M4 补丁模板定稿。
+- **POC-3** `mihomo -t` 与 `PUT /configs`（§12.4）→ 阻塞 M5/M6 参数定稿。
+- **POC-4** TUN 冒烟（§12.5）→ 阻塞 M8 真机验收。目标 VPS 已确认为 **Debian 12 arm64**（2026-12-04），由用户执行 `scripts/e2e-real.sh` 并回传结果。
+
+> 在 POC 完成前，代码按文档假设推进，但所有"实测结论"不得编造；相关结论在 design §12.7 留空，POC 后回填。
+
+### 7.2 v0.1.0 发布 Gate（全部满足才打 tag）
+
+- [x] `go build ./... && go vet ./... && go test ./... -count=1 && gofmt -l .` 全绿
+- [x] `mirage init --non-interactive` → `mirage sync` 在假环境全链路通过（app/cli 单测 + 沙箱 e2e-real 13/13）
+- [ ] 真机：安装 → 首次同步 → 重启机器 → timer 正常工作（连续 ≥ 2 次成功）
+- [ ] 故障演练（design §12.6）真机全部按预期（沙箱/单测已覆盖）
+- [x] `systemd-analyze verify` 两个 unit 通过（临时替换 ExecStart 路径后 exit 0）
+- [ ] 日志/state/ps 无 sub-id、secret、节点凭据泄露（代码与沙箱已查，真机待查）
+- [x] README 能让陌生用户按步骤装好；故障排查覆盖常见错误码
+- [x] CHANGELOG、LICENSE（MIT，2026-12-04 确认）就绪；版本号/tag 命令已备，tag 待真机验收后打
+- [x] 用户确认发布到 GitHub（owner=cmsolcn、module path 已替换、LICENSE=MIT，2026-12-04）；仓库创建与 push 需用户凭据执行
+
+## 8. v0.2 / v0.3 Backlog（本版不做）
+
+**v0.2（可用性增强）**
+
+- 3x-ui 面板 API 模式（`/panel/api/inbounds/list` + Bearer token）：按 inbound/client 精细编排。
+- 多订阅聚合（多个 3x-ui / 多个 sub-id）。
+- 分组 `include` 正则自动生成（按地区/机场命名）。
+- `Profile-Update-Interval` 自适应调度（timer 动态调整或 sync 内部跳过）。
+- 连通性探测增强（分组级 url-test 结果读取、失败节点剔除）。
+- rootless 运行模式（mirage 用户 + 组权限）。
+- metacubexd UI 安装步骤自动化（校验和可选）。
+- 健康检查失败自动降级（切换应急配置）。
+
+**v0.3（控制面）**
+
+- `mirage use <group> <node>`：通过 controller API 切节点。
+- `mirage status` 渲染流量/到期、节点延迟。
+- 多面板/多 client 策略编排。
+- `SUBSCRIBE` 风格事件（3x-ui webhook 出现后）。
+
+## 9. 工作量估算（参考）
+
+| 里程碑 | 估计（人日） | 说明 |
+|---|---|---|
+| M1 | 0.5 | 工具链 + 骨架 + 配置解析 |
+| M2 | 0.5 | HTTP + 解析 + fixture |
+| M3 | 1.0 | 合并语义与 golden 是质量重点 |
+| M4 | 0.5 | 补丁引擎小，模板依赖 POC |
+| M5 | 1.0 | 校验/原子写/全链路 |
+| M6 | 1.0 | 重载/回滚/状态是风险重点 |
+| M7 | 1.0 | init/status/units/install.sh |
+| M8 | 0.5–1.0 | 真机验收 + 文档 |
+| **合计** | **6–7** | 不含 POC 环境等待时间 |
+
+> 估时用于排期参考；实际以里程碑验收为准，不为了赶工跳过失败路径测试。
+
+## 10. 下一步（M1 启动条件）
+
+1. 用户确认本计划与 `AGENTS.md`（尤其未决问题：GitHub owner/module path、LICENSE、目标发行版）。
+2. 确认 POC 环境是否可提供（或何时提供 POC-1/2/3 输出）。
+3. 启动 M1：安装 Go 1.24、初始化 module、搭 CLI 骨架与配置加载。

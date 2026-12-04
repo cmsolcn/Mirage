@@ -1,0 +1,37 @@
+# 合成订阅 fixture（结构参考 POC-1 实测的 3x-ui Clash 输出，内容全部脱敏）。
+# 规则：禁止放入真实 UUID/域名/密钥/服务器地址（AGENTS.md §7）。
+proxies:
+  - name: "node-a1b2|📊2.00TB"
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 00000000-0000-4000-8000-000000000000
+    network: tcp
+    udp: true
+    tls: true
+    flow: xtls-rprx-vision
+    servername: example.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      short-id: "0123abcd"
+      support-x25519mlkem768: true
+  - name: "node-c3d4|📊2.00TB"
+    type: vless
+    server: example.org
+    port: 8443
+    uuid: 00000000-0000-4000-8000-000000000001
+    network: tcp
+    udp: true
+    tls: true
+    servername: example.org
+    client-fingerprint: chrome
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - "node-a1b2|📊2.00TB"
+      - "node-c3d4|📊2.00TB"
+      - DIRECT
+rules:
+  - MATCH,PROXY

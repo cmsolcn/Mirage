@@ -1,0 +1,29 @@
+proxies:
+  - name: "node-a|\U0001F4CA2.00TB"
+    port: 443
+    server: example.com
+    type: vless
+    uuid: 00000000-0000-4000-8000-000000000000
+  - name: "node-b|\U0001F4CA2.00TB"
+    port: 443
+    server: example.org
+    type: vless
+    uuid: 11111111-1111-4111-8111-111111111111
+proxy-groups:
+  - name: PROXY
+    proxies:
+      - 自动
+      - DIRECT
+      - "node-a|\U0001F4CA2.00TB"
+      - "node-b|\U0001F4CA2.00TB"
+    type: select
+  - interval: 300
+    name: 自动
+    proxies:
+      - "node-a|\U0001F4CA2.00TB"
+      - "node-b|\U0001F4CA2.00TB"
+    tolerance: 50
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+rules:
+  - MATCH,PROXY

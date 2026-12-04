@@ -1,0 +1,35 @@
+# M4 集成 golden 用 overlay（合成内容，模拟 3x-ui 订阅缺少的运行配置与分组）。
+# 结构参考 docs/design.md §6.3 示例与 POC-1 实测输出（仅顶层 proxies/proxy-groups/rules）。
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+external-controller: 127.0.0.1:9090
+secret: "0123456789abcdef0123456789abcdef"
+external-ui: ./ui
+tun:
+  enable: true
+  stack: system
+  auto-route: true
+  auto-detect-interface: true
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - 223.5.5.5
+# "*" 与 [] 占位由 merge 展开为节点名单（design §6.7）。
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies: [自动, DIRECT, "*"]
+  - name: 自动
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    proxies: []
+rules:
+  - GEOIP,CN,DIRECT
+  - MATCH,PROXY

@@ -1,0 +1,26 @@
+# 带 YAML 锚点/别名的 base：验证解析归一化后渲染不出现锚点。
+common: &common
+  udp: true
+  tls: true
+proxies:
+  - <<: *common
+    name: node-a
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 00000000-0000-4000-8000-000000000000
+  - <<: *common
+    name: node-b
+    type: vless
+    server: example.org
+    port: 443
+    uuid: 11111111-1111-4111-8111-111111111111
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - node-a
+      - node-b
+      - DIRECT
+rules:
+  - MATCH,PROXY

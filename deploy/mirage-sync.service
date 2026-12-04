@@ -1,0 +1,18 @@
+# Mirage 定时同步 unit（design §4.2/§11.2）。
+# 安装：sudo install -m 0644 deploy/mirage-sync.service /etc/systemd/system/
+[Unit]
+Description=Mirage sync (3x-ui subscription -> mihomo config)
+Wants=network-online.target
+After=network-online.target mihomo.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/mirage/mirage sync
+# 75 = 临时失败/已回滚：失败已处理，timer 不标红。
+SuccessExitStatus=0 75
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/etc/mihomo /var/lib/mirage
+ReadOnlyPaths=/etc/mirage
+NoNewPrivileges=yes

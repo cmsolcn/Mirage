@@ -1,0 +1,45 @@
+# Changelog
+
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
+
+## [Unreleased]
+
+### Added
+
+- 订阅拉取：超时/重试/响应大小上限、`Permanent`/`Temporary` 错误分类、HTML 与错误 URL 诊断。
+- overlay 深合并：map 递归合并、数组整体替换、`prepend-*`/`append-*` 指令、`proxies`/`proxy-providers` 禁写、`*`/`$ALL`/`[]` 占位展开、D9 默认分组与默认规则、悬空规则检查。
+- 节点补丁引擎：`match`（点路径 + Go 正则/精确值，AND）+ `set`/`delete`，加载期校验与运行时冲突检测。
+- 双层校验：L1 本地结构检查 + `mihomo -t` 内核校验，失败绝不替换 live。
+- 原子写：同目录临时文件、`0640`、属组、文件与目录 `fsync`、`rename`。
+- 重载与探测：`PUT /configs?force=true`、`GET /version` 控制器探测、可选连通性探测（默认关闭）。
+- 失败自动回滚 `last-good`；回滚失败退出 70 并提示人工恢复步骤。
+- `state.json` + `flock` 排它锁 + sha256 幂等 no-op；`status` 人类可读与 `--json` 输出。
+- CLI：`init`（交互/非交互）、`sync`（`--dry-run`/`--output`/`--no-reload`/`--force`）、`status`、`rollback`、`version`。
+- systemd 交付：`mirage-sync.service`/`.timer`、`mihomo.service.example`、`scripts/install.sh`（幂等、`--init`/`--enable`/`--uninstall`、安装 `/usr/local/bin/mirage` 命令入口）。
+- 手动真机 E2E：`scripts/e2e-real.sh`（默认关闭 TUN、沙箱目录、含面板不可达故障演练）。
+- 文档：`docs/design.md`、`docs/plan.md`、`AGENTS.md`、`docs/release-checklist.md`、README 用户文档。
+- 开源发布准备：MIT `LICENSE`、GitHub Actions CI（`.github/workflows/ci.yml`）、Go module path `github.com/cmsolcn/mirage`、README 仓库地址/目标平台/许可证说明。
+
+### Fixed
+
+- `scripts/install.sh --init`：先播种 `patches.example.yaml` 导致 `mirage init` 因“输入文件已存在”失败；改为 `--init` 时不播种、交给 init 生成，配置已存在时跳过 init 并提示备份。
+- `--no-reload`（或 `reload.mode=none`）下，拉取/校验失败时 CLI 不再误报“live 已替换/已重载”成功摘要：现输出“live 保持不变（退出 0）”并在 `SyncResult.KeptLive` 标记该降级路径。
+- 修正 `.gitignore` 未跟踪 `internal/app/testdata/m4/{overlay,patches}.yaml`：此前干净 clone / GitHub Actions 会因缺少 M4 golden 依赖 fixture 而测试失败（已改为仅忽略仓库根目录输入文件）。
+- `mirage status` / `mirage rollback` 等命令在非 root 用户下读取默认 `/etc/mirage` 被拒绝时，错误信息后追加提示：可改用 `--dir` 指定可读目录，或以 root（systemd）运行。
+- 幂等 no-op 的摘要行现在携带 controller 版本（此前该字段为空），便于确认 controller 在线。
+
+### Failure guarantees
+
+- 任何失败路径：live 不变，或回滚到 `last-good`；回滚也失败时退出 70 并给出恢复指引。
+- `--no-reload`/`reload.mode=none`：写入 live 后置 `reload_pending`，下次正常 sync 自动补重载并更新 last-good。
+
+### Known limitations
+
+- **POC-4 TUN 真机冒烟与真机安装 → 重启 → timer 未执行**（目标 VPS 为 Debian 12 arm64，由用户运行 `scripts/e2e-real.sh`），发布 gate 未全部满足，尚未打 `v0.1.0` tag。
+- 开发与假环境验证在 Debian 13 amd64 完成；目标 VPS 架构 arm64（linux/arm64 交叉构建已通过）。
+- 同步周期固定 30 分钟；`Profile-Update-Interval` 自适应、地区自动分组留到 v0.2。
+- 规则含 `GEOIP` 且 mihomo 工作目录缺少 geodata（`Country.mmdb`/`geoip.metadb`）时，`mihomo -t` 会尝试联网下载；受限网络请预置 geodata（`scripts/e2e-real.sh --geodata`）或去掉 GEOIP 规则。
+
+## [0.1.0] - 待真机验收
+
+首个版本交付内容同 `Unreleased`，待真机验收与用户确认后归档并打 annotated tag `v0.1.0`。

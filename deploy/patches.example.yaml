@@ -1,0 +1,31 @@
+# Mirage 节点字段补丁模板（design §6.4）。
+#
+# 用途：3x-ui 订阅输出缺少某些 mihomo 字段时，按节点匹配补齐或删除字段。
+# POC-2 实测（design §12.3）显示本机面板输出已含 Reality 四要素
+# （flow、client-fingerprint、servername、reality-opts 的 MLKEM 支持等），
+# 因此真实环境可以保持 patches 为空；以下仅为其他面板/旧版本确实缺字段时启用。
+#
+# 语义要点：
+#   - 规则按顺序应用，后应用者覆盖先应用者；
+#   - match 各键为 AND，字符串值为 Go 正则子串匹配，布尔/数字精确比较；
+#     被匹配节点缺失该字段视为不匹配；
+#   - set/delete 支持点路径（如 reality-opts.support-x25519mlkem768）；
+#   - 空 match 匹配全部节点（加载时会告警）。
+version: 1
+patches: []
+# 示例：为缺失 Reality 字段的节点补齐（按需取消注释）
+#  - name: reality-mlkem
+#    match:
+#      type: vless
+#      tls: true
+#    set:
+#      flow: xtls-rprx-vision
+#      client-fingerprint: chrome
+#      reality-opts.support-x25519mlkem768: true
+#
+# 示例：删除旧版本多出的字段（不存在时为 no-op）
+#  - name: drop-legacy
+#    match:
+#      name: "legacy-"
+#    delete:
+#      - reality-opts.short-id

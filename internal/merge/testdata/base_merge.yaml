@@ -1,0 +1,32 @@
+# 用于合并场景的 base：2 个节点 + 已有分组/规则 + 待深度合并的 tun/dns。
+proxies:
+  - name: node-a|📊2.00TB
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 00000000-0000-4000-8000-000000000000
+    network: tcp
+    tls: true
+    udp: true
+  - name: node-b|📊2.00TB
+    type: vless
+    server: example.org
+    port: 443
+    uuid: 11111111-1111-4111-8111-111111111111
+    network: tcp
+    tls: true
+    udp: true
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - node-a|📊2.00TB
+      - node-b|📊2.00TB
+      - DIRECT
+rules:
+  - MATCH,PROXY
+tun:
+  enable: false
+  stack: gvisor
+dns:
+  enable: false

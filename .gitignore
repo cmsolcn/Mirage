@@ -1,0 +1,32 @@
+# 构建产物
+/mirage
+/dist/
+*.exe
+*.test
+/coverage.out
+/coverage.html
+
+# 本地配置（可能包含订阅密钥，永不入库）：仅忽略仓库根目录下由 `mirage init` 生成的同名文件。
+# 测试 fixture（testdata/）与 deploy 示例必须可跟踪，否则干净 clone / CI 会缺文件。
+/sources.yaml
+/overlay.yaml
+/patches.yaml
+!deploy/*.example.yaml
+!/**/testdata/**
+
+# 运行时/测试产物
+/tmp/
+/.tmp/
+/e2e-tmp/
+*.log
+
+# 编辑器与系统文件
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# 本地生成的状态/配置（防止误提交）
+state.json
+last-good.yaml
+config.yaml.tmp-*

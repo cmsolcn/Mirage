@@ -1,0 +1,17 @@
+# 只写分组占位：验证 []、*、$ALL 的展开（design §6.7）。
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - DIRECT
+      - "*"
+  - name: 自动
+    type: url-test
+    url: "http://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 50
+    proxies: []
+  - name: 全部
+    type: select
+    proxies:
+      - $ALL

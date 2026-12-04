@@ -1,0 +1,68 @@
+allow-lan: false
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - 223.5.5.5
+external-controller: 127.0.0.1:9090
+external-ui: ./ui
+log-level: warning
+mixed-port: 7890
+mode: rule
+proxies:
+  - client-fingerprint: chrome
+    flow: xtls-rprx-vision
+    name: "node-a1b2|\U0001F4CA2.00TB"
+    network: tcp
+    port: 443
+    reality-opts:
+      public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      support-x25519mlkem768: true
+    server: example.com
+    servername: example.com
+    tls: true
+    type: vless
+    udp: true
+    uuid: 00000000-0000-4000-8000-000000000000
+  - client-fingerprint: chrome
+    flow: xtls-rprx-vision
+    name: "node-c3d4|\U0001F4CA2.00TB"
+    network: tcp
+    port: 8443
+    reality-opts:
+      public-key: ZmFrZS1wdWJsaWMta2V5
+      short-id: 0123abcd
+      support-x25519mlkem768: true
+    server: example.org
+    servername: example.org
+    tls: true
+    type: vless
+    udp: true
+    uuid: 00000000-0000-4000-8000-000000000001
+proxy-groups:
+  - name: PROXY
+    proxies:
+      - 自动
+      - DIRECT
+      - "node-a1b2|\U0001F4CA2.00TB"
+      - "node-c3d4|\U0001F4CA2.00TB"
+    type: select
+  - interval: 300
+    name: 自动
+    proxies:
+      - "node-a1b2|\U0001F4CA2.00TB"
+      - "node-c3d4|\U0001F4CA2.00TB"
+    tolerance: 50
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+rules:
+  - GEOIP,CN,DIRECT
+  - MATCH,PROXY
+secret: 0123456789abcdef0123456789abcdef
+tun:
+  auto-detect-interface: true
+  auto-route: true
+  enable: true
+  stack: system

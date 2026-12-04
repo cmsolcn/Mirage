@@ -1,0 +1,48 @@
+# Mirage overlay.yaml 示例（design §6.3）：覆盖层合并进订阅 base。
+# map 深合并、数组整体替换；指令键：prepend-/append-rules、
+# prepend-/append-proxies、prepend-/append-proxy-groups。
+# `mirage init` 会生成带随机 secret 的正式版本。
+
+# 端口与控制器
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+external-controller: 127.0.0.1:9090
+secret: "<init 生成的 32 位随机 hex>"
+external-ui: ./ui
+
+# 流量接管
+tun:
+  enable: true
+  stack: system
+  auto-route: true
+  auto-detect-interface: true
+  dns-hijack:
+    - "any:53"
+
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - "https://1.1.1.1/dns-query"
+    - "223.5.5.5"
+
+# 分组与规则（用户掌控分流；节点列表由 Mirage 在需要时生成）
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies: [自动, DIRECT, "*"]   # "*" 展开为全部节点（design §6.7）
+  - name: 自动
+    type: url-test
+    url: "http://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 50
+    proxies: []                    # 空数组 = 全部节点（design §6.7）
+
+rules:
+  # GEOIP 依赖 geodata（Country.mmdb/geoip.metadb，mihomo 首次可能联网下载）；
+  # 受限网络请先手动放置 geodata，或删掉这一行改用 IP-CIDR 规则。
+  - GEOIP,CN,DIRECT
+  - MATCH,PROXY
