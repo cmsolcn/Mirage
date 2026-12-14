@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P0 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P0 完成 / P1 进行中） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -30,7 +30,7 @@
 
 | 里程碑 | 交付物 | 验收方式 | 状态 |
 |---|---|---|---|
-| **P0** | OpenAPI 契约、mihomo mock、`internal/panel` 骨架、`serve` 空壳、`web/` 脚手架、预算脚本 | `make check`、`make web-check`、`serve --mock-core` 可启动 | ⏳ 进行中 |
+| **P0** | OpenAPI 契约、mihomo mock、`internal/panel` 骨架、`serve` 空壳、`web/` 脚手架、预算脚本 | `make check`、`make web-check`、`serve --mock-core` 可启动 | ✅ 完成（a91f9aa） |
 | **P1** | hub + mihomo 只读（总览/流量/连接/代理/规则/日志）+ SSE + 前端总览/连接/流量 | 单上游流；500 连接渲染预算；mock 集成测试 | 未开始 |
 | **P2** | 交互操作（关连接/切换/测速/provider/规则禁用/日志级别） | 操作幂等、错误可读、UI 状态一致 | 未开始 |
 | **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | 未开始 |
@@ -587,25 +587,33 @@ Mirage/
 | P7 | 5k 压测、24h soak、GC/分配剖析、预算收紧 | 全部预算达标；`docs/perf-report.md` | 2–3d |
 | P8 | v0.2.0：文档/截图/CHANGELOG/Release（amd64+arm64） | 发布 checklist | 1d |
 
-### 11.2 P0 详细任务（当前进行中）
+### 11.2 P0 详细任务（已完成 2026-12-14，commit `a91f9aa`）
 
-- [ ] `docs/design.md` D12–D16/§16、`docs/plan.md` 本节、`AGENTS.md`、`README.md`、提案状态更新。
-- [ ] `api/openapi.yaml`：`/api/v1/meta|overview|traffic|events|connections|proxies|rules|config|logs|auth` 契约（mihomo + Xray 能力位在 meta 声明）。
-- [ ] `internal/panel/core`：统一模型（Connection/Stats/Proxy/Rule/Config）+ `Core` 接口 + 能力位。
-- [ ] `internal/panel/adapters/mihomo`：interface 先行 + mock 实现（`--mock-core`，httptest 可复用；确定性数据）。
-- [ ] `internal/panel/hub`：上游流抽象 + 环形缓冲 + SSE fan-out 骨架（P1 接入真实 mihomo）。
-- [ ] `internal/panel/server`：路由、中间件、静态资源 embed、`/api/v1/meta` 与 `/api/v1/events` 空实现；`--listen` 默认 `127.0.0.1:8081`。
-- [ ] `internal/cli`：新增 `serve` 子命令（`--listen`/`--panel-config`/`--auth-file`/`--mock-core`）；`main` 不变；sync 回归测试保持全绿。
-- [ ] `web/`：Vite + SolidJS + TypeScript 脚手架 + 空总览页；`make web-build` 输出到 embed 目录；`make web-check` 统计 gzip 体积（≤120KB 门禁）。
-- [ ] Makefile：`web-build`、`web-check`（不改变现有 `check` 语义）；CI 增前端构建 job。
-- 验收命令：
+- [x] `docs/design.md` D12–D16/§16、`docs/plan.md` 本节、`AGENTS.md`、`README.md`、提案状态更新（`a409cb1`）。
+- [x] `api/openapi.yaml`：`/api/v1/meta|overview|connections|proxies|rules|config|events` 契约（traffic/memory/logs 走统一 SSE `events`；Xray 能力位 P4 扩展；`auth` P6）。
+- [x] `internal/panel/core`：统一模型（Meta/Overview/Traffic/Memory/Connection/Proxy/Rule/LogEntry）+ `Core` 接口。
+- [x] `internal/panel/mock`（确定性假内核）+ `internal/panel/adapters/mihomo`（真实 REST/流；`--mock-core` 与 httptest 可复用）。
+- [x] `internal/panel/hub`：通用流广播（环形丢弃最旧、慢订阅者不阻塞）+ 上游流 pump。
+- [x] `internal/panel/server`：只读路由、SSE `/api/v1/events`（traffic/memory/connections/log + 15s ping）、config 脱敏、静态资源 embed；`--listen` 默认 `127.0.0.1:8081`。
+- [x] `internal/cli`：新增 `serve` 子命令（`--listen`/`--panel-config`/`--mock-core`；`--auth-file` 留待 P6）；sync 回归测试全绿。
+- [x] `web/`：Vite + SolidJS + TypeScript 总览页（卡片/连接表/日志、SSE 实时、中文规则映射、杭州绝对时间、MB/GB/TB）；`make web-build` 输出到 embed 目录；`make web-check` gzip 门禁。
+- [x] Makefile：`web-deps`、`web-build`、`web-check`（不改变现有 `check` 语义）；CI 新增 `web build / budgets` job。
+- 验收证据（2026-12-14）：
 
 ```bash
-make check
-make web-build && make web-check
-go run ./cmd/mirage serve --mock-core --listen 127.0.0.1:18081 &
-curl -fsS http://127.0.0.1:18081/api/v1/meta | head
+$ make check
+ok  internal/app 0.035s · internal/cli 0.239s · internal/panel/adapters/mihomo 0.007s
+ok  internal/panel/hub 0.007s · internal/panel/panelcfg 0.002s · internal/panel/server 1.006s …
+$ make web-check
+JS 合计 6.5 KB / 上限 120 KB  OK
+CSS 合计 1.1 KB / 上限 15 KB  OK
+$ ./mirage serve --mock-core --listen 127.0.0.1:18099 &
+$ curl -fsS http://127.0.0.1:18099/api/v1/meta
+{"kind":"mock","version":"mock-1.0.0","started_at":"2026-12-14T07:36:06+08:00"}
+$ curl -fsSN http://127.0.0.1:18099/api/v1/events   # retry: 3000 → event: connections/memory/traffic/log
 ```
+
+已知边界：`--auth-file`/session 在 P6；配置写操作在 P3（D15 安全下发，面板不得绕过）；Xray adapter 在 P4（`xray` build tag）。
 
 ### 11.3 预算门禁（跨阶段）
 
