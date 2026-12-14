@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P1 完成 / P2 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P2 完成 / P3 进行中） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -562,7 +562,7 @@ Mirage/
 ## 10. 下一步（P2 启动，2026-12-14）
 
 1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
-2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`，证据见 §11.5）→ 现在进入 P2 交互。
+2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`，证据见 §11.5）→ P2 已完成（`d97e3e2`，证据见 §11.5）→ 现在进入 P3 配置安全下发。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
 4. P2 验收：关连接/代理切换/测速/规则启停/provider 更新四类操作幂等、错误可读；mock + mihomo 沙盒 e2e；操作后 SSE 状态一致；仍保持预算门禁。
 
@@ -579,7 +579,7 @@ Mirage/
 |---|---|---|---|
 | P0 | `api/openapi.yaml`、mihomo mock、`internal/panel` 骨架、`serve` 空壳、`web/` 脚手架、预算脚本 | `make check`；`serve --mock-core` 启动且 `/api/v1/meta` 200；`make web-check` 可用 | 2–3d |
 | P1 | hub + mihomo adapter 只读；SSE；页面：总览/连接/流量 | 单上游流（mock 断言）；`GET /api/v1/events`；500 连接预算报告 | 4–5d |
-| P2 | 交互：关连接、代理切换、测速、provider 更新、规则禁用、日志 | 每操作幂等/错误可读；e2e（mock+mihomo沙盒）；操作后状态一致 | 3–4d |
+| P2 ✅ | 交互：关连接、代理切换、测速、provider 更新、规则禁用、日志 | 每操作幂等/错误可读；e2e（mock+mihomo沙盒）；操作后状态一致（d97e3e2，见 §11.5） | 3–4d |
 | P3 | mihomo 配置：表单+原文、L1+`-t`、diff、apply/reload、回滚 | 故障注入三场景；坏配置 live 不变；审计落盘 | 4–5d |
 | P4 | Xray v1：gRPC 统计（inbound/outbound/user）、配置校验/应用/重启、降级 | 沙盒 xray-core（v25.x）统计与配置应用；无连接 API 降级提示 | 4–5d |
 | P5 | 主题/i18n（zh/en）/移动端/可访问性 | 移动端可用；对比度检查；主题/语言持久化 | 2–3d |
@@ -653,3 +653,27 @@ $ curl -sN http://127.0.0.1:18095/api/v1/events          # retry:3000 + memory/l
 ```
 
 - 已知边界：无认证（P6）；无写操作（P2/P3）；Xray adapter 未接入（P4）；5k/24h 压测在 P7，P1 只验证 500 连接渲染路径。
+
+**P2 面板交互（2026-12-14，commit `d97e3e2`）**
+
+- 交付：`core.Controller`/`ProviderReader`（关连接、关全部、切换分组、测速、provider 更新/健康检查、规则临时启停、log-level 热更）与 `core.Rule.Index/Disabled`；mihomo adapter `control.go`（`doControl` 统一 PUT/PATCH/DELETE、delay 1–10s 钳制、日志级别白名单、provider 解析排序）；mock 重写为状态机（关闭/切换/禁用/provider/日志级别全部真实可观察，确定性延迟 `42+len(name)*7`）；server 写路由 `DELETE /api/v1/connections[/{id}]`、`PUT /api/v1/proxies/{name}`、`GET /api/v1/proxies/{name}/delay`、`GET|PUT /api/v1/providers…`、`PATCH /api/v1/rules/disable`、`PATCH /api/v1/configs`（仅 log-level）；前端连接页关闭/批量关闭、代理页分组切换+节点测速+provider 更新/健康检查、规则页临时启停、日志页内核级别；`api/openapi.yaml` 补 P2 端点并修复 `/connections` schema 重复 `properties:`。
+- 验收证据：
+
+```bash
+$ make check && (cd web && npm test)      # 22 包全绿；vitest 11 passed
+$ node web/scripts/check-budgets.mjs
+JS 合计 34.0 KB / 上限 120 KB  OK
+CSS 合计 2.4 KB / 上限 15 KB  OK
+$ ./mirage serve --mock-core --mock-connections 3 --listen 127.0.0.1:18097 &
+$ curl -X DELETE .../api/v1/connections/mock-1          # 204
+$ curl -X DELETE .../api/v1/connections                 # 204
+$ curl -X PUT .../api/v1/proxies/PROXY -d '{"name":"node-b"}'   # 204 → 分组 now=node-b
+$ curl .../api/v1/proxies/node-b/delay?timeout=2000     # {"delay":84}
+$ curl .../api/v1/providers                             # mock-sub / Proxy / HTTP / 2 节点
+$ curl -X PUT .../providers/mock-sub                    # 204；健康检查 204
+$ curl -X PATCH .../rules/disable -d '{"0":false,"1":true}'     # 204 → rules[1].disabled=true
+$ curl -X PATCH .../configs -d '{"log-level":"debug"}'   # 204
+$ curl -X PATCH .../configs -d '{"mode":"global"}'       # 400 可读 error
+```
+
+- 已知边界：内核侧未知分组/节点错误当前映射 500（可读 error，P5 再细分 4xx/UI 提示）；所有操作仅改变 mihomo 运行态、重启复位、不写 live（D15）；无审计与鉴权（P6）；Xray 控制能力位待 P4；P2 不含配置编辑/下发（P3）。
