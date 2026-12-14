@@ -947,3 +947,13 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 | 边界 | 只读状态 + 固定 argv 触发，不接受请求参数、不经 shell、不暴露 `subscription_userinfo_raw`；`/healthz` 免鉴权但仅版本/时间 |
 
 O1 属于 [`docs/optimization-roadmap.md`](optimization-roadmap.md) 的排期项，后续 O2–O5 见该文档。
+
+
+### 11.15 O2 UI 一致性、强调色主题与加载态（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | 4 强调色主题（橙/蓝/绿/紫，亮/暗两套，设置页单选卡 + localStorage）；i18n 残留清理（图表系列/Donut aria/Dialog 默认文案）；删除无引用 Card/UPlotChart；SkeletonRows 加载态（Proxies/Rules/Config/Subscriptions） |
+| 验收 | `tsc --noEmit` 通过；`npm test` 17 passed；`make web-check` JS 71.7KB/CSS 12.5KB（≤120/15）；`make check` 全绿；截图 `docs/screenshots/o2/`（默认橙、蓝强调、暗色英文绿强调） |
+| 风险 | 强调色仅覆盖 `--brand` 语义变量（按钮/选中态/链接/徽标/焦点），不改动 up/down/memory 图表色；已有用户 localStore 的旧值经 `normalizeAccent` 回退 orange；无新增依赖 |
+| 边界 | 不做每个主题独立图表配色、不做主题市场；语言仍为 zh/en |

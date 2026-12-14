@@ -169,6 +169,7 @@ curl -s http://127.0.0.1:8081/api/v1/auth/session   # 未登录返回 401 即正
 - 同步器联动（O1）：`panel.yaml` 配 `sync.state_dir`（生产 `/home/Mirage/state`）后，总览显示最近一次 `mirage sync` 的结果、节点数、配置 SHA、待重载与错误；配 `sync.run_command`（固定 argv，首元素绝对路径）后可在总览手动「立即同步」。另提供免鉴权 `GET /healthz`（仅版本/时间）供反代或监控探活。
 - 优化排期：见 [docs/optimization-roadmap.md](docs/optimization-roadmap.md)（UI/交互/功能/实用性四维，O1–O5）。
 - 可修改能力（P8.6）：运行时设置（模式/日志级别/端口/监听地址/allow-lan/ipv6/TCP 并发/统一延迟，即改即生效、不落盘）、缓存清理、规则临时启停与 Provider 更新、分组/单节点测速、连接排序与批量关闭、配置安全下发与审计。
+- 外观（P13/O2）：主题跟随系统/浅色/深色、4 种强调色（橙/蓝/绿/紫）、中/英文界面；偏好保存在浏览器 localStorage；设置页还提供备份恢复、DNS 查询测试与面板/内核信息。
 
 ## 卸载
 

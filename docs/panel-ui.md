@@ -372,3 +372,13 @@
 - **动作**：标题栏右侧「刷新」（重新 GET /api/v1/sync）与「立即同步」（POST /api/v1/sync/run，busy 显示"同步中…"，完成后按退出码 Toast：0 成功、75 临时失败、其他失败）；未配置 `run_command` 显示提示文案；`available=false` 显示空态（state.json 不存在/不可读）。
 - **刷新策略**：进入总览拉取一次 + 15s 轮询（手动触发运行期间不轮询；`?offline=1` 跳过轮询）。
 - **i18n**：`overview.sync.*` 全部 zh/en；**截图**：`docs/screenshots/o1/overview-sync.png`（mock 状态：成功/3 节点/12 位 SHA）。
+
+
+## 20. O2：UI 一致性、强调色与加载态（2026-12-14）
+
+- **强调色**：设置页「外观与语言 → 强调色」四选一（橙/蓝/绿/紫），色点 + `option-card`（`aria-pressed`），即时生效并持久化；`data-accent` 驱动 `--brand*` 调色板（亮/暗各一套），按钮/激活 tab/徽标/链接/滑块/焦点环自动跟随。默认橙保持品牌识别；Kumo 蓝作为「星蓝」选项。
+- **i18n 收口**：`charts.tsx` 系列 label、`Donut` aria-label、`Dialog` 默认按钮文案全部走 `t()`；新增 `common.loading`/`chart.*`/`accent.*`/`settings.accent*`；英文界面无中文残留（`format.ts` 规则名仅 zh 使用）。
+- **死代码**：移除 `Card.tsx` 与 `UPlotChart.tsx`；页面统一 `StatCard`/`Widget`/`charts.tsx`/Kumo 组件。
+- **加载态**：`SkeletonRows`（`role=status` + `aria-label`）用于代理/规则/配置/订阅页首次加载；空态只在 `!loading()` 后出现，避免"先闪空态再出数据"；加载失败保留错误条。
+- **验证与截图**：`docs/screenshots/o2/`（`settings-default`、`settings-accent-blue`、`overview-accent-blue`、`overview-dark-en-green`；暗色英文 + 绿强调同时验证 i18n/主题/强调色三者组合）。
+- **Sprint 后续**：O3 交互（hash 路由、未保存提示、快捷键、导出）→ O4 功能（订阅复制、全局导出、写审计）→ O5 文档与 v0.3.0。

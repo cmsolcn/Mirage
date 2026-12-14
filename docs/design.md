@@ -1235,3 +1235,14 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 - **安全/边界**：手动同步不改变面板的安全下发路径（仍由 `mirage sync` 自己校验/回滚）；不提供任意命令；`run_command` 以面板进程用户运行（生产为 `www`，需对 `--dir/--state-dir/--config` 有写权限，与 `mirage-sync.service` 一致）；与 timer 并发时依赖 sync 自身 state 文件锁（`ErrLocked` → 退出 75，面板按临时失败提示）。
 - **测试**：panelcfg（默认/自定义/校验）、syncview（无 state/快照/坏 JSON/未配置/成功/非零退出/超时/并发忙/输出截断）、server（healthz、未启用 501、状态投影、执行、语义退出码）。
 - **部署**：生产 `panel.yaml` 配 `sync.state_dir: /home/Mirage/state` 与 `run_command: ["/home/Mirage/bin/mirage","sync","--dir","/home/Mirage/config","--config","/home/Mirage/mihomo/config.yaml","--state-dir","/home/Mirage/state","--mihomo","/home/Mirage/bin/mihomo"]`。
+
+
+### 16.16 O2：UI 一致性、强调色主题与加载态（2026-12-14）
+
+- **范围**：U1 i18n 残留、U2 死代码、U3 强调色主题、U4 加载/空态（排期见 [`optimization-roadmap.md`](optimization-roadmap.md)）。
+- **强调色主题**：`web/src/theme.ts` 增加 `Accent = orange|blue|green|violet`（`ACCENT_OPTIONS`、`normalizeAccent`、`accent` 信号、`setAccent`、`initTheme` 应用 `data-accent`）；`tokens.css` 为 blue/green/violet 提供亮/暗两套 `--brand/--brand-hover/--brand-fg/--brand-soft` 覆盖；默认 `orange` 保持 Mirage 品牌橙。持久化 `localStorage["mirage.accent"]`；设置页「外观与语言」新增强调色单选卡（色点 + `aria-pressed`），即时生效。不改动图表/状态色（up/down/memory）与预算。
+- **i18n 补全**：`charts.tsx` 系列 label 改用 `chart.up/down/memory`；`Donut.tsx` aria-label 改 `chart.share`；`Dialog` 默认文案改 `dialog.close/cancel/confirm`；`i18n-extra` 新增 `common.loading`、`accent.*`、`settings.accent*`、`chart.*`（zh/en）。英文界面不再出现硬编码中文。
+- **死代码清理**：删除无引用的 `web/src/components/Card.tsx` 与 `web/src/components/UPlotChart.tsx`（统一使用 Kumo 组件与 `charts.tsx`）。
+- **加载态**：新增 `SkeletonRows({rows?,height?})`（`role=status`、`aria-label=t("common.loading")`）；Proxies/Rules/Config 增加 `loading` 信号，加载期间显示骨架、空态仅在 `!loading()` 时出现；Subscriptions 加载时显示骨架卡片；加载失败仍保留错误条。
+- **截图**：`docs/screenshots/o2/{settings-default,settings-accent-blue,overview-accent-blue,overview-dark-en-green}.png`。
+- **验证**：`npx tsc --noEmit`、`npm test`（17 用例）、`make web-check`（JS 71.7KB / CSS 12.5KB gzip，上限 120/15）、`make check` 全绿。
