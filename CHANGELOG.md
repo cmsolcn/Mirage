@@ -4,12 +4,37 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+发布候选（待用户确认后打 annotated tag `v0.3.0`）：统一项目优化 O1–O4 与面板能力补齐（P9–P14、P8.7）。发布说明见 [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md)，发布清单见 [docs/release-checklist-v0.3.0.md](docs/release-checklist-v0.3.0.md)。
+
 ### Added
 
 - 功能补齐（O4）：订阅档案复制（`POST /api/v1/profiles/{id}/duplicate`，新 ID/新内置订阅 token、名称追加 ` (副本)`、副本独立）；全局节点导出（`GET /api/v1/profiles/export?format=yaml|json`，仅节点，不含订阅 URL/token/用量）；写操作审计（`internal/panel/audit`：环形 200 条 + `history_dir/actions.jsonl`，记录连接关闭/切换节点/规则启停/运行时设置/Provider 更新/缓存清理/订阅与节点变更/备份导入/配置应用/手动同步等 17 类写操作的成功与失败，`GET /api/v1/audit/actions`，不含请求体与凭据）；订阅页「复制」「导出全部节点」与设置页「操作审计」卡片。
 - 同步器状态与手动触发（O1）：总览新增「同步器状态」卡片（只读 `state.json`：结果/最近成功/节点数/SHA/待重载/错误），`panel.yaml` 新增 `sync.state_dir`/`sync.run_command`/`sync.timeout`；新增 `GET /healthz`（免鉴权探活）、`GET /api/v1/sync`、`POST /api/v1/sync/run`（固定 argv，不经 shell）。
 - UI 一致性与主题（O2）：4 种强调色（橙/蓝/绿/紫，亮/暗两套，设置页「外观与语言」单选卡 + localStorage）；图表系列/Donut aria/Dialog 默认文案走 i18n（英文界面无中文残留）；无引用的 `Card`/`UPlotChart` 组件清理；代理/规则/配置/订阅页加载骨架（`SkeletonRows`，读屏播报）。
 - 交互体验（O3）：tab 与 hash 路由联动（`#/connections` 可收藏/刷新保留、前进后退可用、Xray 非法页回退）；连接/规则/代理/日志筛选排序持久化；配置页「未保存」Badge、切换/刷新确认、`Ctrl/Cmd+S` 校验；应用前 diff 预览（`+N/-M` 与统一 diff）；`/` 聚焦当前页搜索框；连接/日志导出 CSV（UTF-8 BOM，Excel 中文不乱码）。
+
+- 订阅档案与节点管理（P9）：订阅档案（远程/手动内容，`/api/v1/profiles`）、节点增删与导入/导出、内置订阅链接 `GET /sub/{token}`（与面板鉴权隔离、token 即凭据）；`internal/panel/profiles` 持久化（0600、原子写、重名/冲突校验）。
+- 页面 UI 统一整改（P10）：连接/流量/代理/规则/日志/配置统一到 `page-head → card → table/list` 体系，表格列对齐、工具栏单行化、移动端适配。
+- 订阅用量与到期展示（P11）：解析 `Subscription-Userinfo`，订阅卡片显示已用/总量/剩余天数/到期、上传下载量，≥80%/≥95% 告警色。
+- 整包备份与恢复（P12）：`GET /api/v1/backup/export`、`POST /api/v1/backup/import?mode=merge|replace`，仅含订阅档案与 token/userinfo，不含面板密钥与用户；前端导入 Dialog 与危险操作确认。
+- 设置页与面板信息（P13）：`GET /api/v1/panel`；外观与语言、备份与恢复（自配置页迁移）、关于（版本/内核/运行时长/认证/TOTP/预算）、操作审计（O4）与高级提示。
+- DNS 查询测试与 MetaCubeXD 对照（P14）：`GET /api/v1/dns/query`（经内核 `/dns/query`，类型/RCName 白名单、Xray 501 降级）；新增 [docs/panel-parity.md](docs/panel-parity.md) 功能对照账本。
+- 运维与发布（O5）：[docs/ops-runbook.md](docs/ops-runbook.md)（部署布局、健康检查、升级/回滚、故障处理、凭据轮换、发布后回填）；v0.3.0 发布说明/清单；升级→回滚→再升级演练记录。
+
+### Fixed
+
+- 空操作审计返回 `[]` 而非 `null`，前端对空值兜底（`c5fe4bb`）。
+- 配置应用弹窗与 Xray 配置页文案/布局、订阅页操作按钮换行等 UI 问题（P14 前）。
+- 运行时配置/规则等写操作缺审计的问题（O4 接入 17 类）。
+
+## [0.2.2] - 2026-12-14
+
+面板详情与 Xray 配置页（annotated tag `v0.2.2`）。发布说明见 [docs/release-notes-v0.2.2.md](docs/release-notes-v0.2.2.md)。
+
+### Added
+
 - 面板交互增强（P8.7）：代理 provider 详情 Dialog（`GET /api/v1/providers/{name}`）与连接详情 Dialog；Xray 模式开放「配置」tab，复用安全下发流水线（`xray run -test` → 原子写 → 重启 → 探测 → 失败回滚 → 审计）。
 
 ## [0.2.1] - 2026-12-14

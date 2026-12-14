@@ -6,8 +6,8 @@
 
 > 状态：**v0.1.0 候选**（M0–M8 功能完成；本地测试、假环境全链路与错误码矩阵已验证），待目标 VPS（Debian 12 arm64）真机验收后打 `v0.1.0` tag。
 > **2026-12-14 起进入阶段二（v0.2，开发中）**：Mirage 重构为「**面板 + 同步器**」统一项目，新增 `mirage serve` 自研轻量面板（mihomo + Xray），不再依赖 metacubexd。
-> 阶段二进度：**P8 完成 / v0.2.2 已发布**（mihomo+Xray 面板、配置安全下发、体验、鉴权、性能专项、Provider/连接详情与 Xray 配置页已完成；`make release` 产出 amd64/arm64 与 xray 变体；tag `v0.2.2` 已推送；24h soak 与真机验收作为发布后验证回填）。
-> 仓库：<https://github.com/cmsolcn/Mirage>；设计事实来源见 [docs/design.md](docs/design.md)，开发计划与发布 gate 见 [docs/plan.md](docs/plan.md)，面板调研记录见 [docs/panel-v2-proposal.md](docs/panel-v2-proposal.md)，运行态（服务/端口/模块/排障）见 [docs/runtime-architecture.md](docs/runtime-architecture.md)。
+> 阶段二进度：**P8–P14 与 O1–O4 完成 / v0.3.0 发布候选**（mihomo+Xray 面板、订阅档案与节点管理、配置安全下发、鉴权/CSRF/TOTP、性能专项；O1 同步器状态与手动同步、O2 4 强调色主题、O3 hash 路由/未保存守卫/快捷键/导出、O4 订阅复制/全局节点导出/操作审计；v0.2.2 已发布；`v0.3.0` 待用户确认后打 tag；24h soak 与真机验收作为发布后验证回填）。
+> 仓库：<https://github.com/cmsolcn/Mirage>；设计事实来源见 [docs/design.md](docs/design.md)，开发计划与发布 gate 见 [docs/plan.md](docs/plan.md)，面板调研记录见 [docs/panel-v2-proposal.md](docs/panel-v2-proposal.md)，运行态（服务/端口/模块/排障）见 [docs/runtime-architecture.md](docs/runtime-architecture.md)，运维手册（升级/回滚/故障/凭据轮换）见 [docs/ops-runbook.md](docs/ops-runbook.md)，优化排期见 [docs/optimization-roadmap.md](docs/optimization-roadmap.md)，MetaCubeXD 功能对照见 [docs/panel-parity.md](docs/panel-parity.md)。
 
 **同步器** `mirage sync` 是 oneshot CLI，由 systemd timer 周期触发，固定流水线：
 
@@ -161,7 +161,9 @@ curl -s http://127.0.0.1:8081/api/v1/auth/session   # 未登录返回 401 即正
 - 能力：mihomo 总览/连接/流量/代理/规则/日志/配置（校验+diff+原子写+重载+回滚+审计）；Xray 统计/标签流量/配置校验+应用+重启（注意：Xray-core v26.11.9 起需在核心配置开启 `policy.system.stats*` 四项开关，否则统计恒为 0）；交互操作只改内核运行态。
 - 性能（P7）：5k 连接 + 10 SSE 实测 RSS 约 23–41MB、CPU ~8%、连接接口 p95 <10ms；首屏 JS gzip ≈42KB；`make perf` 可复现，详见 [docs/perf-report.md](docs/perf-report.md)。
 - 截图（真实 Chromium 无头 + CDP，1440×1000）：[总览](docs/screenshots/panel-overview.png)、[连接](docs/screenshots/panel-connections.png)、[流量](docs/screenshots/panel-traffic.png)、[代理](docs/screenshots/panel-proxies.png)、[日志](docs/screenshots/panel-logs.png)、[配置](docs/screenshots/panel-config.png)、[登录页](docs/screenshots/panel-login.png)。
-- 发布：最新版见 [docs/release-notes-v0.2.2.md](docs/release-notes-v0.2.2.md) 与 [docs/release-checklist-v0.2.2.md](docs/release-checklist-v0.2.2.md)（历史版本 v0.2.0/v0.2.1）；`make release` 产出 `dist/`（不入库）。
+- 发布：最新版见 [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md) 与 [docs/release-checklist-v0.3.0.md](docs/release-checklist-v0.3.0.md)（历史版本 v0.2.2/v0.2.1/v0.2.0）；`make release RELVER=0.3.0` 产出 `dist/`（不入库）。
+- 订阅管理（P9–P12）：订阅档案（远程 URL / 手动内容）、内置订阅链接 `GET /sub/{token}`（无鉴权、token 即凭据）、节点管理与导入/导出、订阅用量与到期条（`Subscription-Userinfo`）、整包备份/恢复（仅档案，不含面板密钥/用户；merge/replace 两种导入模式）。
+- 设置与运维工具（P13/P14/O5）：外观与语言、备份与恢复、DNS 查询测试（经内核 `/dns/query`，Xray 降级提示）、操作审计（O4）、关于/面板信息（`GET /api/v1/panel`）；运维步骤见 [docs/ops-runbook.md](docs/ops-runbook.md)（部署布局、健康检查、升级/回滚演练、故障处理、凭据轮换）。
 - 安全（P6）：`auth.enabled=true` 后 API/SSE 全部需要登录；argon2id 密码、`HttpOnly; SameSite=Lax` 会话 Cookie、`X-CSRF-Token` 双校验、可选 TOTP、登录限流与 5 次失败锁定；未配置 `auth.file` 时拒绝启动（不静默降级）。默认仅监听本机，**对外请走 HTTPS 反代并置 `auth.cookie_secure: true`**。
 - 开发模式：`./mirage serve --mock-core --listen 127.0.0.1:8081`（假内核，不需要 mihomo/panel.yaml）；`--hash-password` 从 stdin 读密码生成哈希。
 - 预算与边界见 [docs/design.md §16](docs/design.md)、[docs/plan.md §11](docs/plan.md)。
@@ -192,7 +194,7 @@ scripts/e2e-real.sh --url '<订阅URL>' --mihomo /path/to/mihomo   # 手动真�
 ```
 
 测试只用合成数据与 `httptest`/stub 二进制，不访问真实面板、不启动真实 mihomo、不写 `/etc`（见 [AGENTS.md](AGENTS.md)）。
-发布清单与真机验收步骤见 [docs/release-checklist.md](docs/release-checklist.md)；阶段二 v0.2.0 见 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)。
+发布清单与真机验收步骤见 [docs/release-checklist.md](docs/release-checklist.md)；阶段二发布清单见 [docs/release-checklist-v0.3.0.md](docs/release-checklist-v0.3.0.md)（历史 v0.2.2/v0.2.1/v0.2.0）；运维手册见 [docs/ops-runbook.md](docs/ops-runbook.md)。
 
 ## 反馈与贡献
 
