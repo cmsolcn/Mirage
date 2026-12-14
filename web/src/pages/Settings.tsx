@@ -3,7 +3,7 @@ import { api, authAPI, type DNSResult, type Meta, type PanelInfo } from "../api"
 import { Badge, Button, Dialog, Icon, Input, Select, toast } from "../components/ui";
 import { fmtUptime } from "../format";
 import { locale, setLocale, t } from "../i18n";
-import { setThemeMode, themeMode, type ThemeMode } from "../theme";
+import { ACCENT_OPTIONS, accent, setAccent, setThemeMode, themeMode, type ThemeMode } from "../theme";
 
 const THEME_OPTIONS: { value: ThemeMode; icon: "monitor" | "sun" | "moon"; label: string }[] = [
   { value: "auto", icon: "monitor", label: "settings.theme.auto" },
@@ -157,6 +157,28 @@ export default function SettingsPage() {
                   >
                     <Icon name={opt.icon} size={15} />
                     <span>{t(opt.label)}</span>
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+          <div class="settings-field settings-field-wide">
+            <span class="settings-label">
+              {t("settings.accent")}
+              <em>{t("settings.accentHint")}</em>
+            </span>
+            <div class="option-row" role="group" aria-label={t("settings.accent")}>
+              <For each={ACCENT_OPTIONS}>
+                {(opt) => (
+                  <button
+                    type="button"
+                    class="option-card"
+                    aria-pressed={accent() === opt.value}
+                    title={t(`accent.${opt.value}`)}
+                    onClick={() => setAccent(opt.value)}
+                  >
+                    <span class="accent-swatch" style={`--swatch:${opt.color}`} aria-hidden="true" />
+                    <span>{t(`accent.${opt.value}`)}</span>
                   </button>
                 )}
               </For>

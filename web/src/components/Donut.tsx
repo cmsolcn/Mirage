@@ -1,4 +1,5 @@
 import type { JSX } from "solid-js";
+import { t } from "../i18n";
 
 export interface DonutSegment {
   label: string;
@@ -35,7 +36,7 @@ export default function Donut(props: {
 
   return (
     <div class="donut-flex">
-      <svg width={size()} height={size()} viewBox={`0 0 ${size()} ${size()}`} role="img" aria-label="占比">
+      <svg width={size()} height={size()} viewBox={`0 0 ${size()} ${size()}`} role="img" aria-label={t("chart.share")}>
         <circle cx={size() / 2} cy={size() / 2} r={radius()} fill="none" stroke="var(--line-hairline)" stroke-width={thickness()} />
         {arcs().map((arc) => (
           <circle

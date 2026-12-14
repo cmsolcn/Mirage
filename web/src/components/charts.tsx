@@ -166,8 +166,8 @@ export function TrafficChart(props: { points: TrafficPoint[]; height?: number; w
         ...options,
         series: [
           {},
-          { label: "上传", stroke: upColor, width: 1.6, fill: "rgba(45,212,167,0.10)", points: { show: false } },
-          { label: "下载", stroke: downColor, width: 1.6, fill: "rgba(79,156,247,0.10)", points: { show: false } },
+          { label: t("chart.up"), stroke: upColor, width: 1.6, fill: "rgba(45,212,167,0.10)", points: { show: false } },
+          { label: t("chart.down"), stroke: downColor, width: 1.6, fill: "rgba(79,156,247,0.10)", points: { show: false } },
         ],
       },
       current.data,
@@ -251,7 +251,7 @@ export function MemoryChart(props: { points: MemoryPoint[]; height?: number; lim
     chart = new uPlot(
       {
         ...options,
-        series: [{}, { label: "内存", stroke: memoryColor, width: 1.6, fill: "rgba(167,139,250,0.12)", points: { show: false } }],
+        series: [{}, { label: t("chart.memory"), stroke: memoryColor, width: 1.6, fill: "rgba(167,139,250,0.12)", points: { show: false } }],
       },
       buildData().data,
       host,

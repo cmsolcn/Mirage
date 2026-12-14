@@ -1,5 +1,6 @@
 import type { JSX } from "solid-js";
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { t } from "../../i18n";
 import Icon, { type IconName } from "./Icon";
 
 /** 基础按钮：variant=default|brand|ghost|danger。 */
@@ -320,7 +321,7 @@ export function Dialog(props: {
             <button
               type="button"
               class="dialog-close"
-              aria-label={props.closeLabel ?? props.cancelLabel ?? "关闭"}
+              aria-label={props.closeLabel ?? props.cancelLabel ?? t("dialog.close")}
               onClick={props.onCancel}
             >
               <Icon name="close" size={15} />
@@ -330,7 +331,7 @@ export function Dialog(props: {
           <footer class="dialog-actions">
             <Show when={!props.hideCancel}>
               <Button variant="ghost" size="sm" icon={props.cancelIcon} onClick={props.onCancel}>
-                {props.cancelLabel ?? "取消"}
+                {props.cancelLabel ?? t("dialog.cancel")}
               </Button>
             </Show>
             <Button
@@ -340,7 +341,7 @@ export function Dialog(props: {
               disabled={props.busy}
               onClick={props.onConfirm}
             >
-              {props.confirmLabel ?? "确定"}
+              {props.confirmLabel ?? t("dialog.confirm")}
             </Button>
           </footer>
         </div>
@@ -430,4 +431,13 @@ export function ToastHost() {
 /** 骨架占位。 */
 export function Skeleton(props: { width?: string; height?: string }) {
   return <span class="skeleton" style={`width:${props.width ?? "100%"};height:${props.height ?? "12px"};display:block`} />;
+}
+
+/** 多行骨架（列表/表格加载态，role=status 供读屏播报）。 */
+export function SkeletonRows(props: { rows?: number; height?: string }) {
+  return (
+    <div class="skeleton-rows" role="status" aria-label={t("common.loading")}>
+      <For each={Array.from({ length: props.rows ?? 5 })}>{() => <Skeleton height={props.height ?? "14px"} />}</For>
+    </div>
+  );
 }

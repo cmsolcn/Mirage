@@ -2557,3 +2557,35 @@ select.input {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- O2：强调色选项与加载骨架 ---- */
+.settings-field-wide {
+  grid-column: 1 / -1;
+}
+.accent-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--swatch, var(--brand));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  flex: none;
+}
+.skeleton-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.skeleton-rows .skeleton {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--surface-recessed) 25%, var(--surface-tint) 50%, var(--surface-recessed) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-rows .skeleton { animation: none; }
+}

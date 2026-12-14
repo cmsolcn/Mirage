@@ -69,7 +69,15 @@ if (theme) {
     sessionId
   );
 }
-if (locale || theme) {
+const accent = process.env.SHOT_ACCENT;
+if (accent) {
+  await send(
+    "Runtime.evaluate",
+    { expression: `localStorage.setItem("mirage.accent", ${JSON.stringify(accent)})` },
+    sessionId
+  );
+}
+if (locale || theme || accent) {
   await send("Page.reload", {}, sessionId);
 }
 await sleep(4000);

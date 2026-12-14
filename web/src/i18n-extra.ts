@@ -362,6 +362,17 @@ export const EXTRA_ZH: Record<string, string> = {
   "overview.sync.result.config-error": "配置错误",
   "overview.sync.result.error": "失败",
   "overview.sync.result.unknown": "未知",
+  "settings.accent": "强调色",
+  "settings.accentHint": "用于按钮、选中态与重点标记，立即生效",
+  "accent.orange": "云橙",
+  "accent.blue": "星蓝",
+  "accent.green": "松绿",
+  "accent.violet": "紫罗兰",
+  "common.loading": "加载中…",
+  "chart.up": "上传",
+  "chart.down": "下载",
+  "chart.memory": "内存",
+  "chart.share": "占比",
 };
 
 export const EXTRA_EN: Record<string, string> = {
@@ -728,4 +739,15 @@ export const EXTRA_EN: Record<string, string> = {
   "overview.sync.result.config-error": "Config error",
   "overview.sync.result.error": "Failed",
   "overview.sync.result.unknown": "Unknown",
+  "settings.accent": "Accent color",
+  "settings.accentHint": "Used for buttons, selections and highlights; applies instantly",
+  "accent.orange": "Cloud orange",
+  "accent.blue": "Nebula blue",
+  "accent.green": "Jade green",
+  "accent.violet": "Violet",
+  "common.loading": "Loading…",
+  "chart.up": "Upload",
+  "chart.down": "Download",
+  "chart.memory": "Memory",
+  "chart.share": "Share",
 };

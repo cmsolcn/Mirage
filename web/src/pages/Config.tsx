@@ -2,7 +2,7 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import { api, type AuditEntry, type ConfigDiff, type RuntimeConfig } from "../api";
 import { fmtTime } from "../format";
 import { t } from "../i18n";
-import { Badge, Button, Dialog, EmptyState, Select, Switch, toast } from "../components/ui";
+import { Badge, Button, Dialog, EmptyState, Select, SkeletonRows, Switch, toast } from "../components/ui";
 
 /** 配置页：双模式编辑（原文）+ 校验 + diff + 安全下发 + 审计（P3）。 */
 export default function ConfigPage() {
@@ -21,9 +21,11 @@ export default function ConfigPage() {
   const [cacheBusy, setCacheBusy] = createSignal("");
   const [isXray, setIsXray] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
+  const [loading, setLoading] = createSignal(true);
 
   const load = async () => {
     setError("");
+    setLoading(true);
     try {
       const snap = await api.editConfig();
       setContent(snap.content);
@@ -32,6 +34,8 @@ export default function ConfigPage() {
       setPath(snap.path);
     } catch (err) {
       setError(String(err));
+    } finally {
+      setLoading(false);
     }
   };
   const loadHistory = async () => {
@@ -184,6 +188,12 @@ export default function ConfigPage() {
         <div class="notice-banner">{notice()}</div>
       </Show>
 
+      <Show when={loading()}>
+        <div class="panel">
+          <SkeletonRows rows={8} />
+        </div>
+      </Show>
+      <Show when={!loading()}>
       <Show when={isXray()}>
         <div class="notice">{t("config.xrayNotice")}</div>
       </Show>
@@ -362,6 +372,7 @@ export default function ConfigPage() {
           <EmptyState icon="logs" title={t("config.emptyAudit")} />
         </Show>
       </section>
+      </Show>
 
       <Dialog
         open={confirming()}

@@ -8,7 +8,7 @@ import {
   type ProfileSummary,
   type ProfileUsage,
 } from "../api";
-import { Badge, Button, Dialog, EmptyState, Input, toast } from "../components/ui";
+import { Badge, Button, Dialog, EmptyState, Input, SkeletonRows, toast } from "../components/ui";
 import { fmtTotal } from "../format";
 import { t } from "../i18n";
 
@@ -269,6 +269,12 @@ export default function SubscriptionsPage() {
       <Show when={error()}>
         <div class="error-banner" role="alert">
           {error()}
+        </div>
+      </Show>
+
+      <Show when={loading()}>
+        <div class="card">
+          <SkeletonRows rows={4} />
         </div>
       </Show>
 

@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { api, type Provider, type ProviderDetail, type Proxy } from "../api";
 import { t } from "../i18n";
 import { fmtTime } from "../format";
-import { Badge, Button, DetailList, Dialog, EmptyState, Input, Select, toast } from "../components/ui";
+import { Badge, Button, DetailList, Dialog, EmptyState, Input, Select, SkeletonRows, toast } from "../components/ui";
 
 // 代理页：分组切换、节点测速、provider 更新/健康检查（P2 交互）。
 export default function ProxiesPage() {
@@ -11,6 +11,7 @@ export default function ProxiesPage() {
   const [delays, setDelays] = createSignal<Record<string, string>>({});
   const [busy, setBusy] = createSignal("");
   const [error, setError] = createSignal("");
+  const [loading, setLoading] = createSignal(true);
   const [query, setQuery] = createSignal("");
   const [sortMode, setSortMode] = createSignal("default");
   const [groupTesting, setGroupTesting] = createSignal("");
@@ -29,12 +30,15 @@ export default function ProxiesPage() {
   };
 
   const load = async () => {
+    setLoading(true);
     try {
       const [p, prov] = await Promise.all([api.proxies(), api.providers().catch(() => [])]);
       setProxies(p);
       setProviders(prov);
     } catch (e: unknown) {
       setError(String(e));
+    } finally {
+      setLoading(false);
     }
   };
   onMount(load);
@@ -142,6 +146,12 @@ export default function ProxiesPage() {
       <Show when={error()}>
         <div class="error-banner">{error()}</div>
       </Show>
+      <Show when={loading()}>
+        <div class="panel">
+          <SkeletonRows rows={6} />
+        </div>
+      </Show>
+      <Show when={!loading()}>
       <section class="panel">
         <div class="panel-head">
           <h2>{t("proxies.groups")}</h2>
@@ -237,6 +247,7 @@ export default function ProxiesPage() {
             ))}
           </div>
         </section>
+      </Show>
       </Show>
 
       <Dialog

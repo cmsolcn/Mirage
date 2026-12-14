@@ -165,3 +165,41 @@
   --danger-bg: rgba(220, 38, 38, 0.1);
   --danger-fg: var(--danger);
 }
+
+/* ---- 强调色主题（O2）：覆盖 --brand 系列；默认 orange 沿用上面两套主题值 ---- */
+:root[data-accent="blue"] {
+  --brand: #6f8dff;
+  --brand-hover: #8aa3ff;
+  --brand-fg: #0b1226;
+  --brand-soft: rgba(111, 141, 255, 0.18);
+}
+:root[data-theme="light"][data-accent="blue"] {
+  --brand: #4f6bff;
+  --brand-hover: #3f5cf0;
+  --brand-fg: #ffffff;
+  --brand-soft: rgba(79, 107, 255, 0.12);
+}
+:root[data-accent="green"] {
+  --brand: #34d399;
+  --brand-hover: #5ee0b0;
+  --brand-fg: #05261b;
+  --brand-soft: rgba(52, 211, 153, 0.16);
+}
+:root[data-theme="light"][data-accent="green"] {
+  --brand: #0f9d6b;
+  --brand-hover: #0b8a5d;
+  --brand-fg: #ffffff;
+  --brand-soft: rgba(15, 157, 107, 0.12);
+}
+:root[data-accent="violet"] {
+  --brand: #a78bfa;
+  --brand-hover: #c4b0ff;
+  --brand-fg: #1b1033;
+  --brand-soft: rgba(167, 139, 250, 0.18);
+}
+:root[data-theme="light"][data-accent="violet"] {
+  --brand: #7c5cf0;
+  --brand-hover: #6a4be0;
+  --brand-fg: #ffffff;
+  --brand-soft: rgba(124, 92, 240, 0.12);
+}

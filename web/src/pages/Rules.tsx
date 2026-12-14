@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { api, type Rule, type RuleProvider } from "../api";
 import { t } from "../i18n";
 import { fmtTime, ruleZh } from "../format";
-import { Badge, Button, EmptyState, Input, Select, Switch, toast } from "../components/ui";
+import { Badge, Button, EmptyState, Input, Select, SkeletonRows, Switch, toast } from "../components/ui";
 
 type RuleFilter = "all" | "enabled" | "disabled";
 type RuleSort = "index" | "hits";
@@ -17,13 +17,17 @@ export default function RulesPage() {
   const [filter, setFilter] = createSignal<RuleFilter>("all");
   const [sortMode, setSortMode] = createSignal<RuleSort>("index");
   const [error, setError] = createSignal("");
+  const [loading, setLoading] = createSignal(true);
 
   const load = async () => {
+    setLoading(true);
     try {
       setRules(await api.rules());
       setError("");
     } catch (err) {
       setError(String(err));
+    } finally {
+      setLoading(false);
     }
   };
   const loadProviders = async () => {
@@ -103,6 +107,12 @@ export default function RulesPage() {
       <Show when={error()}>
         <div class="error-banner" role="alert">{error()}</div>
       </Show>
+      <Show when={loading()}>
+        <div class="panel">
+          <SkeletonRows rows={6} />
+        </div>
+      </Show>
+      <Show when={!loading()}>
       <section class="panel" aria-labelledby="rules-title">
         <div class="panel-head">
           <div class="head-stack">
@@ -195,6 +205,7 @@ export default function RulesPage() {
           </For>
         </div>
       </section>
+      </Show>
     </div>
   );
 }
