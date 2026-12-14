@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/cmsolcn/mirage/internal/model"
 )
 
 func writeConfig(t *testing.T, content string) string {
@@ -166,5 +168,27 @@ func TestLoadXrayConfigDefaults(t *testing.T) {
 	}
 	if cfg.Core.API != "127.0.0.1:10085" {
 		t.Fatalf("core.api 默认值 = %q", cfg.Core.API)
+	}
+}
+
+func TestAuthDefaults(t *testing.T) {
+	cfg := Config{Core: Core{Kind: "mock"}, Auth: Auth{Enabled: true, File: "/etc/mirage/panel-users.yaml"}}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if cfg.Auth.SessionTTL != model.Duration(12*time.Hour) {
+		t.Fatalf("session_ttl 默认应为 12h: %v", cfg.Auth.SessionTTL)
+	}
+}
+
+func TestAuthValidation(t *testing.T) {
+	cases := []Config{
+		{Core: Core{Kind: "mock"}, Auth: Auth{Enabled: true}},
+		{Core: Core{Kind: "mock"}, Auth: Auth{Enabled: true, File: "relative.yaml"}},
+	}
+	for i := range cases {
+		if err := cases[i].Validate(); err == nil {
+			t.Fatalf("用例 %d 应校验失败", i)
+		}
 	}
 }

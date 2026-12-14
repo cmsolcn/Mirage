@@ -1,0 +1,24 @@
+[Unit]
+Description=Mirage 自研面板（mihomo/Xray 管理面板）
+Documentation=https://github.com/cmsolcn/Mirage/blob/main/docs/design.md
+After=network-online.target
+Wants=network-online.target
+# 面板只读展示内核状态；默认监听 127.0.0.1:8081，对外暴露必须走 HTTPS 反代并启用 auth。
+
+[Service]
+Type=simple
+# 生产必须提供 /etc/mirage/panel.yaml（0600）；没有配置时拒绝启动，避免误用 mock 内核。
+ExecStartPre=/bin/test -f /etc/mirage/panel.yaml
+ExecStart=/opt/mirage/mirage serve
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/etc/mihomo /var/lib/mirage
+ReadOnlyPaths=/etc/mirage
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

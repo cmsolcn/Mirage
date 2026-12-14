@@ -27,6 +27,8 @@ type Options struct {
 	Logger *slog.Logger
 	// ConfigStore 是配置编辑仓库（P3）；nil 时配置编辑不可用。
 	ConfigStore configstore.Store
+	// Middleware 是最外层 HTTP 中间件（P6 鉴权）；nil 时原样透传。
+	Middleware func(http.Handler) http.Handler
 }
 
 // App 是面板进程。
@@ -50,12 +52,16 @@ func New(opts Options) (*App, error) {
 		Logger:      opts.Logger,
 		ConfigStore: opts.ConfigStore,
 	})
+	handler := srv.Handler()
+	if opts.Middleware != nil {
+		handler = opts.Middleware(handler)
+	}
 	return &App{
 		listen: opts.Listen,
 		srv:    srv,
 		http: &http.Server{
 			Addr:              opts.Listen,
-			Handler:           srv.Handler(),
+			Handler:           handler,
 			ReadHeaderTimeout: 10 * time.Second,
 			BaseContext:       func(net.Listener) context.Context { return context.Background() },
 		},

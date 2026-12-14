@@ -1081,3 +1081,26 @@ P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
 - **可访问性**：跳转主内容链接（skip-link）、`role=tablist/tab` + `aria-selected` + ←/→ 键盘切换、`:focus-visible` 全局焦点环、表单 `label` 关联、表格 `scope="col"`、日志 `role="log" aria-live="polite"`、错误 `role="alert"`、`prefers-reduced-motion` 关闭动画；浅色主题对比度按 WCAG AA 选色。
 - **预算**：P5 完成后首屏 JS gzip 39.8KB（≤120KB）、CSS 3.3KB（≤15KB）；未新增 npm 依赖（theme/i18n 自研）；新增 5 个 vitest 用例（i18n 3 + theme 2），合计 16 passed。
 - **边界**：服务端返回的错误文案仍为中文（P6/P8 可按需要扩展）；未引入自动化 axe 审计（P7 性能/质量专项可选）；uPlot 图表内部 DOM 的可访问性有限，以数据表/文本摘要作为替代信息。
+
+### 16.10 安全运维（P6 落地）
+
+目标：面板具备可上线的最小安全能力；默认保持"仅本机、无需登录"的开发体验，开启鉴权后 API/SSE/静态资源行为明确。
+
+- **鉴权开关与配置**（`panel.yaml`）：
+  ```yaml
+  auth:
+    enabled: true
+    file: /etc/mirage/panel-users.yaml   # 0600，仅存 argon2id 哈希
+    session_ttl: 12h                    # 可选，默认 12h
+    cookie_secure: false                # 走 HTTPS 反代时置 true
+    totp: false                         # 可选；用户文件含 totp_secret 时启用
+  ```
+  `auth.enabled=false`（默认）时行为与 P5 完全一致，但 `serve` 启动日志明确打印 `WARN auth disabled`；`auth.enabled=true` 时必须显式配置 `auth.file`，文件缺失/格式错误启动即失败（65），不静默降级。
+- **用户文件**：YAML `users: [{username, password_hash, totp_secret?}]`，`password_hash` 为 PHC 字符串（`$argon2id$v=19$m=65536,t=3,p=2$<salt>$<hash>`）。提供 `mirage serve --hash-password` 辅助生成（stdin 读密码，避免出现在 shell 历史/进程参数）；`golang.org/x/crypto/argon2` 为白名单依赖。
+- **会话与 CSRF**：登录成功签发随机 32 字节 session（内存表，带过期），Cookie `mirage_session`：`HttpOnly; SameSite=Lax; Path=/; Secure=<cookie_secure>`；登录响应同时返回 `csrf_token`，之后所有非 GET 请求必须携带 `X-CSRF-Token` 且与会话绑定（双重校验：Origin/Host 校验 + token 匹配）。SSE（GET）依赖 Cookie，不受 CSRF header 限制。
+- **TOTP（可选）**：RFC 6238 SHA-1 / 30s / 6 位，允许 ±1 窗口；仅当用户配置 `totp_secret` 且 `auth.totp=true` 时登录要求 `totp` 字段。实现使用标准库 `crypto/hmac`，不引入额外依赖。
+- **限流与锁定**：登录接口按来源 IP 令牌桶（默认 10 次/分钟）；连续失败 5 次锁定 5 分钟（内存计数，重启复位）。所有 API 统一 JSON 错误，401 不泄漏"用户是否存在"。
+- **审计**：登录成功/失败、登出、配置 apply（已有 audit.jsonl）统一结构化日志（`slog`，含 remote、user、result；不含密码/token）。
+- **端点**：`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/auth/session`（返回 `authenticated/user/csrf_token`，未登录 401）；中间件保护全部 `/api/v1/*`（login/session 除外），未认证返回 401 JSON；静态资源不保护（登录页需要加载）。
+- **systemd 与安装**：新增 `deploy/mirage-panel.service`（`Type=simple`、`ExecStart=/opt/mirage/mirage serve --listen 127.0.0.1:8081`、加固项同 mirage-sync、读写 `/etc/mirage /var/lib/mirage /etc/mihomo`）；`scripts/install.sh --panel` 安装/启用该 unit，`--panel-user` 创建 `/etc/mirage/panel-users.yaml` 占位（0600）并提示 `--hash-password` 用法；`systemd-analyze verify` 纳入验收。
+- **安全清单（P6 验收）**：默认仅 127.0.0.1 监听；开启 auth 后未登录 API 全部 401；CSRF 缺失的非 GET 请求 403；登录暴力尝试触发限流/锁定；日志不含密码/token/secret；面板配置下发仍走 D15；`mirage-panel.service` 沙盒下可启动。

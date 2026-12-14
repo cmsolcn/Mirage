@@ -11,6 +11,7 @@ import {
   type TrafficPoint,
 } from "./api";
 import { initLocale, locale, setLocale, t } from "./i18n";
+import { authAPI, isUnauthorized } from "./api";
 import { initTheme, setThemeMode, themeMode, type ThemeMode } from "./theme";
 import OverviewPage from "./pages/Overview";
 import ConnectionsPage from "./pages/Connections";
@@ -19,6 +20,7 @@ import ProxiesPage from "./pages/Proxies";
 import RulesPage from "./pages/Rules";
 import LogsPage from "./pages/Logs";
 import ConfigPage from "./pages/Config";
+import Login from "./pages/Login";
 
 type Tab = "overview" | "connections" | "traffic" | "proxies" | "rules" | "logs" | "config";
 
@@ -35,7 +37,7 @@ const TABS: { id: Tab; key: string }[] = [
 const MAX_POINTS = 120;
 const MAX_LOGS = 500;
 
-export default function App() {
+function Panel(props: { user: string; onLogout: () => void }) {
   const [tab, setTab] = createSignal<Tab>("overview");
   const [meta, setMeta] = createSignal<Meta | null>(null);
   const [overview, setOverview] = createSignal<Overview | null>(null);
@@ -84,8 +86,6 @@ export default function App() {
   };
 
   onMount(() => {
-    initLocale();
-    const stopTheme = initTheme();
     api
       .meta()
       .then(setMeta)
@@ -125,7 +125,6 @@ export default function App() {
       refreshTags();
     }, 5000);
     onCleanup(() => {
-      stopTheme();
       stop();
       window.clearInterval(timer);
     });
@@ -169,6 +168,14 @@ export default function App() {
           </For>
         </nav>
         <div class="header-actions">
+          <Show when={props.user}>
+            <span class="user-chip" title={props.user}>
+              {props.user}
+            </span>
+            <button class="btn btn-ghost btn-sm" onClick={props.onLogout}>
+              {t("action.logout")}
+            </button>
+          </Show>
           <label class="muted small" for="theme-select">
             {t("action.theme")}
           </label>
@@ -234,5 +241,49 @@ export default function App() {
 
       <footer class="app-footer muted small">{t("footer.budget")}</footer>
     </div>
+  );
+}
+
+/** App 负责 P6 鉴权门禁：先恢复会话，未登录时展示登录页，其余渲染面板。 */
+export default function App() {
+  const [checked, setChecked] = createSignal(false);
+  const [required, setRequired] = createSignal(false);
+  const [user, setUser] = createSignal("");
+  const [error, setError] = createSignal("");
+
+  onMount(() => {
+    initLocale();
+    initTheme();
+    authAPI
+      .session()
+      .then((session) => setUser(session.user))
+      .catch((e: unknown) => {
+        if (isUnauthorized(e)) setRequired(true);
+        else setError(String(e));
+      })
+      .finally(() => setChecked(true));
+  });
+
+  const logout = () => {
+    authAPI
+      .logout()
+      .catch(() => undefined)
+      .finally(() => {
+        setUser("");
+        setRequired(true);
+      });
+  };
+
+  return (
+    <Show when={checked()} fallback={<div class="boot muted">{t("app.loading")}</div>}>
+      <Show when={required() && !user()} fallback={<Panel user={user()} onLogout={logout} />}>
+        <Login onLoggedIn={(name) => setUser(name)} />
+      </Show>
+      <Show when={error()}>
+        <div class="error-banner" role="alert">
+          {error()}
+        </div>
+      </Show>
+    </Show>
   );
 }

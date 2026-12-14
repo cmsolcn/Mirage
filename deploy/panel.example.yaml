@@ -1,0 +1,28 @@
+# Mirage 面板配置示例（安装到 /etc/mirage/panel.yaml，权限 0600）。
+# 详细字段见 docs/design.md §16.2 / §16.10；默认只监听本机。
+listen: "127.0.0.1:8081"
+title: "Mirage"
+
+core:
+  kind: mihomo                 # mock / mihomo / xray
+  controller: "http://127.0.0.1:9091"
+  secret: "REPLACE_WITH_CONTROLLER_SECRET"   # 来自 overlay.yaml 的 secret
+  timeout: 10s
+
+# 面板配置编辑（P3）：必须提供才会出现「配置」页；留空则只读。
+config:
+  live_path: /etc/mihomo/config.yaml
+  binary: /usr/local/bin/mihomo
+  workdir: /etc/mihomo
+  group: mihomo
+  history_dir: /var/lib/mirage/panel-history
+  validate_timeout: 10s
+
+# 鉴权（P6）：生产对外暴露必须 enabled=true；用户文件 0600。
+# 生成密码哈希：echo 'your-password' | mirage serve --hash-password
+auth:
+  enabled: false
+  file: /etc/mirage/panel-users.yaml
+  session_ttl: 12h
+  cookie_secure: false         # 走 HTTPS 反代时改为 true
+  totp: false

@@ -1,15 +1,20 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
+
+	"net/http"
 
 	"github.com/cmsolcn/mirage/internal/deploy"
 	"github.com/cmsolcn/mirage/internal/log"
@@ -17,6 +22,7 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel"
 	"github.com/cmsolcn/mirage/internal/panel/adapters/mihomo"
 	"github.com/cmsolcn/mirage/internal/panel/adapters/xray"
+	"github.com/cmsolcn/mirage/internal/panel/auth"
 	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/mock"
@@ -25,16 +31,31 @@ import (
 
 // runServe 启动自研管理面板（阶段二，design D12/§16）。
 //
-// 默认只监听 127.0.0.1:8081；鉴权在 P6 接入前不得监听公网地址。
-func runServe(args []string, _ io.Writer, stderr io.Writer) int {
+// 默认只监听 127.0.0.1:8081；启用鉴权（panel.yaml auth）后可对可信网络开放。
+func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	listen := fs.String("listen", "", "监听地址（默认取 panel.yaml，缺省 127.0.0.1:8081）")
 	cfgPath := fs.String("panel-config", panelcfg.DefaultPath, "panel.yaml 路径（不存在时用默认配置）")
 	mockCore := fs.Bool("mock-core", false, "使用假内核（开发/演示，不连接真实 mihomo）")
 	mockConns := fs.Int("mock-connections", 2, "假内核连接数（配合 --mock-core，用于压力/预算验证）")
+	hashPassword := fs.Bool("hash-password", false, "从 stdin 读取密码并输出 argon2id PHC 哈希后退出")
 	verbose := fs.Bool("verbose", false, "输出调试日志")
 	if code, ok := parseFlags(fs, args, stderr); !ok {
 		return code
+	}
+	if *hashPassword {
+		password, err := readPassword(stdin)
+		if err != nil {
+			fmt.Fprintln(stderr, "mirage:", err)
+			return ExitUsage
+		}
+		hash, err := auth.HashPassword(password)
+		if err != nil {
+			fmt.Fprintln(stderr, "mirage:", err)
+			return ExitSoftware
+		}
+		fmt.Fprintln(stdout, hash)
+		return ExitOK
 	}
 
 	logger := log.New(stderr, *verbose)
@@ -89,12 +110,33 @@ func runServe(args []string, _ io.Writer, stderr io.Writer) int {
 	}
 	defer func() { _ = apiCore.Close() }()
 
+	var middleware func(http.Handler) http.Handler
+	if cfg.Auth.Enabled {
+		users, err := auth.LoadUsers(cfg.Auth.File)
+		if err != nil {
+			logger.Error("加载面板用户文件失败", "error", err)
+			return ExitConfig
+		}
+		guard := auth.NewGuard(auth.GuardConfig{
+			Users:        users,
+			SessionTTL:   time.Duration(cfg.Auth.SessionTTL),
+			TOTP:         cfg.Auth.TOTP,
+			CookieSecure: cfg.Auth.CookieSecure,
+			Logger:       logger,
+		})
+		middleware = guard.Middleware
+		logger.Warn("面板鉴权已启用", "users", len(users), "totp", cfg.Auth.TOTP)
+	} else {
+		logger.Warn("面板鉴权未启用（auth.enabled=false）：仅建议监听 127.0.0.1")
+	}
+
 	app, err := panel.New(panel.Options{
 		Listen:      cfg.Listen,
 		Title:       cfg.Title,
 		Core:        apiCore,
 		Logger:      logger,
 		ConfigStore: buildConfigStore(cfg, apiCore, logger),
+		Middleware:  middleware,
 	})
 	if err != nil {
 		logger.Error("初始化面板失败", "error", err)
@@ -110,6 +152,22 @@ func runServe(args []string, _ io.Writer, stderr io.Writer) int {
 	}
 	logger.Info("面板已停止")
 	return ExitOK
+}
+
+// readPassword 从 stdin 读取一行密码（避免出现在命令行/进程参数中）。
+func readPassword(stdin io.Reader) (string, error) {
+	if stdin == nil {
+		return "", errors.New("需要从 stdin 读取密码")
+	}
+	line, err := bufio.NewReader(stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("读取密码: %w", err)
+	}
+	password := strings.TrimRight(line, "\r\n")
+	if password == "" {
+		return "", errors.New("密码不能为空")
+	}
+	return password, nil
 }
 
 // buildConfigStore 按运行模式装配配置仓库（design §16.5）：

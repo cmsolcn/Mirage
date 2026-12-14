@@ -744,3 +744,66 @@ a {
     display: none;
   }
 }
+
+/* P6 登录页与用户信息 */
+.boot {
+  display: flex;
+  min-height: 60vh;
+  align-items: center;
+  justify-content: center;
+}
+.login-wrap {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+}
+.login-card {
+  width: min(380px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.login-title {
+  margin: 0;
+  font-size: 20px;
+}
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted-fg);
+}
+.login-field .input {
+  width: 100%;
+}
+.login-error {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--danger-bg, #7f1d1d);
+  color: var(--danger-fg, #fecaca);
+  font-size: 13px;
+}
+.login-submit {
+  margin-top: 4px;
+  width: 100%;
+}
+.user-chip {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--hover-bg, rgba(148, 163, 184, 0.15));
+  font-size: 12px;
+  color: var(--muted-fg);
+}

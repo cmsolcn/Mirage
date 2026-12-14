@@ -27,6 +27,22 @@ type Config struct {
 	Core Core `yaml:"core"`
 	// ConfigFile 是 P3 配置编辑/安全下发所需的本地 mihomo 配置信息。
 	ConfigFile ConfigFile `yaml:"config"`
+	// Auth 是 P6 面板鉴权配置；Enabled=false（默认）时保持开发模式。
+	Auth Auth `yaml:"auth"`
+}
+
+// Auth 是面板鉴权配置（design §16.10）。
+type Auth struct {
+	// Enabled 开启后所有 /api/v1/* 需要登录（auth.login/session 除外）。
+	Enabled bool `yaml:"enabled"`
+	// File 是用户文件路径（0600，含 argon2id PHC 哈希）。
+	File string `yaml:"file"`
+	// SessionTTL 是会话有效期，默认 12h。
+	SessionTTL model.Duration `yaml:"session_ttl"`
+	// CookieSecure 在 HTTPS 反代后应置 true。
+	CookieSecure bool `yaml:"cookie_secure"`
+	// TOTP 开启后，用户文件配置了 totp_secret 的账号登录需要动态码。
+	TOTP bool `yaml:"totp"`
 }
 
 // ConfigFile 描述面板可编辑的 mihomo live 配置与校验/备份参数（design §16.5）。
@@ -117,6 +133,9 @@ func (c *Config) Validate() error {
 	if err := c.ConfigFile.Validate(); err != nil {
 		return err
 	}
+	if err := c.Auth.Validate(); err != nil {
+		return err
+	}
 	switch c.Core.Kind {
 	case "mock":
 		return nil
@@ -184,6 +203,24 @@ func (c *ConfigFile) Validate() error {
 	}
 	if c.RestartTimeout <= 0 {
 		c.RestartTimeout = model.Duration(30 * time.Second)
+	}
+	return nil
+}
+
+// Validate 校验鉴权配置并补默认值。
+func (a *Auth) Validate() error {
+	if !a.Enabled {
+		return nil
+	}
+	a.File = strings.TrimSpace(a.File)
+	if a.File == "" {
+		return fmt.Errorf("auth.enabled=true 时必须配置 auth.file")
+	}
+	if !filepath.IsAbs(a.File) {
+		return fmt.Errorf("auth.file 必须是绝对路径")
+	}
+	if a.SessionTTL <= 0 {
+		a.SessionTTL = model.Duration(12 * time.Hour)
 	}
 	return nil
 }

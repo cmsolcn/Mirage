@@ -5,6 +5,7 @@
 #   sudo scripts/install.sh                 安装二进制 + 权限 + units（不 enable）
 #   sudo scripts/install.sh --enable        额外 enable mirage-sync.timer
 #   sudo scripts/install.sh --init ...      安装后执行 mirage init（参数透传）
+#   sudo scripts/install.sh --panel         额外安装并启用 mirage-panel.service（面板）
 #   sudo scripts/install.sh --uninstall     停止/禁用服务并删除 unit（保留配置与状态）
 #
 # 目录约定见 docs/design.md §6.1：/opt/mirage、/etc/mirage、/etc/mihomo、/var/lib/mirage。
@@ -22,11 +23,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_DIR="${DEPLOY_DIR:-$(dirname "$SCRIPT_DIR")/deploy}"
 DO_INIT=0
 DO_ENABLE=0
+DO_PANEL=0
 UNINSTALL=0
 INIT_ARGS=()
 
 usage() {
-	sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -37,6 +39,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--enable)
 		DO_ENABLE=1
+		shift
+		;;
+	--panel)
+		DO_PANEL=1
 		shift
 		;;
 	--uninstall)
@@ -67,7 +73,8 @@ fi
 if [[ $UNINSTALL -eq 1 ]]; then
 	systemctl disable --now mirage-sync.timer 2>/dev/null || true
 	systemctl stop mirage-sync.service 2>/dev/null || true
-	rm -f "$UNIT_DIR/mirage-sync.service" "$UNIT_DIR/mirage-sync.timer"
+	systemctl disable --now mirage-panel.service 2>/dev/null || true
+	rm -f "$UNIT_DIR/mirage-sync.service" "$UNIT_DIR/mirage-sync.timer" "$UNIT_DIR/mirage-panel.service"
 	systemctl daemon-reload
 	if [[ -L "$BIN_LINK" && "$(readlink "$BIN_LINK")" == "$MIRAGE_HOME/mirage" ]]; then
 		rm -f "$BIN_LINK"
@@ -118,10 +125,23 @@ fi
 
 install -m 0644 "$DEPLOY_DIR/mirage-sync.service" "$UNIT_DIR/mirage-sync.service"
 install -m 0644 "$DEPLOY_DIR/mirage-sync.timer" "$UNIT_DIR/mirage-sync.timer"
+
+# 面板（P6）：unit 常驻；panel.yaml 缺失时播种示例（0600），需用户改 controller/secret 后再启用。
+if [[ $DO_PANEL -eq 1 ]]; then
+	if [[ ! -f "$CONF_DIR/panel.yaml" ]]; then
+		install -m 0600 "$DEPLOY_DIR/panel.example.yaml" "$CONF_DIR/panel.yaml"
+		echo "提示：已生成 $CONF_DIR/panel.yaml（含占位 secret），请修改 core.controller/secret 后再启动面板。" >&2
+	fi
+	install -m 0644 "$DEPLOY_DIR/mirage-panel.service" "$UNIT_DIR/mirage-panel.service"
+fi
 systemctl daemon-reload
 
 if [[ $DO_INIT -eq 1 ]]; then
 	"$MIRAGE_HOME/mirage" init --dir "$CONF_DIR" "${INIT_ARGS[@]}"
+fi
+if [[ $DO_PANEL -eq 1 && $DO_ENABLE -eq 1 ]]; then
+	systemctl enable --now mirage-panel.service
+	echo "已启用 mirage-panel.service（面板默认监听 127.0.0.1:8081；对外暴露前请启用 auth 并配置 HTTPS 反代）。"
 fi
 if [[ $DO_ENABLE -eq 1 ]]; then
 	systemctl enable --now mirage-sync.timer

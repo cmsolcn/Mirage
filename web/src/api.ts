@@ -83,13 +83,31 @@ export interface DelayResult {
 }
 
 /** 通用请求：非 2xx 抛出带后端 error 信息的异常。 */
+/** ApiError 携带 HTTP 状态码，便于区分 401（需要登录）与其他错误。 */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = "ApiError";
+  }
+}
+
+let csrfToken = "";
+
+/** setCSRFToken 由鉴权流程在登录/会话恢复后调用；非 GET 请求自动携带。 */
+export function setCSRFToken(token: string): void {
+  csrfToken = token;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = {
-    method,
-    headers: { accept: "application/json" },
-  };
+  const headers: Record<string, string> = { accept: "application/json" };
+  const init: RequestInit = { method, headers, credentials: "same-origin" };
+  if (method !== "GET" && method !== "HEAD" && csrfToken) {
+    headers["x-csrf-token"] = csrfToken;
+  }
   if (body !== undefined) {
-    init.headers = { ...init.headers, "content-type": "application/json" };
+    headers["content-type"] = "application/json";
     init.body = JSON.stringify(body);
   }
   const res = await fetch(path, init);
@@ -101,7 +119,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     } catch {
       /* 忽略非 JSON 错误体 */
     }
-    throw new Error(`HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
+    throw new ApiError(res.status, `HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -158,6 +176,36 @@ export const api = {
 };
 
 export type EventName = "traffic" | "memory" | "connections" | "log";
+
+/** AuthSession 是 /api/v1/auth/session 与登录响应（P6）。 */
+export interface AuthSession {
+  authenticated: boolean;
+  user: string;
+  csrf_token: string;
+  expires_at: string;
+}
+
+export const authAPI = {
+  session: async () => {
+    const s = await getJSON<AuthSession>("/api/v1/auth/session");
+    setCSRFToken(s.csrf_token);
+    return s;
+  },
+  login: async (username: string, password: string, totp = "") => {
+    const s = await request<AuthSession>("POST", "/api/v1/auth/login", { username, password, totp });
+    setCSRFToken(s.csrf_token);
+    return s;
+  },
+  logout: async () => {
+    await request<void>("POST", "/api/v1/auth/logout");
+    setCSRFToken("");
+  },
+};
+
+/** 判断错误是否为"需要登录"（401）。 */
+export function isUnauthorized(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
 
 /** 建立单条 SSE 连接并分发事件；返回关闭函数。 */
 export function subscribeEvents(handlers: Partial<Record<EventName, (data: unknown) => void>>): () => void {
