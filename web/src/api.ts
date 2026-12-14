@@ -131,6 +131,13 @@ export interface ProviderDetail {
   proxies: ProviderProxy[];
 }
 
+export interface ApplyProgress {
+  stage: string;
+  finished: boolean;
+  started_at?: string;
+  error?: string;
+}
+
 export interface DelayResult {
   delay: number;
   error?: string;
@@ -239,6 +246,7 @@ export const api = {
   validateConfig: (content: string) => request<{ valid: boolean }>("POST", "/api/v1/config/validate", { content }),
   diffConfig: (content: string) =>
     request<{ diff: ConfigDiff }>("POST", "/api/v1/config/diff", { content }).then((r) => r.diff),
+  applyProgress: () => getJSON<ApplyProgress>("/api/v1/config/apply/progress"),
   applyConfig: (content: string) =>
     request<ConfigApplyResult>("POST", "/api/v1/config/apply", { content, actor: "local" }),
   configHistory: (limit = 20) =>

@@ -116,11 +116,21 @@ export default function ConfigPage() {
 
   const doApply = () => {
     setApplyHint(t("config.applying"));
-    const timers = [
-      window.setTimeout(() => setApplyHint(t("config.applyingValidate")), 400),
-      window.setTimeout(() => setApplyHint(t("config.applyingWrite")), 2000),
-      window.setTimeout(() => setApplyHint(t("config.applyingReload")), 4000),
-    ];
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const progress = await api.applyProgress();
+        if (progress.finished) {
+          window.clearInterval(timer);
+          return;
+        }
+        setApplyHint(t(`config.stage.${progress.stage}`));
+      } catch {
+        /* 进度查询失败不阻塞应用 */
+      }
+    };
+    timer = window.setInterval(() => void poll(), 400);
+    void poll();
     void run(async () => {
       setConfirming(false);
       const res = await api.applyConfig(content());
@@ -137,7 +147,7 @@ export default function ConfigPage() {
       }
       await loadHistory();
     }).finally(() => {
-      timers.forEach((timer) => window.clearTimeout(timer));
+      window.clearInterval(timer);
       setApplyHint("");
     });
   };

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cmsolcn/mirage/internal/panel/configstore"
 )
@@ -109,12 +110,70 @@ func (s *Server) handleConfigApply(w http.ResponseWriter, r *http.Request) {
 	if actor == "" {
 		actor = "local"
 	}
+	s.beginApply()
+	if setter, ok := store.(interface{ SetOnStage(func(string)) }); ok {
+		setter.SetOnStage(s.setApplyStage)
+	}
 	result, err := store.Apply(r.Context(), []byte(req.Content), actor)
+	s.finishApply(err)
 	if err != nil {
 		s.writeConfigError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+// handleConfigApplyProgress 返回当前/最近一次配置应用的真实阶段：GET /api/v1/config/apply/progress。
+func (s *Server) handleConfigApplyProgress(w http.ResponseWriter, r *http.Request) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	stage := s.applyStage
+	finished := s.applyFinished
+	if stage == "" {
+		stage = "idle"
+		finished = true
+	}
+	payload := map[string]any{
+		"stage":    stage,
+		"finished": finished,
+	}
+	if !s.applyStarted.IsZero() {
+		payload["started_at"] = s.applyStarted.Format(time.RFC3339)
+	}
+	if s.applyErr != "" {
+		payload["error"] = s.applyErr
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+// beginApply 重置进度状态并标记开始。
+func (s *Server) beginApply() {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	s.applyStage = "validating"
+	s.applyStarted = time.Now()
+	s.applyFinished = false
+	s.applyErr = ""
+}
+
+// setApplyStage 由 configstore 在应用各阶段回调。
+func (s *Server) setApplyStage(stage string) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	s.applyStage = stage
+}
+
+// finishApply 标记应用结束（记录错误摘要）。
+func (s *Server) finishApply(err error) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	s.applyFinished = true
+	if err == nil {
+		s.applyStage = "done"
+		return
+	}
+	s.applyStage = "failed"
+	s.applyErr = err.Error()
 }
 
 // handleConfigHistory 返回最近审计：GET /api/v1/config/history?limit=20。

@@ -37,6 +37,16 @@ type MockStore struct {
 	path    string
 	content string
 	history []AuditEntry
+	onStage func(string)
+}
+
+// SetOnStage 设置 apply 阶段回调（mock 模式用于 UI 进度演示）。
+func (m *MockStore) SetOnStage(fn func(string)) { m.onStage = fn }
+
+func (m *MockStore) stage(name string) {
+	if m.onStage != nil {
+		m.onStage(name)
+	}
 }
 
 // NewMockStore 创建内存 Store。
@@ -80,11 +90,13 @@ func (m *MockStore) Apply(ctx context.Context, content []byte, actor string) (Ap
 		m.appendAudit(actor, "no-op", res, res.Message)
 		return res, nil
 	}
+	m.stage("validating")
 	if err := validate.L1(content); err != nil {
 		err = fmt.Errorf("%w: %v", ErrInvalid, err)
 		m.appendAudit(actor, "invalid", res, err.Error())
 		return res, err
 	}
+	m.stage("writing")
 	m.content = string(content)
 	res.Applied = true
 	res.Message = "已应用（mock 内存模式，未调用真实内核）"

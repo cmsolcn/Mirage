@@ -151,3 +151,36 @@ func TestConfigEndpointsUnavailableWithoutStore(t *testing.T) {
 		t.Fatalf("status = %d, want 501", resp.StatusCode)
 	}
 }
+
+func TestConfigApplyProgressEndpoint(t *testing.T) {
+	_, srv := newConfigTestServer(t)
+
+	// 初始状态：idle 且 finished。
+	resp, err := http.Get(srv.URL + "/api/v1/config/apply/progress")
+	if err != nil {
+		t.Fatalf("GET progress: %v", err)
+	}
+	var initial map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&initial)
+	resp.Body.Close()
+	if initial["stage"] != "idle" || initial["finished"] != true {
+		t.Fatalf("initial progress = %+v", initial)
+	}
+
+	// 应用后：done 且 finished。
+	content := "mixed-port: 17890\nmode: rule\nproxies:\n  - name: n1\n    type: direct\nproxy-groups:\n  - name: PROXY\n    type: select\n    proxies: [n1]\nrules:\n  - MATCH,PROXY\n"
+	status, _ := postJSON(t, srv.URL+"/api/v1/config/apply", map[string]any{"content": content})
+	if status != http.StatusOK {
+		t.Fatalf("apply status = %d, want 200", status)
+	}
+	resp, err = http.Get(srv.URL + "/api/v1/config/apply/progress")
+	if err != nil {
+		t.Fatalf("GET progress after apply: %v", err)
+	}
+	var after map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&after)
+	resp.Body.Close()
+	if after["stage"] != "done" || after["finished"] != true {
+		t.Fatalf("after progress = %+v", after)
+	}
+}

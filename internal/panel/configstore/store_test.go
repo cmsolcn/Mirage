@@ -370,3 +370,38 @@ var _ Store = (*MockStore)(nil)
 
 // 防止未使用导入（validate.Runner 用于类型断言）。
 var _ validate.Runner = (*fakeRunner)(nil)
+
+func TestFileStoreApplyStages(t *testing.T) {
+	dir := t.TempDir()
+	live := filepath.Join(dir, "config.yaml")
+	valid := "mode: rule\nmixed-port: 17890\nproxies:\n  - name: n1\n    type: direct\nproxy-groups:\n  - name: PROXY\n    type: select\n    proxies: [n1]\nrules:\n  - MATCH,PROXY\n"
+	if err := os.WriteFile(live, []byte(valid), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "mihomo")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store := &FileStore{
+		LivePath:        live,
+		Binary:          bin,
+		HistoryDir:      filepath.Join(dir, "history"),
+		ValidateTimeout: time.Second,
+		Runner:          &fakeRunner{},
+	}
+	var stages []string
+	store.SetOnStage(func(stage string) { stages = append(stages, stage) })
+	updated := strings.Replace(valid, "17890", "17891", 1)
+	if _, err := store.Apply(context.Background(), []byte(updated), "tester"); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	want := []string{"validating", "writing"}
+	if len(stages) != len(want) {
+		t.Fatalf("stages = %v, want %v", stages, want)
+	}
+	for i := range want {
+		if stages[i] != want[i] {
+			t.Fatalf("stages = %v, want %v", stages, want)
+		}
+	}
+}

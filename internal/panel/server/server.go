@@ -54,6 +54,12 @@ type Server struct {
 	mu     sync.Mutex
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	applyMu       sync.Mutex
+	applyStage    string
+	applyStarted  time.Time
+	applyFinished bool
+	applyErr      string
 }
 
 // New 创建 server。
@@ -116,6 +122,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/config/validate", s.handleConfigValidate)
 	mux.HandleFunc("POST /api/v1/config/diff", s.handleConfigDiff)
 	mux.HandleFunc("POST /api/v1/config/apply", s.handleConfigApply)
+	mux.HandleFunc("GET /api/v1/config/apply/progress", s.handleConfigApplyProgress)
 	mux.HandleFunc("GET /api/v1/config/history", s.handleConfigHistory)
 	mux.Handle("/", s.web)
 	return mux

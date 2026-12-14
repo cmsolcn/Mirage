@@ -83,6 +83,17 @@ type FileStore struct {
 	Runner validate.Runner
 	// Logger 可选。
 	Logger *slog.Logger
+	// OnStage 可选：apply 过程中阶段回调（validating/writing/reloading/probing）。
+	OnStage func(string)
+}
+
+// SetOnStage 设置 apply 阶段回调（供 server 展示真实进度）。
+func (s *FileStore) SetOnStage(fn func(string)) { s.OnStage = fn }
+
+func (s *FileStore) stage(name string) {
+	if s.OnStage != nil {
+		s.OnStage(name)
+	}
 }
 
 // Read 读取当前 live 配置。
@@ -159,6 +170,7 @@ func (s *FileStore) Apply(ctx context.Context, content []byte, actor string) (Ap
 	if len(bytes.TrimSpace(content)) == 0 {
 		return res, fmt.Errorf("%w: 配置内容为空", ErrInvalid)
 	}
+	s.stage("validating")
 	if err := s.validateL1(content); err != nil {
 		_ = s.audit(actor, "invalid", before, after, res.Diff, err.Error())
 		return res, err
@@ -188,6 +200,7 @@ func (s *FileStore) Apply(ctx context.Context, content []byte, actor string) (Ap
 		return res, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 
+	s.stage("writing")
 	backup, err := s.backup(current)
 	if err != nil {
 		return res, fmt.Errorf("%w: 备份当前配置: %v", ErrApply, err)
@@ -199,9 +212,11 @@ func (s *FileStore) Apply(ctx context.Context, content []byte, actor string) (Ap
 	res.Applied = true
 
 	if s.Controller != nil {
+		s.stage("reloading")
 		if err := s.Controller.Reload(ctx, s.LivePath); err != nil {
 			return s.rollback(ctx, res, backup, actor, fmt.Errorf("热重载失败: %w", err))
 		}
+		s.stage("probing")
 		version, err := s.Controller.Version(ctx)
 		if err != nil {
 			return s.rollback(ctx, res, backup, actor, fmt.Errorf("controller 探测失败: %w", err))

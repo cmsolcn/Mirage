@@ -162,6 +162,12 @@ export const EXTRA_ZH: Record<string, string> = {
   "config.applyingValidate": "步骤 1/4：正在执行内核原生校验…",
   "config.applyingWrite": "步骤 2/4：正在备份并原子写入 live 配置…",
   "config.applyingReload": "步骤 3/4：正在重启内核并探测…",
+  "config.stage.validating": "步骤 1/4：正在执行内核原生校验…",
+  "config.stage.writing": "步骤 2/4：正在备份并原子写入 live 配置…",
+  "config.stage.reloading": "步骤 3/4：正在重启内核…",
+  "config.stage.probing": "步骤 4/4：正在探测内核存活…",
+  "config.stage.done": "应用完成",
+  "config.stage.failed": "应用失败（详见错误信息）",
 };
 
 export const EXTRA_EN: Record<string, string> = {
@@ -328,4 +334,10 @@ export const EXTRA_EN: Record<string, string> = {
   "config.applyingValidate": "Step 1/4: running native core validation…",
   "config.applyingWrite": "Step 2/4: backing up and atomically writing the live config…",
   "config.applyingReload": "Step 3/4: restarting the core and probing…",
+  "config.stage.validating": "Step 1/4: running native core validation…",
+  "config.stage.writing": "Step 2/4: backing up and atomically writing the live config…",
+  "config.stage.reloading": "Step 3/4: restarting the core…",
+  "config.stage.probing": "Step 4/4: probing the core…",
+  "config.stage.done": "Apply complete",
+  "config.stage.failed": "Apply failed (see error)",
 };
