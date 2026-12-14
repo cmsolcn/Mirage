@@ -247,6 +247,15 @@ export const EXTRA_ZH: Record<string, string> = {
   "profiles.saved": "已保存",
   "profiles.failed": "操作失败：{msg}",
 
+
+  "connections.listTitle": "实时连接",
+  "rules.listTitle": "规则列表",
+  "rules.providerThProvider": "规则 Provider",
+  "rules.providerThRules": "规则数",
+  "rules.providerThUpdated": "更新时间",
+  "rules.providerThActions": "操作",
+
+  "logs.listTitle": "实时日志",
 };
 
 export const EXTRA_EN: Record<string, string> = {
@@ -498,4 +507,13 @@ export const EXTRA_EN: Record<string, string> = {
   "profiles.saved": "Saved",
   "profiles.failed": "Action failed: {msg}",
 
+
+  "connections.listTitle": "Live connections",
+  "rules.listTitle": "Rules",
+  "rules.providerThProvider": "Rule provider",
+  "rules.providerThRules": "Rules",
+  "rules.providerThUpdated": "Updated",
+  "rules.providerThActions": "Actions",
+
+  "logs.listTitle": "Live logs",
 };

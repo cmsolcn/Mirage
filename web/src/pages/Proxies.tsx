@@ -133,6 +133,12 @@ export default function ProxiesPage() {
 
   return (
     <div class="page">
+      <div class="page-head">
+        <div>
+          <h2>{t("tab.proxies")}</h2>
+          <p class="sub">{t("pages.proxiesSub")}</p>
+        </div>
+      </div>
       <Show when={error()}>
         <div class="error-banner">{error()}</div>
       </Show>

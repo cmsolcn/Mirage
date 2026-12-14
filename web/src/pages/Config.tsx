@@ -161,6 +161,7 @@ export default function ConfigPage() {
   return (
     <div class="page config-page">
       <div class="page-head">
+        <div>
         <h2>{t("config.title")}</h2>
         <p class="sub">
           {isXray()
@@ -173,6 +174,7 @@ export default function ConfigPage() {
                 sha: sha().slice(0, 12) || "-",
               })}
         </p>
+        </div>
       </div>
 
       <Show when={error()}>
@@ -281,39 +283,48 @@ export default function ConfigPage() {
         <div class="notice">{applyHint()}</div>
       </Show>
 
-      <div class="config-toolbar">
-        <Button size="sm" icon="check" disabled={busy()} onClick={() => void validate()}>
-          {t("config.validate")}
-        </Button>
-        <Button size="sm" icon="diff" disabled={busy()} onClick={() => void makeDiff()}>
-          {t("config.diff")}
-        </Button>
-        <Button size="sm" variant="brand" icon="save" disabled={busy()} onClick={() => apply()}>
-          {t("config.apply")}
-        </Button>
-        <Button size="sm" variant="ghost" icon="refresh" disabled={busy()} onClick={reset}>
-          {t("config.reset")}
-        </Button>
-      </div>
-
-      <textarea
-        class="config-editor"
-        spellcheck={false}
-        value={content()}
-        onInput={(e) => setContent(e.currentTarget.value)}
-      />
+      <section class="panel editor-card">
+        <div class="panel-head">
+          <h2>{t("pages.editor")}</h2>
+          <div class="toolbar-inline">
+            <Button size="sm" icon="check" disabled={busy()} onClick={() => void validate()}>
+              {t("config.validate")}
+            </Button>
+            <Button size="sm" icon="diff" disabled={busy()} onClick={() => void makeDiff()}>
+              {t("config.diff")}
+            </Button>
+            <Button size="sm" variant="brand" icon="save" disabled={busy()} onClick={() => apply()}>
+              {t("config.apply")}
+            </Button>
+            <Button size="sm" variant="ghost" icon="refresh" disabled={busy()} onClick={reset}>
+              {t("config.reset")}
+            </Button>
+          </div>
+        </div>
+        <textarea
+          class="config-editor"
+          spellcheck={false}
+          value={content()}
+          onInput={(e) => setContent(e.currentTarget.value)}
+        />
+      </section>
 
       <Show when={diff()}>
         {(d) => (
           <section class="panel">
-            <h3>{t("config.diffTitle", { added: d().added, removed: d().removed })}</h3>
+            <div class="panel-head">
+              <h2>{t("config.diffTitle", { added: d().added, removed: d().removed })}</h2>
+            </div>
             <pre class="config-diff">{d().unified || t("config.diffSame")}</pre>
           </section>
         )}
       </Show>
 
       <section class="panel">
-        <h3>{t("config.audit")}</h3>
+        <div class="panel-head">
+          <h2>{t("config.audit")}</h2>
+        </div>
+        <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
@@ -346,6 +357,7 @@ export default function ConfigPage() {
             </For>
           </tbody>
         </table>
+        </div>
         <Show when={history().length === 0}>
           <EmptyState icon="logs" title={t("config.emptyAudit")} />
         </Show>

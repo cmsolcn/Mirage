@@ -886,3 +886,12 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 | 验收 | `go test ./internal/panel/profiles/... ./internal/panel/server/... -count=1`；`make check`；`make web-check`（JS 62.5KB/CSS 10.9KB gzip，预算内）；内置订阅链接可被 `curl` 拉取；生产部署冒烟（见 §11.5） |
 | 风险 | 订阅 URL 属敏感数据（不写日志）；公开订阅端点只在 127.0.0.1 监听下暴露；SSRF 由管理员权限约束 |
 | 边界 | 节点快照不直接写 live；「面板内触发 sync」「订阅用量卡」列入后续迭代 |
+
+### 11.8 P10 全页面 UI 统一整改（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | 页面层统一（page-head/card/工具栏/表格栅格）、连接/流量/代理/订阅/规则/日志/配置 7 页整改、移动端断点、图标化次操作、i18n 补键 |
+| 验收 | `make check`；`make web-check`（JS 64.5KB/CSS 11.2KB gzip）；截图 `docs/screenshots/p10/` 8 张；生产部署冒烟 |
+| 风险 | 旧 `.panel/.rule-*/.vt-*` 样式与 v2 层叠加，靠追加覆盖收敛；后续新增页必须复用 card/page-head 体系 |
+| 边界 | 不改交互语义/接口；样式回归以截图核对为准 |

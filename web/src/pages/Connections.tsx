@@ -116,12 +116,18 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
 
   return (
     <div class="page">
+      <div class="page-head">
+        <div>
+          <h2>{t("tab.connections")}</h2>
+          <p class="sub">{t("pages.connectionsSub")}</p>
+        </div>
+      </div>
       <Show when={error()}>
         <div class="error-banner">{error()}</div>
       </Show>
       <section class="panel">
         <div class="panel-head">
-          <h2>{t("connections.title")}</h2>
+          <h2>{t("connections.listTitle")}</h2>
           <div class="toolbar-inline">
             <Badge>{t("connections.count", { n: filtered().length })}</Badge>
             <span class="muted">
@@ -206,24 +212,22 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
                         variant="ghost"
                         size="xs"
                         icon="info"
+                        title={t("connections.detail")}
                         onClick={(event) => {
                           event.stopPropagation();
                           setDetail(c);
                         }}
-                      >
-                        {t("connections.detail")}
-                      </Button>
+                      />
                       <Button
                         variant="ghost"
                         size="xs"
                         icon="close"
+                        title={t("connections.close")}
                         onClick={(event) => {
                           event.stopPropagation();
                           void closeOne(c.id);
                         }}
-                      >
-                        {t("connections.close")}
-                      </Button>
+                      />
                     </span>
                   </div>
                 ))}

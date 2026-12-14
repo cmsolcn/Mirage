@@ -64,12 +64,18 @@ export default function LogsPage(props: { logs: LogEntry[] }) {
 
   return (
     <div class="page">
+      <div class="page-head">
+        <div>
+          <h2>{t("tab.logs")}</h2>
+          <p class="sub">{t("pages.logsSub")}</p>
+        </div>
+      </div>
       <Show when={error()}>
         <div class="error-banner" role="alert">{error()}</div>
       </Show>
       <section class="panel" aria-labelledby="logs-title">
         <div class="panel-head">
-          <h2 id="logs-title">{t("logs.title")}</h2>
+          <h2 id="logs-title">{t("logs.listTitle")}</h2>
           <div class="toolbar-inline">
             <label class="field-label">
               {t("logs.kernelLevel")}

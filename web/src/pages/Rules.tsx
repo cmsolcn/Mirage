@@ -94,12 +94,23 @@ export default function RulesPage() {
 
   return (
     <div class="page">
+      <div class="page-head">
+        <div>
+          <h2>{t("tab.rules")}</h2>
+          <p class="sub">{t("pages.rulesSub")}</p>
+        </div>
+      </div>
       <Show when={error()}>
         <div class="error-banner" role="alert">{error()}</div>
       </Show>
       <section class="panel" aria-labelledby="rules-title">
         <div class="panel-head">
-          <h2 id="rules-title">{t("rules.title")}</h2>
+          <div class="head-stack">
+            <h2 id="rules-title">{t("rules.listTitle")}</h2>
+            <span class="card-subline muted">
+              {t("rules.count", { n: filtered().length })} · {t("rules.hits")}: {totalHits()}
+            </span>
+          </div>
           <div class="toolbar-inline">
             <Input
               size="sm"
@@ -111,10 +122,6 @@ export default function RulesPage() {
             />
             <Select value={filter()} options={filterOptions} size="sm" ariaLabel={t("rules.filterAll")} onChange={(v) => setFilter(v as RuleFilter)} />
             <Select value={sortMode()} options={sortOptions} size="sm" ariaLabel={t("rules.sortIndex")} onChange={(v) => setSortMode(v as RuleSort)} />
-            <span class="muted">{t("rules.count", { n: filtered().length })}</span>
-            <span class="muted" title={t("rules.hits")}>
-              {t("rules.hits")}: {totalHits()}
-            </span>
           </div>
         </div>
         <Show when={filtered().length === 0}>
@@ -164,6 +171,12 @@ export default function RulesPage() {
           <EmptyState icon="filter" title={t("rules.emptyProviders")} hint={t("rules.emptyHint")} />
         </Show>
         <div class="provider-list">
+          <div class="provider-head">
+            <span>{t("rules.providerThProvider")}</span>
+            <span>{t("rules.providerThRules")}</span>
+            <span>{t("rules.providerThUpdated")}</span>
+            <span>{t("rules.providerThActions")}</span>
+          </div>
           <For each={providers()}>
             {(provider) => (
               <div class="provider-row">
