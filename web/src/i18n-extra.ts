@@ -158,6 +158,10 @@ export const EXTRA_ZH: Record<string, string> = {
   "proxies.providerEmpty": "该 provider 暂无节点",
   "proxies.dead": "不可用",
   "config.xrayNotice": "Xray 模式：配置应用会先执行 xray run -test 校验，再原子写入并重启 xray-core；失败自动回滚。",
+  "config.applying": "正在应用：校验 → 原子写 → 重启内核 → 探测（最长约 40s，请勿关闭页面）",
+  "config.applyingValidate": "步骤 1/4：正在执行内核原生校验…",
+  "config.applyingWrite": "步骤 2/4：正在备份并原子写入 live 配置…",
+  "config.applyingReload": "步骤 3/4：正在重启内核并探测…",
 };
 
 export const EXTRA_EN: Record<string, string> = {
@@ -320,4 +324,8 @@ export const EXTRA_EN: Record<string, string> = {
   "proxies.providerEmpty": "No proxies in this provider",
   "proxies.dead": "dead",
   "config.xrayNotice": "Xray mode: apply validates with xray run -test, writes atomically, restarts xray-core and rolls back on failure.",
+  "config.applying": "Applying: validate → atomic write → restart core → probe (up to ~40s, keep this page open)",
+  "config.applyingValidate": "Step 1/4: running native core validation…",
+  "config.applyingWrite": "Step 2/4: backing up and atomically writing the live config…",
+  "config.applyingReload": "Step 3/4: restarting the core and probing…",
 };

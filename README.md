@@ -6,7 +6,7 @@
 
 > 状态：**v0.1.0 候选**（M0–M8 功能完成；本地测试、假环境全链路与错误码矩阵已验证），待目标 VPS（Debian 12 arm64）真机验收后打 `v0.1.0` tag。
 > **2026-12-14 起进入阶段二（v0.2，开发中）**：Mirage 重构为「**面板 + 同步器**」统一项目，新增 `mirage serve` 自研轻量面板（mihomo + Xray），不再依赖 metacubexd。
-> 阶段二进度：**P8 完成 / v0.2.1 已发布**（mihomo+Xray 面板、配置安全下发、体验、鉴权、性能专项已完成；`make release` 产出 amd64/arm64 与 xray 变体；tag `v0.2.0` 已推送；24h soak 与真机验收作为发布后验证回填）。
+> 阶段二进度：**P8 完成 / v0.2.2 已发布**（mihomo+Xray 面板、配置安全下发、体验、鉴权、性能专项、Provider/连接详情与 Xray 配置页已完成；`make release` 产出 amd64/arm64 与 xray 变体；tag `v0.2.2` 已推送；24h soak 与真机验收作为发布后验证回填）。
 > 仓库：<https://github.com/cmsolcn/Mirage>；设计事实来源见 [docs/design.md](docs/design.md)，开发计划与发布 gate 见 [docs/plan.md](docs/plan.md)，面板调研记录见 [docs/panel-v2-proposal.md](docs/panel-v2-proposal.md)，运行态（服务/端口/模块/排障）见 [docs/runtime-architecture.md](docs/runtime-architecture.md)。
 
 **同步器** `mirage sync` 是 oneshot CLI，由 systemd timer 周期触发，固定流水线：
@@ -161,7 +161,7 @@ curl -s http://127.0.0.1:8081/api/v1/auth/session   # 未登录返回 401 即正
 - 能力：mihomo 总览/连接/流量/代理/规则/日志/配置（校验+diff+原子写+重载+回滚+审计）；Xray 统计/标签流量/配置校验+应用+重启（注意：Xray-core v26.11.9 起需在核心配置开启 `policy.system.stats*` 四项开关，否则统计恒为 0）；交互操作只改内核运行态。
 - 性能（P7）：5k 连接 + 10 SSE 实测 RSS 约 23–41MB、CPU ~8%、连接接口 p95 <10ms；首屏 JS gzip ≈42KB；`make perf` 可复现，详见 [docs/perf-report.md](docs/perf-report.md)。
 - 截图（真实 Chromium 无头 + CDP，1440×1000）：[总览](docs/screenshots/panel-overview.png)、[连接](docs/screenshots/panel-connections.png)、[流量](docs/screenshots/panel-traffic.png)、[代理](docs/screenshots/panel-proxies.png)、[日志](docs/screenshots/panel-logs.png)、[配置](docs/screenshots/panel-config.png)、[登录页](docs/screenshots/panel-login.png)。
-- 发布：产物、版本关系与发布步骤见 [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md) 与 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)；`make release` 产出 `dist/`（不入库）。
+- 发布：最新版见 [docs/release-notes-v0.2.2.md](docs/release-notes-v0.2.2.md) 与 [docs/release-checklist-v0.2.2.md](docs/release-checklist-v0.2.2.md)（历史版本 v0.2.0/v0.2.1）；`make release` 产出 `dist/`（不入库）。
 - 安全（P6）：`auth.enabled=true` 后 API/SSE 全部需要登录；argon2id 密码、`HttpOnly; SameSite=Lax` 会话 Cookie、`X-CSRF-Token` 双校验、可选 TOTP、登录限流与 5 次失败锁定；未配置 `auth.file` 时拒绝启动（不静默降级）。默认仅监听本机，**对外请走 HTTPS 反代并置 `auth.cookie_secure: true`**。
 - 开发模式：`./mirage serve --mock-core --listen 127.0.0.1:8081`（假内核，不需要 mihomo/panel.yaml）；`--hash-password` 从 stdin 读密码生成哈希。
 - 预算与边界见 [docs/design.md §16](docs/design.md)、[docs/plan.md §11](docs/plan.md)。

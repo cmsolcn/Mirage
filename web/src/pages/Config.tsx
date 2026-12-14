@@ -15,6 +15,7 @@ export default function ConfigPage() {
   const [diff, setDiff] = createSignal<ConfigDiff | null>(null);
   const [history, setHistory] = createSignal<AuditEntry[]>([]);
   const [busy, setBusy] = createSignal(false);
+  const [applyHint, setApplyHint] = createSignal("");
   const [runtime, setRuntime] = createSignal<RuntimeConfig | null>(null);
   const [runtimeBusy, setRuntimeBusy] = createSignal(false);
   const [cacheBusy, setCacheBusy] = createSignal("");
@@ -113,8 +114,14 @@ export default function ConfigPage() {
 
   const apply = () => setConfirming(true);
 
-  const doApply = () =>
-    run(async () => {
+  const doApply = () => {
+    setApplyHint(t("config.applying"));
+    const timers = [
+      window.setTimeout(() => setApplyHint(t("config.applyingValidate")), 400),
+      window.setTimeout(() => setApplyHint(t("config.applyingWrite")), 2000),
+      window.setTimeout(() => setApplyHint(t("config.applyingReload")), 4000),
+    ];
+    void run(async () => {
       setConfirming(false);
       const res = await api.applyConfig(content());
       setNotice(res.message);
@@ -129,7 +136,11 @@ export default function ConfigPage() {
         toast(t("config.applyNoop"));
       }
       await loadHistory();
+    }).finally(() => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      setApplyHint("");
     });
+  };
 
   const reset = () => {
     setContent(original());
@@ -254,6 +265,10 @@ export default function ConfigPage() {
             <p class="muted">{t("config.runtimeHint")}</p>
           </section>
         )}
+      </Show>
+
+      <Show when={applyHint()}>
+        <div class="notice">{applyHint()}</div>
       </Show>
 
       <div class="config-toolbar">
