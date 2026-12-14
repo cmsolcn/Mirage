@@ -88,7 +88,11 @@ function Panel(props: { user: string; onLogout: () => void }) {
   onMount(() => {
     api
       .meta()
-      .then(setMeta)
+      .then((m) => {
+        setMeta(m);
+        // Xray 模式：meta 就绪后立即拉一次标签流量，避免首屏等待 5s 轮询。
+        if (m.kind === "xray") refreshTags();
+      })
       .catch((e: unknown) => setError(String(e)));
     refreshOverview();
     refreshTags();
@@ -150,7 +154,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
             <h1>Mirage</h1>
             <div class="muted small">
               {meta()
-                ? t("app.subtitle", { kind: meta()?.kind ?? "", version: meta()?.version ?? "" })
+                ? t("app.subtitle", { kind: meta()?.kind === "xray" ? "" : (meta()?.kind ?? ""), version: meta()?.version ?? "" })
                 : t("app.connecting")}
             </div>
           </div>

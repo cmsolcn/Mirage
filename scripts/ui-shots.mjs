@@ -3,6 +3,7 @@
 // 用法：先启动 chromium --headless --remote-debugging-port=9333 --user-data-dir=...，
 // 再运行：node scripts/ui-shots.mjs <panel-url> <out-dir> [宽] [高]
 // 示例：node scripts/ui-shots.mjs http://127.0.0.1:18099 docs/screenshots 1440 1000
+// Xray 模式（只有总览/流量两个 tab）：SHOT_PREFIX=xray- node scripts/ui-shots.mjs ...
 import fs from "node:fs";
 import path from "node:path";
 
@@ -58,6 +59,7 @@ const evalValue = async (expression) => {
   if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
   return r.result?.value;
 };
+const prefix = process.env.SHOT_PREFIX || "panel-";
 const shoot = async (name) => {
   const heap = await send("Runtime.getHeapUsage", {}, sessionId);
   const shot = await send("Page.captureScreenshot", { format: "png", fromSurface: true }, sessionId);
@@ -66,13 +68,13 @@ const shoot = async (name) => {
   const rows = await evalValue("document.querySelectorAll('tbody tr').length");
   console.log(`${file}: ${(heap.usedSize / 1024).toFixed(0)} KiB JS heap, ${rows} rendered rows`);
 };
-await shoot("panel-overview.png");
+await shoot(`${prefix}overview.png`);
 
 const img = await evalValue(
   "JSON.stringify([...document.querySelectorAll('[role=tab]')].map(b => b.textContent.trim()))"
 );
 console.log("tabs:", img);
-const tabs = { connections: "Connections", traffic: "Traffic", proxies: "Proxies", logs: "Logs", config: "Config" };
+const tabs = { connections: "Connections", traffic: "Traffic", proxies: "Proxies", rules: "Rules", logs: "Logs", config: "Config" };
 for (const [file, label] of Object.entries(tabs)) {
   const ok = await evalValue(`(() => {
     const b = [...document.querySelectorAll('[role=tab]')].find(x => x.textContent.trim() === ${JSON.stringify(label)});
@@ -80,7 +82,7 @@ for (const [file, label] of Object.entries(tabs)) {
   })()`);
   if (!ok) continue;
   await sleep(1500);
-  await shoot(`panel-${file}.png`);
+  await shoot(`${prefix}${file}.png`);
 }
 await send("Target.closeTarget", { targetId });
 ws.close();
