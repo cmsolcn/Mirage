@@ -12,7 +12,7 @@
 | 项目 | **Mirage** —— 「面板 + 同步器」统一项目：sync 把 3x-ui 订阅安全同步成本机 mihomo 配置；`mirage serve` 提供自研 mihomo/Xray 管理面板（阶段二） |
 | 技术栈 | **Go 1.24+**；单静态二进制（`CGO_ENABLED=0`）；sync 依赖 `gopkg.in/yaml.v3`；阶段二面板：Go 标准库 + SolidJS/Vite/uPlot（Node 仅构建期）；Xray 适配依赖（grpc/protobuf）仅 `xray` build tag |
 | 目标平台 | Linux + systemd（amd64 / arm64） |
-| 当前状态 | **v0.1 发布准备完成**（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 进入阶段二**：统一项目重构（面板 + 同步器，P4 进行中：Xray gRPC 统计完成，配置下发/重启待 P4.2） |
+| 当前状态 | **v0.1 发布准备完成**（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 进入阶段二**：统一项目重构（面板 + 同步器，P4 完成 / P5 进行中：Xray gRPC 统计、配置安全下发/重启/回滚、tag 聚合已接入） |
 | 事实来源 | [`docs/design.md`](docs/design.md)（架构、决策 D1–D16、行为规范、§16 统一面板） |
 | 计划 | [`docs/plan.md`](docs/plan.md)（M0–M8 已完成/发布准备 + 阶段二 P0–P8、验收标准、风险） |
 | 用户文档 | [`README.md`](README.md)；阶段二调研记录 [`docs/panel-v2-proposal.md`](docs/panel-v2-proposal.md) |

@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P3 完成 / P4 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P4 完成 / P5 进行中） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -34,7 +34,7 @@
 | **P1** | hub + mihomo 只读（总览/流量/连接/代理/规则/日志）+ SSE + 前端总览/连接/流量 | 单上游流；500 连接渲染预算；mock 集成测试 | ✅ 完成（340143d） |
 | **P2** | 交互操作（关连接/切换/测速/provider/规则禁用/日志级别） | 操作幂等、错误可读、UI 状态一致 | ✅ 完成（d97e3e2，见 §11.5） |
 | **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | ✅ 完成（cc475b8，见 §11.5） |
-| **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | 🟡 进行中（gRPC 统计完成；配置下发/重启待 P4.2） |
+| **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | ✅ 完成（`b7d9275`；统计 + 配置下发/重启/回滚 + tag 聚合） |
 | **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | 未开始 |
 | **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | 未开始 |
 | **P7** | 性能专项（5k 压测、24h soak、预算门禁） | 全部预算达标 | 未开始 |
@@ -562,7 +562,7 @@ Mirage/
 ## 10. 下一步（P4 启动，2026-12-14）
 
 1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
-2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`，证据见 §11.5）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`，证据见 §11.5）→ 现在进入 P4 Xray 适配。
+2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`，证据见 §11.5）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`，证据见 §11.5）→ P4 已完成（`b7d9275`，证据见 §11.5）→ 现在进入 P5（体验：主题/i18n/移动端/可访问性）。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
 4. P4 启动条件：mihomo 面板 P1–P3 已闭环；Xray 适配以 `xray` build tag 引入 grpc/protobuf（AGENTS 白名单），先做 gRPC 统计 + 配置校验/应用/重启，连接列表降级为 tag 聚合。
 
@@ -699,7 +699,7 @@ $ go test ./internal/panel/configstore/... -count=1   # 坏 L1、内核失败、
 
 - 已知边界：P3 无鉴权（默认仅 127.0.0.1，P6 加 session/TOTP）；面板编辑的是 live 配置，下次 `mirage sync` 会按输入层重新渲染覆盖；审计 actor 固定 `local`；diff 为行级近似；`--mock-core` 的 apply 只改内存 Store、不调用真实内核。
 
-**P4（v1 统计）Xray gRPC 适配（2026-12-14，进行中）**
+**P4 Xray 适配（2026-12-14，commit `b7d9275`）**
 
 - 交付：`api/xray/stats/v1/stats.proto`（最小 wire-compatible 定义）+ 生成绑定（`//go:build xray`）；`internal/panel/adapters/xray`（`core.Core` 只读：Meta/Overview/TrafficStream/MemoryStream/RawConfig；连接/代理/规则/日志返回带说明的 `ErrUnsupported`；无 tag 时 `ErrNotCompiled` 占位）；`panel.yaml core.kind=xray`（`core.api`，默认 127.0.0.1:10085；`config.binary` 用于版本）；`make build-xray`；server 错误映射改用 `errors.Is(core.ErrUnsupported)→501`；前端 xray 模式只保留总览/流量并显示降级提示；CI 增加 `go build/vet -tags xray`。
 - 验收证据：
@@ -720,4 +720,32 @@ $ ./mirage-xray serve --panel-config panel.yaml
 # /connections /proxies /rules → 501 可读原因；SSE 收到 traffic/memory
 ```
 
-- 已知边界：无配置下发/重启（P4.2）；无连接列表/tag 聚合视图（Xray API 限制，P4.2 用 stats 按 tag 聚合）；日志仅占位。
+**P4.2 Xray 配置安全下发与标签聚合（2026-12-14，commit `b7d9275`）**
+
+- 交付：`configstore.XrayStore`（`Store` 实现：JSON L1 → `xray run -test -c <tmp>.json` → 备份 → 0640 原子写 → `config.restart_argv` 重启 → `xray.Probe`（gRPC GetSysStats）探测 → 失败自动恢复备份并重启/探测；no-op 由 sha 判定；审计复用 `audit.jsonl`）；`panel.yaml config.restart_argv/restart_timeout`（默认 `systemctl restart xray` / 30s，参数数组不拼 shell）；`GET /api/v1/xray/tags`（inbound/outbound/user 聚合，排除面板自身 `api` 流量；mihomo 501）；前端总览页「标签流量」表（xray 模式，5s 刷新）；OpenAPI `/xray/tags`。
+- 安全不变量与失败语义：校验失败 400 且 live 不变；重启/探测失败 → 500 `rolled_back=true`（live 恢复为应用前内容并重新重启+探测）；回滚也失败 → 500 提示人工介入；所有结果写审计。
+- 测试：`internal/panel/configstore/xray_test.go` 注入 Runner/Restart/Probe 覆盖 no-op/成功/校验失败/重启失败回滚/探测失败回滚/回滚失败/live 缺失；`TestTagStats`/`TestProbe`；server tags 路由（200/501）；panelcfg xray 默认值（binary=xray、restart_argv、restart_timeout、api）。
+- 验收证据：
+
+```bash
+$ make check && go vet -tags xray ./... && go test -tags xray ./internal/panel/... -count=1   # 全绿
+$ (cd web && npm test) && make web-check
+JS 合计 36.0 KB / 上限 120 KB  OK
+CSS 合计 2.7 KB / 上限 15 KB  OK
+
+# 沙盒 Xray-core v26.11.9（/tmp/xray-sandbox，panel.yaml config.live_path=config.json）
+$ ./mirage-xray serve --panel-config panel.yaml
+POST /api/v1/config/validate  {"content":"<原始配置>"}
+  → 200 {"valid":true}
+POST /api/v1/config/validate  {"content":"{"bad":"}
+  → 400 invalid=true（JSON 解析失败）
+POST /api/v1/config/apply     {"content":"<loglevel 改 info>","actor":"sandbox"}
+  → 200 applied=true；live loglevel=info；xray PID 变化（重启成功）；gRPC 探测通过
+POST /api/v1/config/apply     （相同内容）→ 200 applied=false（no-op，未重启）
+POST /api/v1/config/apply     （注入 restart_argv=flaky：首次失败）
+  → 500 rolled_back=true；live 保持 info（字节不变）；xray 存活；审计 rolled-back
+GET  /api/v1/xray/tags        → 200 {"tags":[{"kind":"inbound","tag":"socks-in",...}]}
+GET  /api/v1/config/history   → [applied, no-op, rolled-back, invalid...]
+```
+
+- 已知边界：Xray 无连接列表 API（连接视图降级为 tag 聚合，符合 design §16.6）；Xray 日志仍为占位；P4 无鉴权（P6）；重启依赖 systemd 或自定义命令，需运维显式配置；`xray run -test` 的临时文件必须 `.json` 扩展名（已在实现中保证）。
