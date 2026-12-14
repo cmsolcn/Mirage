@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P6 完成 / P7 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P7 完成 / P8 进行中） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -37,7 +37,7 @@
 | **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | ✅ 完成（`b7d9275`；统计 + 配置下发/重启/回滚 + tag 聚合） |
 | **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | ✅ 完成（`f2bf6a7`；主题/i18n/移动端/可访问性 + 5 个 vitest） |
 | **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | ✅ 完成（`4944968`；auth/CSRF/TOTP/限流/systemd 面板 + install.sh --panel） |
-| **P7** | 性能专项（5k 压测、24h soak、预算门禁） | 全部预算达标 | 未开始 |
+| **P7** | 性能专项（5k 压测、soak、预算门禁） | 全部预算达标；24h 长跑列入 P8 发布清单 | ✅（`04a80a7`，见 §11.5） |
 | **P8** | v0.2.0 发布 | 发布 checklist | 未开始 |
 
 > 阶段二详情与 P0 任务清单见 **§11**；设计决策见 design §16（D12–D16）。
@@ -559,12 +559,12 @@ Mirage/
 
 > 估时用于排期参考；实际以里程碑验收为准，不为了赶工跳过失败路径测试。
 
-## 10. 下一步（P7 启动，2026-12-14）
+## 10. 下一步（P8 启动，2026-12-14）
 
 1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
-2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`）→ P4 已完成（`b7d9275`）→ P5 已完成（`f2bf6a7`）→ P6 已完成（`4944968`，证据见 §11.5）→ 现在进入 P7（性能专项：5k 压测、24h soak、GC/分配剖析、预算收紧）。
+2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`）→ P4 已完成（`b7d9275`）→ P5 已完成（`f2bf6a7`）→ P6 已完成（`4944968`）→ P7 已完成（见 §11.5 P7 证据）→ 现在进入 P8（v0.2.0 发布：发布清单/截图/CHANGELOG/Release amd64+arm64）。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
-4. P7 启动条件：P1–P6 已闭环；压测只用 mock 内核与合成数据（不接触真实环境）；soak 用可控时长并输出 `docs/perf-report.md`；预算回归则阻断并回修，不降低门禁。
+4. P8 启动条件：P0–P7 已闭环；`docs/perf-report.md` 已输出；发布前跑完整预算门禁与 `make check`；24h soak 与浏览器堆测量在目标机执行并回填发布清单；预算回归则阻断并回修，不降低门禁。
 
 ---
 
@@ -584,7 +584,7 @@ Mirage/
 | P4 | Xray v1：gRPC 统计（inbound/outbound/user）、配置校验/应用/重启、降级 | 沙盒 xray-core（v25.x）统计与配置应用；无连接 API 降级提示 | 4–5d |
 | P5 | 主题/i18n（zh/en）/移动端/可访问性 | 移动端可用；对比度检查；主题/语言持久化 | ✅ 2–3d（`f2bf6a7`） |
 | P6 | 认证（argon2id/session/TOTP）、CSRF/限流/审计、`mirage-panel.service`、install.sh 扩展 | 安全清单；安装幂等；systemd 沙箱验证 | ✅ 2–3d（`4944968`） |
-| P7 | 5k 压测、24h soak、GC/分配剖析、预算收紧 | 全部预算达标；`docs/perf-report.md` | 2–3d |
+| P7 | 5k 压测、soak、GC/分配剖析、预算收紧 | 全部预算达标；`docs/perf-report.md`（24h 长跑列入 P8） | ✅ `04a80a7` |
 | P8 | v0.2.0：文档/截图/CHANGELOG/Release（amd64+arm64） | 发布 checklist | 1d |
 
 ### 11.2 P0 详细任务（已完成 2026-12-14，commit `a91f9aa`）
@@ -797,3 +797,24 @@ $ curl -s -b cookies.txt -o /dev/null -w '%{http_code}' .../api/v1/meta         
 
 - 安全清单：默认仅 127.0.0.1；开启 auth 后未登录 API 全部 401；CSRF 缺失 403；Origin 不匹配 403；连续失败触发 429/锁定；日志不含密码/token/secret（slog 只记 user/remote/result）；面板配置下发仍走 D15；`mirage-panel.service` 通过 `systemd-analyze verify`。
 - 已知边界：会话表在内存（重启失效，符合单实例模型）；未做只读账号与多用户角色（design §14 item9）；审计日志同时进 slog 与 panel-history/audit.jsonl，未做集中采集；TOTP 无二维码/备份码流程。
+
+**P7 性能专项（2026-12-14，commit `04a80a7`）**
+
+- 交付：`docs/perf-report.md`（环境/方法/微基准/端到端/soak/预算对照/复现）；`scripts/perf.sh`（mock 压测 + soak 采样 + pprof heap，`make perf` 入口）；`internal/panel/server/bench_test.go` 四个基准；`serve --pprof`（默认关闭、仅本机）；design §16.11。
+- 关键修复：`connections` SSE 快照（5k ≈1.78MB）原先每个订阅者各自 marshal → 发布端一次序列化 + 共享字节 + 通道缓冲 1 + 分块写；修复前 5k+10SSE 峰值 RSS 99–114MB、CPU 40%+，修复后 23–41MB、~8%，协议由 `TestConnectionsEventPayload` 守护。
+- 验收证据：
+
+```bash
+$ go test ./internal/panel/server -run '^$' -bench . -benchmem   # 4 基准（5.37ms/5.51MB 等）
+$ make check                                                     # 全量绿
+$ make web-check                                                 # JS 41.1/120KB、CSS 3.5/15KB OK
+$ make perf                                                      # 5000 连接 + 10 SSE + ~10rps REST
+# latency: connections 6.09ms p95=8.71ms body=1783911B | overview 1.58ms | filtered 4.16ms
+# rss: load 22.7–38.6MB | goroutines 15 | cpu 8.4%
+$ bash scripts/perf.sh --connections 5000 --duration 10 --soak 300
+# soak: 49–61 采样，RSS 22–41MB 区间波动（GC 周期，无单调增长）、inuse heap 2–5MB
+```
+
+- 预算判定：后端 RSS@5k ≤80MB ✅；首屏 JS/CSS gzip ✅；24h soak 与浏览器 JS 堆 ≤25MB@500 需真实浏览器/目标机，列入 P8 发布清单（`docs/release-checklist.md`）。
+- 已知边界：mock 内核合成数据（真实连接字段更多，按同量级保守看待）；微基准为开发机数字，回归以 RSS/体积门禁为准。
+

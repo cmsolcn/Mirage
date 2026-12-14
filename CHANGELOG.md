@@ -6,6 +6,12 @@
 
 ### Added
 
+- 面板性能专项（P7）：`connections` SSE 快照改为发布端一次序列化并在订阅者间共享（5k 连接 + 10 SSE 场景峰值 RSS 99–114MB → 23–41MB、CPU 40%+ → ~8%）；新增 `scripts/perf.sh`/`make perf`（延迟/RSS/goroutine/CPU/soak/pprof heap）与 `docs/perf-report.md`；`serve --pprof` 本机调试开关（默认关闭）。
+- 面板配置安全下发（P3）：双模式编辑 + L1/`mihomo -t`/`xray run -test` 校验 + diff + 原子写 + 重载/重启 + 探测 + last-good 回滚 + 审计（`panel-history/audit.jsonl`），违例即拒绝且 live 不变。
+- 面板 Xray 适配（P4）：gRPC 统计（inbound/outbound/user 标签聚合、内存、版本）与配置安全下发（重启/探测/回滚）；无 API 的能力 501 降级；`make build-xray`/`-tags xray` 可选构建。
+- 面板体验（P5）：明/暗/跟随系统主题、中英切换（无运行时依赖）、移动端断点与可访问性（tablist 键盘、skip-link、焦点环、reduced-motion）。
+- 面板鉴权（P6）：argon2id 密码、`serve --hash-password`、会话 Cookie、CSRF token+Origin 双校验、RFC6238 TOTP、登录限流/锁定、`mirage-panel.service` 与 `install.sh --panel`。
+- 统一二进制：`mirage serve` 自研面板（SolidJS+Vite 前端内嵌、SSE、单例上游流、低内存预算）。
 - 订阅拉取：超时/重试/响应大小上限、`Permanent`/`Temporary` 错误分类、HTML 与错误 URL 诊断。
 - overlay 深合并：map 递归合并、数组整体替换、`prepend-*`/`append-*` 指令、`proxies`/`proxy-providers` 禁写、`*`/`$ALL`/`[]` 占位展开、D9 默认分组与默认规则、悬空规则检查。
 - 节点补丁引擎：`match`（点路径 + Go 正则/精确值，AND）+ `set`/`delete`，加载期校验与运行时冲突检测。

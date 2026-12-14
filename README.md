@@ -19,7 +19,7 @@
 它**不重写**订阅转换器、内核协议栈与节点协议生成。
 节点协议与订阅生成交给 3x-ui，TUN/DNS/分流交给 mihomo；同步器只补"安全下发"这一层。
 
-**阶段二（v0.2，开发中）**：新增 `mirage serve` 自研面板——SolidJS 轻量前端 + Go 单二进制、内嵌静态资源、SSE 单上游流、低内存预算；支持 mihomo 与 Xray。面板与同步器共享模型/校验/状态，**不再依赖 metacubexd/zashboard**。架构与里程碑见 [docs/design.md §16](docs/design.md)、[docs/plan.md §11](docs/plan.md)。
+**阶段二（v0.2，发布准备中）**：新增 `mirage serve` 自研面板——SolidJS 轻量前端 + Go 单二进制、内嵌静态资源、SSE 单上游流、低内存预算；支持 mihomo 与 Xray。面板与同步器共享模型/校验/状态，**不再依赖 metacubexd/zashboard**。架构与里程碑见 [docs/design.md §16](docs/design.md)、[docs/plan.md §11](docs/plan.md)。
 
 ## 核心保障
 
@@ -96,6 +96,10 @@ sudo systemctl enable --now mirage-sync.timer
 - **mihomo 工作目录**：live config 必须位于 `mihomo -d <dir>` 目录内（默认 `/etc/mihomo/config.yaml`），否则 `PUT /configs` 会因 SAFE_PATHS 拒绝。
 - **`overlay.yaml` 至少要包含** `mixed-port`、`external-controller`、`secret`（Mirage 靠它们重载/探测）以及 `tun`/`dns`/分组等运行配置。
 - 示例见 [deploy/sources.example.yaml](deploy/sources.example.yaml)、[deploy/overlay.example.yaml](deploy/overlay.example.yaml)、[deploy/patches.example.yaml](deploy/patches.example.yaml)。
+
+## 面板（阶段二）
+
+- **性能（P7）**：面板后端 5k 连接 + 10 SSE 实测 RSS 约 23–41MB、CPU ~8%、连接接口 p95 <10ms；前端首屏 JS gzip 41.1KB、CSS 3.5KB；`make perf`/`scripts/perf.sh` 可复现，详见 [docs/perf-report.md](docs/perf-report.md)。
 
 ## 日常运维
 
