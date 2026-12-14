@@ -21,12 +21,6 @@ export default function ConfigPage() {
   const [cacheBusy, setCacheBusy] = createSignal("");
   const [isXray, setIsXray] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
-  // P12 备份与恢复：整包导出/导入订阅档案。
-  const [bundle, setBundle] = createSignal<unknown | null>(null);
-  const [bundleName, setBundleName] = createSignal("");
-  const [importMode, setImportMode] = createSignal<"merge" | "replace">("merge");
-  const [importing, setImporting] = createSignal(false);
-  let fileInput: HTMLInputElement | undefined;
 
   const load = async () => {
     setError("");
@@ -63,50 +57,6 @@ export default function ConfigPage() {
       .then((m) => setIsXray(m.kind === "xray"))
       .catch(() => undefined);
   });
-
-  const exportBackup = () => {
-    const a = document.createElement("a");
-    a.href = api.exportBackupURL;
-    a.download = "";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    toast(t("config.backupExportHint"), "ok");
-  };
-  const pickBackup = () => fileInput?.click();
-  const onBackupFile = async (event: Event) => {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = "";
-    if (!file) return;
-    try {
-      const parsed: unknown = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as { profiles?: unknown }).profiles)) {
-        throw new Error("invalid backup");
-      }
-      setBundle(parsed);
-      setBundleName(file.name);
-      setImportMode("merge");
-    } catch {
-      toast(t("config.backupInvalid"), "danger");
-    }
-  };
-  const confirmImport = async () => {
-    if (bundle() === null) return;
-    setImporting(true);
-    try {
-      const res = await api.importBackup(importMode(), bundle());
-      toast(t("config.backupDone", { imported: res.imported, skipped: res.skipped }), "ok");
-      if (res.skipped > 0 && res.skipped_names?.length) {
-        toast(t("config.backupSkipped", { names: res.skipped_names.join("、") }), "default");
-      }
-      setBundle(null);
-    } catch (err) {
-      toast(String(err), "danger");
-    } finally {
-      setImporting(false);
-    }
-  };
 
   const patchRuntime = async (patch: Partial<RuntimeConfig>) => {
     const current = runtime();
@@ -413,30 +363,6 @@ export default function ConfigPage() {
         </Show>
       </section>
 
-      <section class="panel" aria-labelledby="config-backup-title">
-        <div class="panel-head">
-          <h2 id="config-backup-title">{t("config.backupTitle")}</h2>
-          <div class="toolbar-inline">
-            <Button icon="download" size="sm" onClick={exportBackup}>
-              {t("config.backupExport")}
-            </Button>
-            <Button icon="upload" size="sm" variant="ghost" onClick={pickBackup}>
-              {t("config.backupImport")}
-            </Button>
-          </div>
-        </div>
-        <p class="card-subline">{t("config.backupHint")}</p>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".json,application/json"
-          class="sr-only"
-          aria-hidden="true"
-          tabindex="-1"
-          onChange={(e) => void onBackupFile(e)}
-        />
-      </section>
-
       <Dialog
         open={confirming()}
         title={t("config.apply")}
@@ -452,45 +378,6 @@ export default function ConfigPage() {
         <p>{t("config.confirmApply")}</p>
       </Dialog>
 
-      <Dialog
-        open={bundle() !== null}
-        title={t("config.backupImportTitle")}
-        icon="upload"
-        confirmLabel={t("config.backupConfirm")}
-        cancelLabel={t("dialog.cancel")}
-        danger={importMode() === "replace"}
-        busy={importing()}
-        onCancel={() => setBundle(null)}
-        onConfirm={() => void confirmImport()}
-      >
-        <p class="backup-file">{t("config.backupFile", { name: bundleName() })}</p>
-        <div class="backup-modes">
-          <label class="backup-mode">
-            <input
-              type="radio"
-              name="backup-mode"
-              checked={importMode() === "merge"}
-              onChange={() => setImportMode("merge")}
-            />
-            <span>
-              <strong>{t("config.backupModeMerge")}</strong>
-              <em>{t("config.backupModeMergeHint")}</em>
-            </span>
-          </label>
-          <label class="backup-mode">
-            <input
-              type="radio"
-              name="backup-mode"
-              checked={importMode() === "replace"}
-              onChange={() => setImportMode("replace")}
-            />
-            <span>
-              <strong>{t("config.backupModeReplace")}</strong>
-              <em>{t("config.backupModeReplaceHint")}</em>
-            </span>
-          </label>
-        </div>
-      </Dialog>
     </div>
   );
 }

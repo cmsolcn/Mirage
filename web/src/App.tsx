@@ -26,10 +26,11 @@ import ProxiesPage from "./pages/Proxies";
 import RulesPage from "./pages/Rules";
 import LogsPage from "./pages/Logs";
 import ConfigPage from "./pages/Config";
+import SettingsPage from "./pages/Settings";
 import SubscriptionsPage from "./pages/Subscriptions";
 import Login from "./pages/Login";
 
-type Tab = "overview" | "connections" | "traffic" | "proxies" | "subscriptions" | "rules" | "logs" | "config";
+type Tab = "overview" | "connections" | "traffic" | "proxies" | "subscriptions" | "rules" | "logs" | "config" | "settings";
 
 const THEME_OPTIONS: { mode: ThemeMode; icon: IconName }[] = [
   { mode: "auto", icon: "monitor" },
@@ -46,6 +47,7 @@ const TABS: { id: Tab; key: string; icon: IconName }[] = [
   { id: "rules", key: "tab.rules", icon: "rules" },
   { id: "logs", key: "tab.logs", icon: "logs" },
   { id: "config", key: "tab.config", icon: "config" },
+  { id: "settings", key: "tab.settings", icon: "settings" },
 ];
 
 const MAX_POINTS = 300;
@@ -76,11 +78,18 @@ function Panel(props: { user: string; onLogout: () => void }) {
   const isXray = () => meta()?.kind === "xray";
   const visibleTabs = () =>
     isXray()
-      ? TABS.filter((item) => item.id === "overview" || item.id === "traffic" || item.id === "subscriptions" || item.id === "config")
+      ? TABS.filter(
+          (item) =>
+            item.id === "overview" ||
+            item.id === "traffic" ||
+            item.id === "subscriptions" ||
+            item.id === "config" ||
+            item.id === "settings",
+        )
       : TABS;
 
   createEffect(() => {
-    if (isXray() && !["overview", "traffic", "config"].includes(tab())) {
+    if (isXray() && !["overview", "traffic", "subscriptions", "config", "settings"].includes(tab())) {
       setTab("overview");
     }
   });
@@ -320,6 +329,9 @@ function Panel(props: { user: string; onLogout: () => void }) {
         </Show>
         <Show when={tab() === "config"}>
           <ConfigPage />
+        </Show>
+        <Show when={tab() === "settings"}>
+          <SettingsPage />
         </Show>
       </main>
 

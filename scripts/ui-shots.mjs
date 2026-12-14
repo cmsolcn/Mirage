@@ -94,7 +94,7 @@ const img = await evalValue(
   "JSON.stringify([...document.querySelectorAll('[role=tab]')].map(b => b.textContent.trim()))"
 );
 console.log("tabs:", img);
-const tabs = ["connections", "traffic", "proxies", "subscriptions", "rules", "logs", "config"];
+const tabs = ["connections", "traffic", "proxies", "subscriptions", "rules", "logs", "config", "settings"];
 for (const id of tabs) {
   const ok = await evalValue(`(() => {
     const b = document.querySelector('#tab-${id}');
@@ -107,6 +107,25 @@ for (const id of tabs) {
   }
   await sleep(1500);
   await shoot(`${prefix}${id}.png`);
+}
+if (process.env.SHOT_DIALOG === "import") {
+  const clicked = await evalValue(`(() => {
+    const tab = document.querySelector('#tab-settings');
+    if (tab) tab.click();
+    return !!tab;
+  })()`);
+  await sleep(900);
+  const opened = await evalValue(`(() => {
+    const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes("导入备份"));
+    if (!b) return false; b.click(); return true;
+  })()`);
+  if (clicked && opened) {
+    await sleep(800);
+    await shoot(`${prefix}settings-import.png`);
+  } else {
+    console.error("import dialog not opened", { clicked, opened });
+    process.exitCode = 1;
+  }
 }
 await send("Target.closeTarget", { targetId });
 ws.close();

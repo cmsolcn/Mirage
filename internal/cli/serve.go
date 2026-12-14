@@ -29,6 +29,8 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel/mock"
 	"github.com/cmsolcn/mirage/internal/panel/panelcfg"
 	"github.com/cmsolcn/mirage/internal/panel/profiles"
+	"github.com/cmsolcn/mirage/internal/panel/server"
+	"github.com/cmsolcn/mirage/internal/version"
 )
 
 // runServe 启动自研管理面板（阶段二，design D12/§16）。
@@ -149,6 +151,13 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		ConfigStore:  buildConfigStore(cfg, apiCore, logger),
 		ProfileStore: buildProfileStore(cfg, apiCore, logger),
 		Middleware:   middleware,
+		Panel: server.PanelInfo{
+			Version:     version.Version,
+			Commit:      version.Commit,
+			StartedAt:   time.Now(),
+			AuthEnabled: cfg.Auth.Enabled,
+			TOTPEnabled: cfg.Auth.TOTP,
+		},
 	})
 	if err != nil {
 		logger.Error("初始化面板失败", "error", err)

@@ -1195,3 +1195,16 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 - **语义**：merge=保留已有、同名跳过（结果含 `skipped_names`）；replace=先清空再导入；导入前整包预校验（schema/kind/名称唯一/类型/URL/内容），任何非法则不产生变更；档案 token 视为偏好值，非法/冲突时回退为新生成（`Create` 内校验 32 位小写 hex 与占用）；`/sub/{token}` 与用量随档案恢复。
 - **安全**：导出/导入均要求已鉴权会话（P6 middleware）；未启用鉴权时按其余 API 同等对待（仅本机监听建议）；错误信息不包含档案内容；审计走服务端日志（imported/skipped/mode）。
 - **测试**：`profiles/bundle_test.go`（导出、merge/replace、非法零变更、token 冲突回退、SubToken 校验）；`server/backup_test.go`（导出头/内容不含敏感字段、merge/replace、公开订阅 token、非法请求 400、未启用档案 501）。
+
+### 16.13 设置页与面板信息（P13，2026-12-14）
+
+- **定位**：新增独立「设置」tab（`settings`），集中展示「外观与语言」「备份与恢复」「关于」「高级提示」；配置页保留运行时设置、配置编辑、下发审计、diff 等高频运维操作。
+- **后端**：`GET /api/v1/panel`（无缓存）返回 `PanelInfo{version, commit, started_at, auth_enabled, totp_enabled}`；`started_at` 为面板进程启动时间（serve 启动时注入，测试/未注入时回退 server 创建时间）；`PanelInfo` 由 `cli/serve` 通过 `panel.Options.Panel` 透传 `version.Version/Commit` 与 `cfg.Auth.Enabled/TOTP`。不包含任何密钥/用户/节点信息。
+- **前端**：
+  - 外观与语言：主题三选一（跟随系统/浅色/深色，`option-card` 单选，写入 `mirage.theme`，立即生效）；语言二选一（中文 / English，写入 `mirage.locale`，立即生效）。
+  - 备份与恢复：由配置页迁移而来（行为与 API 不变，见 §16.12.2），减少配置页信息密度。
+  - 关于：面板版本、commit、内核类型与版本、面板运行时长（前端按 `started_at` 计算，30s 刷新）、访问认证状态、TOTP 状态、当前用户、资源预算声明。
+  - 高级提示：运行时设置/缓存清理/规则命中在「配置」页；下发审计与备份说明。
+  - Xray 模式允许 `settings` 与 `subscriptions` 标签（此前会被重置回总览，本次一并修复）。
+- **测试**：`server/panel_test.go`（字段解析、默认 StartedAt 回退、鉴权/TOTP 布尔）；`make check` 全绿；vitest 16 passed；`make web-check` JS 67.1KB / CSS 12.0KB（gzip，上限 120/15）。
+- **截图**：`docs/screenshots/p13/settings.png`、`settings-import.png`。

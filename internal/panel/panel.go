@@ -32,6 +32,8 @@ type Options struct {
 	ProfileStore profiles.Store
 	// Middleware 是最外层 HTTP 中间件（P6 鉴权）；nil 时原样透传。
 	Middleware func(http.Handler) http.Handler
+	// Panel 是面板自身构建/运行信息（设置页展示）。
+	Panel server.PanelInfo
 }
 
 // App 是面板进程。
@@ -55,6 +57,7 @@ func New(opts Options) (*App, error) {
 		Logger:       opts.Logger,
 		ConfigStore:  opts.ConfigStore,
 		ProfileStore: opts.ProfileStore,
+		Panel:        opts.Panel,
 	})
 	handler := srv.Handler()
 	if opts.Middleware != nil {

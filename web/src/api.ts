@@ -245,6 +245,15 @@ export interface TagStat {
   down: number;
 }
 
+/** 面板自身构建/运行信息（设置页「关于」）。 */
+export interface PanelInfo {
+  version: string;
+  commit: string;
+  started_at: string;
+  auth_enabled: boolean;
+  totp_enabled: boolean;
+}
+
 export const api = {
   meta: () => getJSON<Meta>("/api/v1/meta"),
   overview: () => getJSON<Overview>("/api/v1/overview"),
@@ -324,6 +333,7 @@ export const api = {
     `/api/v1/profiles/${encodeURIComponent(id)}/nodes/export?format=${format}`,
   profileSubscriptionURL: (id: string) => `/api/v1/profiles/${encodeURIComponent(id)}/subscription`,
 
+  panelInfo: () => getJSON<PanelInfo>("/api/v1/panel"),
   configHistory: (limit = 20) =>
     getJSON<{ history: AuditEntry[] }>(`/api/v1/config/history?limit=${limit}`).then((r) => r.history),
 };

@@ -33,6 +33,17 @@ type Options struct {
 	ConfigStore configstore.Store
 	// ProfileStore 是 P9 订阅档案仓库；nil 时订阅接口返回 501。
 	ProfileStore profiles.Store
+	// Panel 是面板自身构建/运行信息（设置页展示）；零值也可用。
+	Panel PanelInfo
+}
+
+// PanelInfo 描述面板自身的构建与运行信息（设置/关于页展示，不含任何密钥）。
+type PanelInfo struct {
+	Version     string    `json:"version"`
+	Commit      string    `json:"commit"`
+	StartedAt   time.Time `json:"started_at"`
+	AuthEnabled bool      `json:"auth_enabled"`
+	TOTPEnabled bool      `json:"totp_enabled"`
 }
 
 // LogRingSize 是服务器保留的最近日志条数（供 GET /api/v1/logs 与页面回填）。
@@ -40,12 +51,14 @@ const LogRingSize = 500
 
 // Server 持有核心连接与广播器。
 type Server struct {
-	core     core.Core
-	title    string
-	logger   *slog.Logger
-	web      http.Handler
-	config   configstore.Store
-	profiles profiles.Store
+	core      core.Core
+	title     string
+	logger    *slog.Logger
+	web       http.Handler
+	config    configstore.Store
+	profiles  profiles.Store
+	panel     PanelInfo
+	startedAt time.Time
 
 	traffic *hub.Hub[core.Traffic]
 	memory  *hub.Hub[core.Memory]
@@ -75,23 +88,26 @@ func New(opts Options) *Server {
 		opts.Logger = slog.Default()
 	}
 	return &Server{
-		core:     opts.Core,
-		title:    opts.Title,
-		logger:   opts.Logger,
-		web:      webui.Handler(),
-		config:   opts.ConfigStore,
-		profiles: opts.ProfileStore,
-		traffic:  hub.New[core.Traffic](4),
-		memory:   hub.New[core.Memory](4),
-		conns:    hub.New[[]byte](1),
-		logs:     hub.New[core.LogEntry](16),
-		logRing:  make([]core.LogEntry, 0, LogRingSize),
+		core:      opts.Core,
+		title:     opts.Title,
+		logger:    opts.Logger,
+		web:       webui.Handler(),
+		config:    opts.ConfigStore,
+		profiles:  opts.ProfileStore,
+		panel:     opts.Panel,
+		startedAt: time.Now(),
+		traffic:   hub.New[core.Traffic](4),
+		memory:    hub.New[core.Memory](4),
+		conns:     hub.New[[]byte](1),
+		logs:      hub.New[core.LogEntry](16),
+		logRing:   make([]core.LogEntry, 0, LogRingSize),
 	}
 }
 
 // Handler 返回路由。
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/panel", s.handlePanel)
 	mux.HandleFunc("GET /api/v1/meta", s.handleMeta)
 	mux.HandleFunc("GET /api/v1/overview", s.handleOverview)
 	mux.HandleFunc("GET /api/v1/connections", s.handleConnections)
@@ -459,6 +475,15 @@ func sseRaw(w http.ResponseWriter, f http.Flusher, event string, payload []byte)
 	}
 	f.Flush()
 	return true
+}
+
+// handlePanel 返回面板自身构建与运行信息（设置页「关于」）。
+func (s *Server) handlePanel(w http.ResponseWriter, r *http.Request) {
+	info := s.panel
+	if info.StartedAt.IsZero() {
+		info.StartedAt = s.startedAt
+	}
+	writeJSON(w, http.StatusOK, info)
 }
 
 func (s *Server) writeError(w http.ResponseWriter, err error) {
