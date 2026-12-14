@@ -264,3 +264,33 @@
 - 详情弹窗截图（1440×1000，亮/暗）：`docs/screenshots/p8-8/{provider-detail,provider-detail-dark,connection-detail,connection-detail-dark}.png`；页面截图：`page-proxies.png`、`page-connections.png`；移动端：`mobile-connections.png`、`mobile-connection-dialog.png`。
 
 **验证**：`make check` 全绿；`npm test` 16 passed；`make web-check` JS 59.5KB（≤120KB）、CSS 9.8KB（≤15KB）；亮/暗/移动端截图人工核对；交互回归（打开/关闭弹窗、Esc、Tab 循环、行点击）。
+
+### 13.2 图标与交互控件（2026-12-14 晚，参考 Cloudflare 控制台）
+
+**头部控件**
+- 主题：由下拉框改为 segmented 图标组（monitor=跟随系统 / sun=亮 / moon=暗），`aria-pressed` + `title`，支持键盘与 focus ring；激活态 `bg-base + hairline ring`（暗色可辨）。
+- 语言：globe 图标 + `中 / EN` segmented；移动端（≤720px）隐藏 globe 前缀、按钮紧凑化，tab 行横向滚动。
+- 用户 chip 增加 `users` 图标；退出按钮保留 logout 图标。
+
+**图标补齐（`Button.icon`，全部内联 SVG，无图标字体）**
+
+| 场景 | 图标 |
+|---|---|
+| 通用 | refresh（刷新/更新）、check（校验）、diff（差异）、save（应用）、trash（关闭全部/缓存清理）、filter（关闭筛选） |
+| 连接 | info（详情）、close（关闭） |
+| 代理 | gauge（测速/测组）、info（provider 详情）、refresh（provider 更新）、shield（健康检查） |
+| 规则/日志 | refresh（provider 更新）、play/pause（日志暂停）、trash（清空） |
+| 登录 | login（提交）、users/lock/key（用户名/密码/TOTP 输入） |
+
+**输入与弹窗**
+- `Input` 新增 `icon`（前置图标，`.input-wrap` + 30px 左内边距）：连接/代理/规则/日志搜索框使用 `search`；登录三字段使用 users/lock/key。
+- `Dialog` 新增 `icon`（标题前品牌色圆角图标）与 `confirmIcon/cancelIcon`：关闭全部（trash）、连接/Provider 详情关闭（close）、配置应用（save）。
+- `Toast` 按 tone 显示 check / alert / info 图标，与文案基线对齐。
+
+**交互修正**
+- 连接表行点击可打开详情；行内「详情/关闭」按钮 `stopPropagation`，避免点关闭时同时弹出详情。
+- 分段控件、图标按钮均保留 `focus-visible` 样式，触达目标 ≥24px。
+
+**验证与证据**
+- `make check` 全绿；`npm test` 16 passed；`make web-check` JS gzip 58.8KB（≤120KB）、CSS gzip 9.9KB（≤15KB）。
+- 截图：`docs/screenshots/p8-9/{overview-light,overview-dark,connections-light,proxies-light,overview-mobile,connection-dialog}.png`。
