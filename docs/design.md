@@ -419,7 +419,8 @@ mode: rule
 log-level: warning
 external-controller: 127.0.0.1:9090
 secret: "<init 生成的 32 位随机 hex>"
-external-ui: ./ui
+# 阶段二起面板由 `mirage serve` 内嵌，不再配置 external-ui；
+# 如仍想挂 metacubexd 可显式加 external-ui: ./ui 并把静态文件放到 mihomo -d 目录下。
 
 # 流量接管
 tun:

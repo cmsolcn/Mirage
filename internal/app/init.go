@@ -173,7 +173,6 @@ mode: rule
 log-level: warning
 external-controller: 127.0.0.1:9090
 secret: %q
-external-ui: ./ui
 unified-delay: true
 tcp-concurrent: true
 

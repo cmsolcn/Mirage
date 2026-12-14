@@ -10,7 +10,7 @@ mode: rule
 log-level: warning
 external-controller: 127.0.0.1:9090
 secret: "<init 生成的 32 位随机 hex>"
-external-ui: ./ui
+# 阶段二起面板由 mirage serve 内嵌，不再需要 external-ui。
 
 # 流量接管
 tun:
