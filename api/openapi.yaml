@@ -206,6 +206,85 @@ paths:
       responses:
         "204": { description: 已应用 }
         "400": { description: 不支持的键或值 }
+  /config/edit:
+    get:
+      summary: 读取当前 live 配置原文与 sha256（P3）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigSnapshot" }
+        "501": { description: 未启用配置编辑 }
+  /config/validate:
+    post:
+      summary: 校验候选配置（L1 + mihomo -t）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigContent" }
+      responses:
+        "200":
+          description: 校验通过
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid: { type: boolean }
+        "400": { description: 校验失败（invalid=true） }
+  /config/diff:
+    post:
+      summary: 候选配置与 live 的行级差异
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigContent" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  diff: { $ref: "#/components/schemas/ConfigDiff" }
+  /config/apply:
+    post:
+      summary: 安全下发（校验→备份→原子写→重载→探测，失败自动回滚）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigContent" }
+      responses:
+        "200":
+          description: 已应用或 no-op
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigApplyResult" }
+        "400": { description: 校验失败（invalid=true，live 不变） }
+        "500": { description: 下发失败；rolled_back=true 表示已回滚，否则需人工介入 }
+  /config/history:
+    get:
+      summary: 最近下发审计
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 200 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  history:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditEntry" }
 components:
   schemas:
     Meta:
@@ -281,3 +360,43 @@ components:
         type: { type: string }
         payload: { type: string }
         proxy: { type: string }
+    ConfigContent:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string }
+        actor: { type: string }
+    ConfigSnapshot:
+      type: object
+      properties:
+        path: { type: string }
+        sha256: { type: string }
+        content: { type: string }
+    ConfigDiff:
+      type: object
+      properties:
+        unified: { type: string }
+        added: { type: integer }
+        removed: { type: integer }
+    ConfigApplyResult:
+      type: object
+      properties:
+        applied: { type: boolean }
+        rolled_back: { type: boolean }
+        path: { type: string }
+        sha256_before: { type: string }
+        sha256_after: { type: string }
+        controller_version: { type: string }
+        message: { type: string }
+        diff: { $ref: "#/components/schemas/ConfigDiff" }
+    AuditEntry:
+      type: object
+      properties:
+        time: { type: string, format: date-time }
+        actor: { type: string }
+        action: { type: string }
+        result: { type: string, enum: [applied, rolled-back, rollback-failed, no-op, invalid] }
+        sha256_before: { type: string }
+        sha256_after: { type: string }
+        diff_hash: { type: string }
+        message: { type: string }

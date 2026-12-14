@@ -4,15 +4,18 @@ import (
 	"context"
 	"flag"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/cmsolcn/mirage/internal/deploy"
 	"github.com/cmsolcn/mirage/internal/log"
 	"github.com/cmsolcn/mirage/internal/model"
 	"github.com/cmsolcn/mirage/internal/panel"
 	"github.com/cmsolcn/mirage/internal/panel/adapters/mihomo"
+	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/mock"
 	"github.com/cmsolcn/mirage/internal/panel/panelcfg"
@@ -68,10 +71,11 @@ func runServe(args []string, _ io.Writer, stderr io.Writer) int {
 	defer func() { _ = apiCore.Close() }()
 
 	app, err := panel.New(panel.Options{
-		Listen: cfg.Listen,
-		Title:  cfg.Title,
-		Core:   apiCore,
-		Logger: logger,
+		Listen:      cfg.Listen,
+		Title:       cfg.Title,
+		Core:        apiCore,
+		Logger:      logger,
+		ConfigStore: buildConfigStore(cfg, apiCore, logger),
 	})
 	if err != nil {
 		logger.Error("初始化面板失败", "error", err)
@@ -87,6 +91,31 @@ func runServe(args []string, _ io.Writer, stderr io.Writer) int {
 	}
 	logger.Info("面板已停止")
 	return ExitOK
+}
+
+// buildConfigStore 按运行模式装配配置仓库（design §16.5）：
+// mock 模式使用内存 Store；真实 mihomo 模式在配置了 config.live_path 时启用文件 Store。
+func buildConfigStore(cfg panelcfg.Config, apiCore core.Core, logger *slog.Logger) configstore.Store {
+	if _, ok := apiCore.(*mock.Core); ok {
+		return configstore.NewMockStore()
+	}
+	if !cfg.ConfigFile.Enabled() {
+		return nil
+	}
+	store := &configstore.FileStore{
+		LivePath:        cfg.ConfigFile.LivePath,
+		Binary:          cfg.ConfigFile.Binary,
+		WorkDir:         cfg.ConfigFile.WorkDir,
+		Group:           cfg.ConfigFile.Group,
+		HistoryDir:      cfg.ConfigFile.HistoryDir,
+		ValidateTimeout: time.Duration(cfg.ConfigFile.ValidateTimeout),
+		Logger:          logger,
+	}
+	if _, ok := apiCore.(*mihomo.Adapter); ok {
+		store.Controller = deploy.NewController(cfg.Core.Controller, cfg.Core.Secret, nil,
+			time.Duration(cfg.Core.TimeoutOr(model.Duration(10*time.Second))))
+	}
+	return store
 }
 
 // 编译期断言：mihomo/mock 都实现 core.Core（防止接口漂移）。

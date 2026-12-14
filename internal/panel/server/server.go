@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/hub"
 	"github.com/cmsolcn/mirage/internal/panel/webui"
@@ -25,6 +26,8 @@ type Options struct {
 	Title               string
 	Logger              *slog.Logger
 	ConnectionsInterval time.Duration
+	// ConfigStore 是 P3 配置编辑仓库；nil 时配置编辑接口返回 501。
+	ConfigStore configstore.Store
 }
 
 // LogRingSize 是服务器保留的最近日志条数（供 GET /api/v1/logs 与页面回填）。
@@ -36,6 +39,7 @@ type Server struct {
 	title  string
 	logger *slog.Logger
 	web    http.Handler
+	config configstore.Store
 
 	traffic *hub.Hub[core.Traffic]
 	memory  *hub.Hub[core.Memory]
@@ -63,6 +67,7 @@ func New(opts Options) *Server {
 		title:   opts.Title,
 		logger:  opts.Logger,
 		web:     webui.Handler(),
+		config:  opts.ConfigStore,
 		traffic: hub.New[core.Traffic](4),
 		memory:  hub.New[core.Memory](4),
 		conns:   hub.New[[]core.Connection](4),
@@ -93,6 +98,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/providers/{name}/healthcheck", s.handleProviderHealthcheck)
 	mux.HandleFunc("PATCH /api/v1/rules/disable", s.handleRulesDisable)
 	mux.HandleFunc("PATCH /api/v1/configs", s.handleConfigsPatch)
+
+	// P3 配置编辑与安全下发（design D15/§16.5）。
+	mux.HandleFunc("GET /api/v1/config/edit", s.handleConfigEdit)
+	mux.HandleFunc("POST /api/v1/config/validate", s.handleConfigValidate)
+	mux.HandleFunc("POST /api/v1/config/diff", s.handleConfigDiff)
+	mux.HandleFunc("POST /api/v1/config/apply", s.handleConfigApply)
+	mux.HandleFunc("GET /api/v1/config/history", s.handleConfigHistory)
 	mux.Handle("/", s.web)
 	return mux
 }

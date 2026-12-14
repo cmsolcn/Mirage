@@ -136,6 +136,16 @@ export const api = {
   setRuleDisabled: (index: number, disabled: boolean) =>
     request<void>("PATCH", "/api/v1/rules/disable", { [String(index)]: disabled }),
   setLogLevel: (level: string) => request<void>("PATCH", "/api/v1/configs", { "log-level": level }),
+
+  // P3 配置编辑：校验/差异/安全下发/审计（design D15）。
+  editConfig: () => getJSON<ConfigSnapshot>("/api/v1/config/edit"),
+  validateConfig: (content: string) => request<{ valid: boolean }>("POST", "/api/v1/config/validate", { content }),
+  diffConfig: (content: string) =>
+    request<{ diff: ConfigDiff }>("POST", "/api/v1/config/diff", { content }).then((r) => r.diff),
+  applyConfig: (content: string) =>
+    request<ConfigApplyResult>("POST", "/api/v1/config/apply", { content, actor: "local" }),
+  configHistory: (limit = 20) =>
+    getJSON<{ history: AuditEntry[] }>(`/api/v1/config/history?limit=${limit}`).then((r) => r.history),
 };
 
 export type EventName = "traffic" | "memory" | "connections" | "log";
@@ -155,6 +165,42 @@ export function subscribeEvents(handlers: Partial<Record<EventName, (data: unkno
     });
   });
   return () => es.close();
+}
+
+// ---- P3 配置编辑与安全下发 ----
+
+export interface ConfigSnapshot {
+  path: string;
+  sha256: string;
+  content: string;
+}
+
+export interface ConfigDiff {
+  unified: string;
+  added: number;
+  removed: number;
+}
+
+export interface ConfigApplyResult {
+  applied: boolean;
+  rolled_back: boolean;
+  path: string;
+  sha256_before: string;
+  sha256_after: string;
+  controller_version?: string;
+  message: string;
+  diff: ConfigDiff;
+}
+
+export interface AuditEntry {
+  time: string;
+  actor: string;
+  action: string;
+  result: string;
+  sha256_before?: string;
+  sha256_after?: string;
+  diff_hash?: string;
+  message?: string;
 }
 
 /** 流量图表用的时间点（t 为 Unix 秒）。 */

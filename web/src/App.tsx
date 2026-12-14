@@ -15,8 +15,9 @@ import TrafficPage from "./pages/Traffic";
 import ProxiesPage from "./pages/Proxies";
 import RulesPage from "./pages/Rules";
 import LogsPage from "./pages/Logs";
+import ConfigPage from "./pages/Config";
 
-type Tab = "overview" | "connections" | "traffic" | "proxies" | "rules" | "logs";
+type Tab = "overview" | "connections" | "traffic" | "proxies" | "rules" | "logs" | "config";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "总览" },
@@ -25,6 +26,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "proxies", label: "代理" },
   { id: "rules", label: "规则" },
   { id: "logs", label: "日志" },
+  { id: "config", label: "配置" },
 ];
 
 const MAX_POINTS = 120;
@@ -139,6 +141,9 @@ export default function App() {
         </Show>
         <Show when={tab() === "logs"}>
           <LogsPage logs={logs()} />
+        </Show>
+        <Show when={tab() === "config"}>
+          <ConfigPage />
         </Show>
       </main>
 

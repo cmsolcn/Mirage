@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/server"
 )
@@ -24,6 +25,8 @@ type Options struct {
 	Core core.Core
 	// Logger 是日志器。
 	Logger *slog.Logger
+	// ConfigStore 是配置编辑仓库（P3）；nil 时配置编辑不可用。
+	ConfigStore configstore.Store
 }
 
 // App 是面板进程。
@@ -41,7 +44,12 @@ func New(opts Options) (*App, error) {
 	if opts.Listen == "" {
 		return nil, fmt.Errorf("缺少监听地址")
 	}
-	srv := server.New(server.Options{Core: opts.Core, Title: opts.Title, Logger: opts.Logger})
+	srv := server.New(server.Options{
+		Core:        opts.Core,
+		Title:       opts.Title,
+		Logger:      opts.Logger,
+		ConfigStore: opts.ConfigStore,
+	})
 	return &App{
 		listen: opts.Listen,
 		srv:    srv,

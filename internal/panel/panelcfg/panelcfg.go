@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -23,7 +25,28 @@ type Config struct {
 	Title string `yaml:"title"`
 	// Core 描述要连接的内核。
 	Core Core `yaml:"core"`
+	// ConfigFile 是 P3 配置编辑/安全下发所需的本地 mihomo 配置信息。
+	ConfigFile ConfigFile `yaml:"config"`
 }
+
+// ConfigFile 描述面板可编辑的 mihomo live 配置与校验/备份参数（design §16.5）。
+type ConfigFile struct {
+	// LivePath 是 mihomo live 配置路径；为空表示未启用面板配置编辑。
+	LivePath string `yaml:"live_path"`
+	// Binary 是 mihomo 二进制（用于 -t 校验）。
+	Binary string `yaml:"binary"`
+	// WorkDir 是 mihomo 工作目录（-d，决定 geoip.dat 等相对资源）。
+	WorkDir string `yaml:"workdir"`
+	// Group 是 live 文件的属组（通常 mihomo）。
+	Group string `yaml:"group"`
+	// HistoryDir 保存备份与 audit.jsonl。
+	HistoryDir string `yaml:"history_dir"`
+	// ValidateTimeout 是 mihomo -t 超时。
+	ValidateTimeout model.Duration `yaml:"validate_timeout"`
+}
+
+// Enabled 表示是否启用面板配置编辑。
+func (c ConfigFile) Enabled() bool { return strings.TrimSpace(c.LivePath) != "" }
 
 // Core 是内核连接配置。
 type Core struct {
@@ -78,6 +101,9 @@ func (c *Config) Validate() error {
 	if strings.TrimSpace(c.Title) == "" {
 		c.Title = Default().Title
 	}
+	if err := c.ConfigFile.Validate(); err != nil {
+		return err
+	}
 	c.Core.Kind = strings.ToLower(strings.TrimSpace(c.Core.Kind))
 	switch c.Core.Kind {
 	case "mock":
@@ -97,6 +123,35 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("core.kind=xray 将在 P4 提供")
 	default:
 		return fmt.Errorf("不支持的 core.kind %q（可选 mock/mihomo）", c.Core.Kind)
+	}
+	return nil
+}
+
+// Validate 校验并补全配置编辑字段默认值。
+func (c *ConfigFile) Validate() error {
+	c.LivePath = strings.TrimSpace(c.LivePath)
+	if c.LivePath == "" {
+		c.Binary, c.WorkDir, c.Group, c.HistoryDir = "", "", "", ""
+		c.ValidateTimeout = 0
+		return nil
+	}
+	if !filepath.IsAbs(c.LivePath) {
+		return fmt.Errorf("config.live_path 必须是绝对路径")
+	}
+	if strings.TrimSpace(c.Binary) == "" {
+		c.Binary = "mihomo"
+	}
+	if strings.TrimSpace(c.WorkDir) == "" {
+		c.WorkDir = filepath.Dir(c.LivePath)
+	}
+	if strings.TrimSpace(c.HistoryDir) == "" {
+		c.HistoryDir = "/var/lib/mirage/panel-history"
+	}
+	if !filepath.IsAbs(c.HistoryDir) {
+		return fmt.Errorf("config.history_dir 必须是绝对路径")
+	}
+	if c.ValidateTimeout <= 0 {
+		c.ValidateTimeout = model.Duration(10 * time.Second)
 	}
 	return nil
 }

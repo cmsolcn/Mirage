@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func writeConfig(t *testing.T, content string) string {
@@ -58,6 +59,58 @@ func TestLoadRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Load(writeConfig(t, content)); err == nil {
 				t.Fatal("期望报错，得到 nil")
+			}
+		})
+	}
+}
+
+func TestConfigFileDefaults(t *testing.T) {
+	dir := t.TempDir()
+	live := filepath.Join(dir, "config.yaml")
+	path := filepath.Join(dir, "panel.yaml")
+	body := "listen: 127.0.0.1:8081\ncore:\n  kind: mihomo\n  controller: http://127.0.0.1:9091\nconfig:\n  live_path: " + live + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("写 panel.yaml: %v", err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.ConfigFile.Enabled() {
+		t.Fatalf("ConfigFile 未启用")
+	}
+	if cfg.ConfigFile.Binary != "mihomo" {
+		t.Fatalf("binary 默认值 = %q", cfg.ConfigFile.Binary)
+	}
+	if cfg.ConfigFile.WorkDir != dir {
+		t.Fatalf("workdir 默认值 = %q, want %q", cfg.ConfigFile.WorkDir, dir)
+	}
+	if cfg.ConfigFile.HistoryDir != "/var/lib/mirage/panel-history" {
+		t.Fatalf("history 默认值 = %q", cfg.ConfigFile.HistoryDir)
+	}
+	if time.Duration(cfg.ConfigFile.ValidateTimeout) != 10*time.Second {
+		t.Fatalf("validate_timeout 默认值 = %v", cfg.ConfigFile.ValidateTimeout)
+	}
+}
+
+func TestConfigFileValidation(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"live_path 相对路径", "config:\n  live_path: config.yaml\n"},
+		{"history_dir 相对路径", "config:\n  live_path: /etc/mihomo/config.yaml\n  history_dir: history\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "panel.yaml")
+			body := "core:\n  kind: mock\n" + tc.body
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatalf("写 panel.yaml: %v", err)
+			}
+			if _, err := Load(path); err == nil {
+				t.Fatalf("期望校验失败")
 			}
 		})
 	}

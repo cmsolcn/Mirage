@@ -1016,6 +1016,15 @@ web/                    SolidJS 源码（Vite；构建产物 embed 到 internal/
 - 密钥：mihomo Secret / Xray API 凭据只存服务端 0600 文件；前端永不接触 secret；日志/审计全脱敏。
 - 危险操作（关全部连接、切换内核、覆盖配置）需要二次确认；所有 apply 写审计（who/when/diff hash/result）。
 
+P3 落地细节（2026-12-14）：
+
+- 目标文件：`mirage serve` 面板编辑**当前 mihomo live 配置**（`config.live_path`，默认 `/etc/mihomo/config.yaml`），不是订阅输入层；面板 apply 后若下次 `mirage sync` 运行会按输入重新渲染覆盖——P3 明确此边界，输入层编辑留待 P5+。
+- 端点（`/api/v1/config/*`）：`GET edit`（返回 live 原文 + sha256 + 路径）、`POST validate`（L1 + `mihomo -t`，错误返回可读 stderr 摘要）、`POST diff`（行级近似 diff：公共前后缀 + 变更块，返回 unified 文本与 added/removed 计数）、`POST apply`（校验→备份→原子写→重载→探测，失败自动回滚）、`GET history`（最近审计，默认 20 条）。
+- apply 流程与失败语义：内容与当前 live 相同 → no-op（不重载）；L1 或 `mihomo -t` 失败 → 400，live 字节不变；写入前把当前 live 备份到 `config.history_dir`（默认 `/var/lib/mirage/panel-history`，0600）；原子写（0640、属组 `config.group`）；随后 `PUT /configs?force=true` 重载并探测 `GET /version`；重载或探测失败 → 用备份回滚并再次重载（复用 `internal/deploy`），返回 500 且 `rolled_back=true`；回滚也失败 → 500 并提示人工介入。
+- 审计：`history_dir/audit.jsonl`（0600，每次 append 一行 JSON：time、actor（P6 前固定 `local`）、action、result（applied|rolled-back|rollback-failed|no-op|invalid）、sha256 前后、diff hash、message），日志/审计不写入配置内容。
+- 开发模式：`--mock-core` 使用内存 Store（默认走校验但不调用 mihomo，便于 UI 开发）；真实模式未配置 `config.live_path` 时写接口返回 501。
+- 安全边界：P3 无鉴权，默认仅监听 127.0.0.1；写接口要求同源 JSON、`Cache-Control: no-store`；P6 加鉴权/CSRF 后开放远程监听；P3 起「面板不得直接写 live」由 `configstore` 单测覆盖（坏配置 live 不变、重载失败回滚）。
+
 ### 16.6 Xray 适配（v1 边界）
 
 - 能力：统计（inbound/outbound/user；tag 形如 `<level>>>>[name]>>>traffic>>>uplink|downlink`）、配置查看/校验/应用/重启、Handler/Routing 热操作（按 xray-core 版本做能力位探测）。
