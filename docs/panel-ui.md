@@ -214,3 +214,13 @@
 - 证据：`docs/screenshots/sprint-b/sprintb-*.png`（暗色 7 页）与 `sprintb-light-*.png`（亮色 7 页），1440×1000，zh；JS gzip 51.0KB / CSS 8.2KB（预算 120/15）；浏览器 JS 堆 2.7–3.4 MiB；`make check`、`make web-check`、vitest 16 用例全绿。
 - 已知边界：Sprint C 待做（移动端断点、键盘焦点顺序、逐页对照与预算/堆回归）；生产实例未更新。
 
+## 11. Sprint C 落地（2026-12-14）
+
+移动端、键盘可达性与最后一轮回归：
+
+- **移动端断点（≤720px）**：头部收敛为「品牌 + 主题/语言」一行、tab 条第二行横向滚动（隐藏滚动条）；指标卡 2 列、widget 单列、代理分组/节点单列；连接表降为 4 列（时间/主机/流量/操作），覆盖旧版误隐藏操作列的规则；配置编辑器高度自适应、工具栏换行；审计等 `data-table` 横向滚动；日志行改为 时间/级别/内容 三列；Dialog 宽度 `min(420px, 100vw-24px)`。
+- **键盘与焦点**：Dialog 打开时自动聚焦确认按钮、Tab/Shift+Tab 在对话框内循环、Esc 关闭；关闭后焦点回到触发元素；输入/按钮统一 `:focus-visible` 焦点环；tablist 保留 ←/→ 切换与 `aria-selected`；skip-link 保留。
+- **对比度抽检**（chromium CDP 计算，暗色主题，AA 普通文本阈值 4.5）：`.muted` 5.10、未选中 tab 4.68、指标卡副文本 5.95、页脚 5.44、按钮 7.39——均达标。
+- **回归**：`make check` 全绿；vitest 4 文件/16 用例通过；`make web-check` JS **51.3KB gzip** / CSS **8.5KB gzip**（预算 120/15）；移动端 390×844 截图 7 张（`docs/screenshots/sprint-c/mobile-*.png`），浏览器 JS 堆 2.7–3.1 MiB。
+- 已知边界：亮/暗两套桌面截图仍以 Sprint B 证据为准（本次未改桌面视觉）；生产实例未更新，部署需替换 `/home/Mirage/bin/mirage` 并重启 `mirage-panel.service`。
+

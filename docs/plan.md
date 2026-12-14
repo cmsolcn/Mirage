@@ -862,5 +862,6 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 # 7 页 × 亮/暗两套 = 14 张截图（mock 内核，JS 堆 ≈2.7–3.4 MiB）
 ```
 
-- 已知边界：Sprint C（移动端断点、键盘焦点顺序、亮暗逐页对照 Kumo 规范、预算/堆回归）待做；本次未改动生产实例，部署需替换 `/home/Mirage/bin/mirage` 并重启 `mirage-panel.service`。
+- Sprint C（2026-12-14）：移动端断点（≤720px 头部单行 + tab 横滚、指标卡 2 列、widget/代理单列、连接表降为 4 列并保留操作列、配置编辑器自适应、data-table 横滚、日志三列）；Dialog 焦点管理（打开聚焦确认、Tab 循环、Esc 关闭、关闭后焦点回触发元素）；对比度抽检（`.muted` 5.10 / tab 4.68 / 副文本 5.95 / 页脚 5.44 / 按钮 7.39，均 ≥4.5）；移动端 390×844 截图 7 张（`docs/screenshots/sprint-c/mobile-*.png`）；`make check`/vitest 16/`make web-check`（JS 51.3KB、CSS 8.5KB gzip）全绿。
+- 已知边界：桌面亮/暗截图以 Sprint B 为准（Sprint C 未改桌面视觉）；本次未改动生产实例，部署需替换 `/home/Mirage/bin/mirage` 并重启 `mirage-panel.service`。
 
