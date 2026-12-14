@@ -1828,3 +1828,13 @@ select.input {
     gap: 2px;
   }
 }
+
+/* 头部主题/语言选择器收敛（P8.8） */
+.header-actions .input {
+  width: auto;
+  min-width: 112px;
+}
+
+.header-actions select:last-child {
+  min-width: 96px;
+}

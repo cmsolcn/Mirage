@@ -143,7 +143,12 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
                 {t("connections.closeFiltered")}
               </Button>
             </Show>
-            <Button variant="danger" size="xs" onClick={() => setConfirming(true)}>
+            <Button
+              variant="danger"
+              size="xs"
+              disabled={filtered().length === 0}
+              onClick={() => setConfirming(true)}
+            >
               {t("connections.closeAll")}
             </Button>
           </div>
