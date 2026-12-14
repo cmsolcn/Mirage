@@ -330,7 +330,7 @@
 
 ![订阅用量条](screenshots/p11/subscriptions.png)
 
-### 16.2 配置页「备份与恢复」（P12）
+### 16.2 配置页「备份与恢复」（P12，P13 已迁移至设置页）
 
 - **入口**：配置页底部新增「备份与恢复」卡片，与「下发审计」同卡体系；卡头右侧主操作「导出备份」（download 图标）+ 次操作「导入备份」（upload 图标，ghost）。说明行提示备份含节点凭据、不含面板密钥与用户信息。
 - **导出**：`GET /api/v1/backup/export` 返回 JSON 附件（`mirage-backup-YYYYMMDD-HHMMSS.json`，`Content-Disposition: attachment`），含全部订阅档案（名称/类型/URL/UA/同步间隔/内置 token/原始 userinfo/内容快照）。前端通过临时 `<a download>` 触发下载，并 Toast 提示。
@@ -338,3 +338,20 @@
 - **行为**：合并模式保留已有档案、同名跳过；替换模式先清空再导入；整个导入先完整预校验（schema/kind/名称唯一/URL/内容）再变更，非法输入不产生任何改动；内置订阅 token 尽量保留，冲突或非法时重新生成。导入后 `/sub/{token}` 保持可用、用量信息随档案恢复。
 - **校验**：`go test ./internal/panel/...`；`make check` 全绿；`make web-check` JS 65.3KB / CSS 11.7KB（gzip，上限 120/15）；截图 `docs/screenshots/p12/{config-backup,import-dialog}.png`。
 - **顺带修复**：未启用鉴权（mock / auth.enabled=false）时 `/api/v1/auth/session` 不存在（SPA 回退 HTML）导致全局错误横幅 → `authAPI.session` 识别非 JSON 200 并视为匿名无需登录，不再出现 `Unexpected token '<'` 横幅。
+
+## 17. 设置页（P13）
+
+**入口**：顶部 tab 新增「设置」（settings 图标），位于「配置」之后；Xray 模式同样可见。
+
+| 区块 | 内容 |
+|---|---|
+| 外观与语言 | 主题：跟随系统 / 浅色 / 深色（`option-card` 单选，aria-pressed，写入 localStorage 并即时切换）；语言：中文 / English（即时切换并同步 `<html lang>`） |
+| 备份与恢复 | 导出备份（`download`，下载 `mirage-backup-*.json`）；导入备份（文件选择 → Dialog 选合并/替换 → 结果 Toast）；行为与 §16.2 相同，入口从配置页迁至此处 |
+| 关于 | 面板版本 · commit、内核（kind + version）、面板运行时长（30s 刷新）、访问认证、两步验证 TOTP、当前用户、资源预算；数据来自 `GET /api/v1/panel` + `/api/v1/meta` + `/api/v1/auth/session` |
+| 高级提示 | 运行时设置/缓存清理/规则命中在「配置」页；配置下发审计在「配置」页；备份含节点凭据，请妥善保管 |
+
+**样式**：`.settings-grid`（两列，≤900px 单列）、`.option-row/.option-card`（aria-pressed 品牌描边 + 选中点）、`.about-grid`（三列 → 两列 → 单列）、`.about-wide` 跨列、`.settings-hint/.settings-note`。
+
+**截图**：`docs/screenshots/p13/settings.png`、`settings-import.png`。
+
+**顺带修复**：Xray 模式切换「订阅」/「设置」会被 effect 重置回总览 → 允许列表加入 `subscriptions`/`settings`；移除旧 `.app-header` 的 `backdrop-filter`（避免无 GPU 环境下的重绘伪影）；日志页工具栏换行修正。

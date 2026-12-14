@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 进入阶段二并完成 P0–P8**：统一项目重构（面板 + 同步器），**v0.2.0 已发布（tag 已推送）**；真机验收/24h soak 作为发布后验证回填 · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 进入阶段二并完成 P0–P13**：统一项目重构（面板 + 同步器），**v0.2.0 已发布（tag 已推送）**；真机验收/24h soak 作为发布后验证回填 · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -913,3 +913,13 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 | 验收 | `profiles/bundle_test.go`、`server/backup_test.go` 全绿；`make check`、`make web-check`（JS 65.3KB/CSS 11.7KB gzip）；mock 冒烟（导出→merge 跳过→导入→/sub token 200→replace→旧 token 404→非法 400）；截图 `docs/screenshots/p12/` |
 | 风险 | 备份含节点凭据（提示+不入库）；replace 为不可撤销操作（红色确认 + 二次确认 Dialog）；大档案受 64MiB 与单档案 5MiB 限制 |
 | 边界 | 不备份面板密钥/用户/审计；不影响 sync/live 配置；不替代配置页 apply 的安全下发流程 |
+
+### 11.11 P13 设置页与面板信息（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | 新增「设置」tab：外观与语言（主题三选一/中文·English，radio-card、即时生效）、备份与恢复（从配置页迁移）、关于（面板版本/commit、内核版本、运行时长、认证/TOTP、当前用户、预算）、高级提示；新增 `GET /api/v1/panel` |
+| 后端 | `server.PanelInfo` + `panel.Options.Panel` 透传 + serve 注入（version.Version/Commit/time.Now()/auth） |
+| 验收 | `go test ./internal/panel/server -run TestPanelInfo`、`make check`、vitest 16 passed、`make web-check` JS 67.1KB/CSS 12.0KB（上限 120/15）；mock 截图 `docs/screenshots/p13/`；生产 0.2.12-dev 部署验证 |
+| 风险 | 设置页仅做展示/偏好；配置写操作仍在配置页且走 D15 安全下发；`/api/v1/panel` 不泄露密钥（仅版本/commit/时间/布尔） |
+| 边界 | 不做多用户偏好/服务端持久化 UI 偏好（localStorage）；运行时 PATCH 仍属配置页 |
