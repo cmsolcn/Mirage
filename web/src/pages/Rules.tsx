@@ -1,6 +1,7 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { api, type Rule } from "../api";
 import { ruleZh } from "../format";
+import { t } from "../i18n";
 
 // 规则页：列表 + 临时启停（mihomo 运行态，重启复位）。
 export default function RulesPage() {
@@ -33,33 +34,36 @@ export default function RulesPage() {
   return (
     <div class="page">
       <Show when={error()}>
-        <div class="error-banner">{error()}</div>
+        <div class="error-banner" role="alert">
+          {error()}
+        </div>
       </Show>
-      <section class="panel">
+      <section class="panel" aria-labelledby="rules-title">
         <div class="panel-head">
-          <h2>规则</h2>
-          <span class="muted">{rules().length} 条（临时启停，重启后复位）</span>
+          <h2 id="rules-title">{t("rules.title")}</h2>
+          <span class="muted">{t("rules.count", { n: rules().length })}</span>
         </div>
         <div class="rule-head">
-          <span>启用</span>
-          <span>#</span>
-          <span>类型</span>
-          <span>策略</span>
+          <span>{t("rules.enable")}</span>
+          <span>{t("rules.index")}</span>
+          <span>{t("rules.type")}</span>
+          <span>{t("rules.policy")}</span>
         </div>
         <div class="rule-list">
-          {rules().map((r) => (
-            <div class="rule-row" classList={{ disabled: r.disabled }}>
+          {rules().map((rule) => (
+            <div class="rule-row" classList={{ disabled: rule.disabled }}>
               <span>
                 <input
                   type="checkbox"
-                  checked={!r.disabled}
-                  disabled={busy() === r.index}
-                  onChange={() => toggle(r)}
+                  checked={!rule.disabled}
+                  disabled={busy() === rule.index}
+                  aria-label={`${t("rules.enable")} ${ruleZh(rule.type, rule.payload)}`}
+                  onChange={() => toggle(rule)}
                 />
               </span>
-              <span class="muted">{r.index}</span>
-              <span class="ellipsis">{ruleZh(r.type, r.payload)}</span>
-              <span>{r.proxy}</span>
+              <span class="muted">{rule.index}</span>
+              <span class="ellipsis">{ruleZh(rule.type, rule.payload)}</span>
+              <span>{rule.proxy}</span>
             </div>
           ))}
         </div>

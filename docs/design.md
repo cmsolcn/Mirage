@@ -1070,3 +1070,14 @@ P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
 - 阶段二开发期间 `main` 保持可发布；`web/` 构建产物只进二进制、不进仓库（`.gitignore`）。
 - 版本号：阶段二发布 `v0.2.0`；CHANGELOG 区分"同步器修复"与"面板新增"。
 - 文档：本章 + plan §11 为阶段二事实来源；提案文件保留为调研记录。
+
+### 16.9 体验与可访问性（P5 落地）
+
+目标：在不引入额外运行时依赖、不回退体积预算的前提下，完成主题、i18n、移动端与基本可访问性。
+
+- **主题**：`ThemeMode = auto | light | dark`，持久化 `localStorage("mirage.theme")`；`auto` 通过 `prefers-color-scheme` 实时解析，`<html data-theme>` + `color-scheme` 双写；浅/深主题均以 CSS 变量实现，无内联硬编码颜色（代码块/日志等复用 `--code-bg`）。初始化/监听在 `web/src/theme.ts`，纯函数 `resolveTheme(mode, prefersDark)` 单测覆盖。
+- **i18n**：自研轻量字典（`web/src/i18n.ts`，zh/en 全量 key 对齐，`t(key, vars)` 支持 `{name}` 插值），无第三方 i18n 运行时；locale 持久化 `localStorage("mirage.locale")`，缺省按 `navigator.language` 判定，`<html lang>` 同步；`ruleZh`/`fmtTime` 随 locale 切换（英文保留内核原始类型名）。
+- **移动端**：≤860px 头部换行、标签横向滚动；≤720px 指标卡两列、连接表隐藏次要列（规则/链路/操作）、日志行可换行；表格与虚拟列表保持可用（不引入横向页面滚动）。
+- **可访问性**：跳转主内容链接（skip-link）、`role=tablist/tab` + `aria-selected` + ←/→ 键盘切换、`:focus-visible` 全局焦点环、表单 `label` 关联、表格 `scope="col"`、日志 `role="log" aria-live="polite"`、错误 `role="alert"`、`prefers-reduced-motion` 关闭动画；浅色主题对比度按 WCAG AA 选色。
+- **预算**：P5 完成后首屏 JS gzip 39.8KB（≤120KB）、CSS 3.3KB（≤15KB）；未新增 npm 依赖（theme/i18n 自研）；新增 5 个 vitest 用例（i18n 3 + theme 2），合计 16 passed。
+- **边界**：服务端返回的错误文案仍为中文（P6/P8 可按需要扩展）；未引入自动化 axe 审计（P7 性能/质量专项可选）；uPlot 图表内部 DOM 的可访问性有限，以数据表/文本摘要作为替代信息。

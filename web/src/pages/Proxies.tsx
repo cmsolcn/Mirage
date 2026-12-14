@@ -1,5 +1,6 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { api, type Provider, type Proxy } from "../api";
+import { t } from "../i18n";
 
 // 代理页：分组切换、节点测速、provider 更新/健康检查（P2 交互）。
 export default function ProxiesPage() {
@@ -40,7 +41,7 @@ export default function ProxiesPage() {
     setBusy(`delay:${name}`);
     try {
       const result = await api.testDelay(name);
-      setDelays({ ...delays(), [name]: result.error ? `失败：${result.error}` : `${result.delay} ms` });
+      setDelays({ ...delays(), [name]: result.error ? t("proxies.delayFail", { err: result.error }) : `${result.delay} ms` });
     } catch (e: unknown) {
       setDelays({ ...delays(), [name]: String(e) });
     } finally {
@@ -81,8 +82,8 @@ export default function ProxiesPage() {
       </Show>
       <section class="panel">
         <div class="panel-head">
-          <h2>分组</h2>
-          <span class="muted">{groups().length} 个</span>
+          <h2>{t("proxies.groups")}</h2>
+          <span class="muted">{t("proxies.groupsCount", { n: groups().length })}</span>
         </div>
         <div class="proxy-groups">
           {groups().map((g) => (
@@ -91,7 +92,7 @@ export default function ProxiesPage() {
                 <b>{g.name}</b>
                 <span class="tag">{g.type}</span>
               </div>
-              <div class="muted">当前：{g.now ?? "-"}</div>
+              <div class="muted">{t("proxies.current", { name: g.now ?? "-" })}</div>
               <Show when={g.type === "select"}>
                 <select
                   class="input"
@@ -111,15 +112,15 @@ export default function ProxiesPage() {
       </section>
       <section class="panel">
         <div class="panel-head">
-          <h2>节点</h2>
-          <span class="muted">{nodes().length} 个</span>
+          <h2>{t("proxies.nodes")}</h2>
+          <span class="muted">{t("proxies.nodesCount", { n: nodes().length })}</span>
         </div>
         <div class="node-grid">
           {nodes().map((n) => (
             <div class="node-card" classList={{ dead: !n.alive }}>
               <div class="node-name">{n.name}</div>
               <div class="muted">
-                {n.type} · {n.alive ? `${n.delay} ms` : "不可用"}
+                {n.type} · {n.alive ? `${n.delay} ms` : t("proxies.unavailable")}
               </div>
               <div class="node-actions">
                 <button
@@ -127,7 +128,7 @@ export default function ProxiesPage() {
                   disabled={busy() === `delay:${n.name}`}
                   onClick={() => testDelay(n.name)}
                 >
-                  {delays()[n.name] ?? "测速"}
+                  {delays()[n.name] ?? t("proxies.test")}
                 </button>
               </div>
             </div>
@@ -137,8 +138,8 @@ export default function ProxiesPage() {
       <Show when={providers().length > 0}>
         <section class="panel">
           <div class="panel-head">
-            <h2>Provider</h2>
-            <span class="muted">{providers().length} 个</span>
+            <h2>{t("proxies.provider")}</h2>
+            <span class="muted">{t("proxies.groupsCount", { n: providers().length })}</span>
           </div>
           <div class="provider-list">
             {providers().map((p) => (
@@ -146,22 +147,22 @@ export default function ProxiesPage() {
                 <span class="ellipsis">
                   <b>{p.name}</b> <span class="tag">{p.vehicle_type || p.type}</span>
                 </span>
-                <span class="muted">{p.proxy_count} 个节点</span>
-                <span class="muted">{p.updated_at ? `更新于 ${p.updated_at}` : "-"}</span>
+                <span class="muted">{t("proxies.providerCount", { n: p.proxy_count })}</span>
+                <span class="muted">{p.updated_at ? t("proxies.updatedAt", { time: p.updated_at }) : "-"}</span>
                 <span class="provider-actions">
                   <button
                     class="btn btn-xs"
                     disabled={busy() === `provider:${p.name}`}
                     onClick={() => updateProvider(p.name)}
                   >
-                    更新
+                    {t("proxies.update")}
                   </button>
                   <button
                     class="btn btn-xs btn-ghost"
                     disabled={busy() === `health:${p.name}`}
                     onClick={() => healthcheckProvider(p.name)}
                   >
-                    健康检查
+                    {t("proxies.healthcheck")}
                   </button>
                 </span>
               </div>

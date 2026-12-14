@@ -1,5 +1,6 @@
 import { createMemo, createSignal, Show } from "solid-js";
 import { api } from "../api";
+import { t } from "../i18n";
 import { fmtAge, fmtTime, ruleZh } from "../format";
 import { virtualRange } from "../virtual";
 import type { Connection } from "../api";
@@ -66,7 +67,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
   };
 
   const closeAll = async () => {
-    if (!window.confirm("确定关闭全部连接？已建立的代理会话会中断。")) return;
+    if (!window.confirm(t("connections.confirmCloseAll"))) return;
     setError("");
     try {
       await api.closeAllConnections();
@@ -83,18 +84,18 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
       </Show>
       <section class="panel">
         <div class="panel-head">
-          <h2>连接</h2>
+          <h2>{t("connections.title")}</h2>
           <div class="toolbar-inline">
-            <span class="muted">{filtered().length} 条</span>
+            <span class="muted">{t("connections.count", { n: filtered().length })}</span>
             <button class="btn btn-xs btn-danger" onClick={closeAll}>
-              关闭全部
+              {t("connections.closeAll")}
             </button>
           </div>
         </div>
         <div class="toolbar">
           <input
             class="input"
-            placeholder="搜索 主机 / 规则 / IP / 进程 / 链路"
+            placeholder={t("connections.search")}
             value={search()}
             onInput={(e) => {
               setSearch(e.currentTarget.value);
@@ -103,13 +104,13 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
           />
         </div>
         <div class="vt-head">
-          <span>时间</span>
-          <span>主机</span>
-          <span>规则</span>
-          <span>链路</span>
-          <span>来源 → 目标</span>
-          <span class="num">↑ / ↓</span>
-          <span>操作</span>
+          <span>{t("connections.thTime")}</span>
+          <span>{t("connections.thHost")}</span>
+          <span>{t("connections.thRule")}</span>
+          <span>{t("connections.thChains")}</span>
+          <span>{t("connections.thDest")}</span>
+          <span class="num">{t("connections.thTraffic")}</span>
+          <span>{t("connections.thActions")}</span>
         </div>
         <div
           class="vt-scroll"
@@ -135,7 +136,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
                   </span>
                   <span>
                     <button class="btn btn-xs btn-ghost" onClick={() => closeOne(c.id)}>
-                      关闭
+                      {t("connections.close")}
                     </button>
                   </span>
                 </div>

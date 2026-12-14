@@ -1,6 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import { api, type AuditEntry, type ConfigDiff } from "../api";
 import { fmtTime } from "../format";
+import { t } from "../i18n";
 
 /** 配置页：双模式编辑（原文）+ 校验 + diff + 安全下发 + 审计（P3）。 */
 export default function ConfigPage() {
@@ -54,7 +55,7 @@ export default function ConfigPage() {
   const validate = () =>
     run(async () => {
       await api.validateConfig(content());
-      setNotice("校验通过（L1 + mihomo -t）");
+      setNotice(t("config.validPassed"));
     });
 
   const makeDiff = () =>
@@ -64,7 +65,7 @@ export default function ConfigPage() {
 
   const apply = () =>
     run(async () => {
-      if (!confirm("应用配置到 live 并热重载？失败会自动回滚。")) return;
+      if (!confirm(t("config.confirmApply"))) return;
       const res = await api.applyConfig(content());
       setNotice(res.message);
       if (res.applied && !res.rolled_back) {
@@ -78,16 +79,18 @@ export default function ConfigPage() {
   const reset = () => {
     setContent(original());
     setDiff(null);
-    setNotice("已恢复为当前 live 内容");
+    setNotice(t("config.restored"));
   };
 
   return (
     <div class="page config-page">
       <div class="page-head">
-        <h2>配置</h2>
+        <h2>{t("config.title")}</h2>
         <p class="sub">
-          {path() || "live 配置"} · sha {sha().slice(0, 12) || "-"} · 应用前会做 L1 +
-          mihomo -t 校验，失败自动回滚（P3 仅编辑 live 配置，下次 mirage sync 会按输入重新渲染）
+          {t("config.sub", {
+            path: path() || t("config.liveFallback"),
+            sha: sha().slice(0, 12) || "-",
+          })}
         </p>
       </div>
 
@@ -100,16 +103,16 @@ export default function ConfigPage() {
 
       <div class="config-toolbar">
         <button type="button" onClick={() => void validate()} disabled={busy()}>
-          校验
+          {t("config.validate")}
         </button>
         <button type="button" onClick={() => void makeDiff()} disabled={busy()}>
-          生成 diff
+          {t("config.diff")}
         </button>
         <button type="button" onClick={() => void apply()} disabled={busy()}>
-          应用并热重载
+          {t("config.apply")}
         </button>
         <button type="button" onClick={reset} disabled={busy()}>
-          恢复
+          {t("config.reset")}
         </button>
       </div>
 
@@ -123,24 +126,22 @@ export default function ConfigPage() {
       <Show when={diff()}>
         {(d) => (
           <section class="panel">
-            <h3>
-              diff（新增 {d().added} 行 / 删除 {d().removed} 行）
-            </h3>
-            <pre class="config-diff">{d().unified || "（内容相同）"}</pre>
+            <h3>{t("config.diffTitle", { added: d().added, removed: d().removed })}</h3>
+            <pre class="config-diff">{d().unified || t("config.diffSame")}</pre>
           </section>
         )}
       </Show>
 
       <section class="panel">
-        <h3>下发审计</h3>
+        <h3>{t("config.audit")}</h3>
         <table class="data-table">
           <thead>
             <tr>
-              <th>时间</th>
-              <th>actor</th>
-              <th>结果</th>
-              <th>sha 变化</th>
-              <th>说明</th>
+              <th scope="col">{t("config.thTime")}</th>
+              <th scope="col">{t("config.thActor")}</th>
+              <th scope="col">{t("config.thResult")}</th>
+              <th scope="col">{t("config.thSha")}</th>
+              <th scope="col">{t("config.thMessage")}</th>
             </tr>
           </thead>
           <tbody>
@@ -164,7 +165,7 @@ export default function ConfigPage() {
           </tbody>
         </table>
         <Show when={history().length === 0}>
-          <p class="empty">暂无下发记录</p>
+          <p class="empty">{t("config.emptyAudit")}</p>
         </Show>
       </section>
     </div>

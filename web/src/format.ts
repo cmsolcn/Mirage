@@ -1,4 +1,6 @@
-// 面板展示格式化：时间/流量单位/规则中文名（P1）。
+// 面板展示格式化：时间/流量单位/规则名（P1；P5 起支持中英 locale）。
+import { locale } from "./i18n";
+
 export const RULE_ZH: Record<string, string> = {
   Match: "匹配（兜底）",
   GeoIP: "GeoIP",
@@ -21,8 +23,29 @@ export const RULE_ZH: Record<string, string> = {
   SubRule: "子规则",
 };
 
+// RULE_EN 仅覆盖需要意译的类型；其余内核类型名保持原样。
+const RULE_EN: Record<string, string> = {
+  Match: "match (fallback)",
+  IPCIDR: "IP CIDR",
+  DomainSuffix: "domain suffix",
+  DomainKeyword: "domain keyword",
+  DomainRegex: "domain regex",
+  RuleSet: "rule set",
+  ProcessName: "process name",
+  ProcessPath: "process path",
+  SrcIPCIDR: "source IP CIDR",
+  DstPort: "destination port",
+  SrcPort: "source port",
+  Network: "network",
+  Inbound: "inbound",
+  Not: "not",
+  And: "and",
+  Or: "or",
+  SubRule: "sub-rule",
+};
+
 export function ruleZh(rule: string, payload?: string): string {
-  const name = RULE_ZH[rule] ?? rule;
+  const name = locale() === "zh" ? (RULE_ZH[rule] ?? rule) : (RULE_EN[rule] ?? rule);
   return payload ? `${name} ${payload}` : name;
 }
 
@@ -47,23 +70,27 @@ export function fmtRate(bytes: number): string {
   return `${Math.round(bytes)} B/s`;
 }
 
-const TIME_FMT = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
-  hour12: false,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
+const TIME_ZONE = "Asia/Shanghai";
+
+function timeFmt(): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(locale() === "zh" ? "zh-CN" : "en-GB", {
+    timeZone: TIME_ZONE,
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
 
 /** 绝对时间（Asia/Shanghai）。 */
 export function fmtTime(iso: string | number | Date): string {
   if (!iso) return "-";
   const d = iso instanceof Date ? iso : new Date(iso);
   if (Number.isNaN(d.getTime())) return "-";
-  const parts = TIME_FMT.formatToParts(d).map((p) => p.value);
+  const parts = timeFmt().formatToParts(d).map((p) => p.value);
   return parts.join("");
 }
 

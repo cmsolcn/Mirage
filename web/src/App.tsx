@@ -10,6 +10,8 @@ import {
   type Traffic,
   type TrafficPoint,
 } from "./api";
+import { initLocale, locale, setLocale, t } from "./i18n";
+import { initTheme, setThemeMode, themeMode, type ThemeMode } from "./theme";
 import OverviewPage from "./pages/Overview";
 import ConnectionsPage from "./pages/Connections";
 import TrafficPage from "./pages/Traffic";
@@ -20,14 +22,14 @@ import ConfigPage from "./pages/Config";
 
 type Tab = "overview" | "connections" | "traffic" | "proxies" | "rules" | "logs" | "config";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "总览" },
-  { id: "connections", label: "连接" },
-  { id: "traffic", label: "流量" },
-  { id: "proxies", label: "代理" },
-  { id: "rules", label: "规则" },
-  { id: "logs", label: "日志" },
-  { id: "config", label: "配置" },
+const TABS: { id: Tab; key: string }[] = [
+  { id: "overview", key: "tab.overview" },
+  { id: "connections", key: "tab.connections" },
+  { id: "traffic", key: "tab.traffic" },
+  { id: "proxies", key: "tab.proxies" },
+  { id: "rules", key: "tab.rules" },
+  { id: "logs", key: "tab.logs" },
+  { id: "config", key: "tab.config" },
 ];
 
 const MAX_POINTS = 120;
@@ -46,7 +48,7 @@ export default function App() {
   // Xray 无连接列表 / 代理分组 / 规则 / 配置写 API：能力降级时只保留统计页面（D16/§16.6）。
   const isXray = () => meta()?.kind === "xray";
   const visibleTabs = () =>
-    isXray() ? TABS.filter((t) => t.id === "overview" || t.id === "traffic") : TABS;
+    isXray() ? TABS.filter((item) => item.id === "overview" || item.id === "traffic") : TABS;
 
   createEffect(() => {
     if (isXray() && !["overview", "traffic"].includes(tab())) {
@@ -64,13 +66,26 @@ export default function App() {
       .catch((e: unknown) => setError(String(e)));
   };
 
-  // Xray 模式：拉取按 tag 聚合的流量（2s 周期，成本低）。
+  // Xray 模式：拉取按 tag 聚合的流量（与 overview 同周期，成本低）。
   const refreshTags = () => {
     if (!isXray()) return;
     api.xrayTags().then(setTags).catch(() => undefined);
   };
 
+  const onTabKeydown = (event: KeyboardEvent, index: number) => {
+    const tabs = visibleTabs();
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const delta = event.key === "ArrowRight" ? 1 : -1;
+    const next = tabs[(index + delta + tabs.length) % tabs.length];
+    setTab(next.id);
+    const el = document.querySelector<HTMLButtonElement>(`#tab-${next.id}`);
+    el?.focus();
+  };
+
   onMount(() => {
+    initLocale();
+    const stopTheme = initTheme();
     api
       .meta()
       .then(setMeta)
@@ -88,9 +103,9 @@ export default function App() {
 
     const stop = subscribeEvents({
       traffic: (data) => {
-        const t = data as Traffic;
+        const item = data as Traffic;
         setPoints((prev) => {
-          const next = [...prev, { t: Math.floor(Date.now() / 1000), up: t.up, down: t.down }];
+          const next = [...prev, { t: Math.floor(Date.now() / 1000), up: item.up, down: item.down }];
           return next.length > MAX_POINTS ? next.slice(next.length - MAX_POINTS) : next;
         });
       },
@@ -110,6 +125,7 @@ export default function App() {
       refreshTags();
     }, 5000);
     onCleanup(() => {
+      stopTheme();
       stop();
       window.clearInterval(timer);
     });
@@ -117,42 +133,82 @@ export default function App() {
 
   return (
     <div class="app">
+      <a class="skip-link" href="#main">
+        {t("skip.content")}
+      </a>
       <header class="app-header">
         <div class="brand">
-          <span class="brand-mark">M</span>
+          <span class="brand-mark" aria-hidden="true">
+            M
+          </span>
           <div>
             <h1>Mirage</h1>
             <div class="muted small">
-              {meta() ? `${meta()?.kind} ${meta()?.version}` : "连接中…"} · 自研面板
+              {meta()
+                ? t("app.subtitle", { kind: meta()?.kind ?? "", version: meta()?.version ?? "" })
+                : t("app.connecting")}
             </div>
           </div>
         </div>
-        <nav class="tabs">
+        <nav class="tabs" role="tablist" aria-label="Mirage panel sections">
           <For each={visibleTabs()}>
-            {(t) => (
+            {(item, index) => (
               <button
-                classList={{ tab: true, active: tab() === t.id }}
-                onClick={() => setTab(t.id)}
+                id={`tab-${item.id}`}
+                classList={{ tab: true, active: tab() === item.id }}
+                onClick={() => setTab(item.id)}
+                onKeyDown={(event) => onTabKeydown(event, index())}
+                role="tab"
+                aria-selected={tab() === item.id}
+                tabindex={tab() === item.id ? 0 : -1}
                 type="button"
               >
-                {t.label}
+                {t(item.key)}
               </button>
             )}
           </For>
         </nav>
+        <div class="header-actions">
+          <label class="muted small" for="theme-select">
+            {t("action.theme")}
+          </label>
+          <select
+            id="theme-select"
+            class="input input-sm"
+            value={themeMode()}
+            aria-label={t("action.theme")}
+            onChange={(e) => setThemeMode(e.currentTarget.value as ThemeMode)}
+          >
+            <option value="auto">{t("theme.auto")}</option>
+            <option value="light">{t("theme.light")}</option>
+            <option value="dark">{t("theme.dark")}</option>
+          </select>
+          <label class="muted small" for="lang-select">
+            {t("action.lang")}
+          </label>
+          <select
+            id="lang-select"
+            class="input input-sm"
+            value={locale()}
+            aria-label={t("action.lang")}
+            onChange={(e) => setLocale(e.currentTarget.value === "zh" ? "zh" : "en")}
+          >
+            <option value="zh">中文</option>
+            <option value="en">English</option>
+          </select>
+        </div>
       </header>
 
       <Show when={error()}>
-        <div class="error-banner">{error()}</div>
+        <div class="error-banner" role="alert">
+          {error()}
+        </div>
       </Show>
 
       <Show when={isXray()}>
-        <div class="notice">
-          Xray 模式：当前展示流量与内存统计（gRPC StatsService）。连接列表、代理/规则、配置下发受
-          Xray API 限制，处于降级状态（design §16.6）。
-        </div>
+        <div class="notice">{t("notice.xray")}</div>
       </Show>
-      <main class="app-main">
+      <main class="app-main" id="main" tabindex="-1">
         <Show when={tab() === "overview"}>
           <OverviewPage meta={meta()} overview={overview()} points={points()} tags={tags()} />
         </Show>
@@ -176,9 +232,7 @@ export default function App() {
         </Show>
       </main>
 
-      <footer class="app-footer muted small">
-        Mirage 面板 P1 · SSE 单条上游流 · 预算：JS gzip ≤ 120KB / 浏览堆 ≤ 25MB@500 连接
-      </footer>
+      <footer class="app-footer muted small">{t("footer.budget")}</footer>
     </div>
   );
 }
