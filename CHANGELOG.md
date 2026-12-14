@@ -6,6 +6,22 @@
 
 （暂无）
 
+## [0.2.1] - 2026-12-14
+
+界面重做与页面能力增强版本（annotated tag `v0.2.1`）：Kumo 参考的 UI 规范落地、移动端与可访问性、每页可操作能力扩展。发布说明见 [docs/release-notes-v0.2.1.md](docs/release-notes-v0.2.1.md)。
+
+### Added
+
+- UI 规范与组件（P8.5）：参考 Cloudflare Kumo（MIT）重做语义 token（表面层级/线条/圆角/焦点）、按钮/输入/下拉/开关/表格/对话框/Toast/空态组件与 43 个内联图标；总览重构（状态条 + 指标卡 + 流量/内存/连接趋势/网络类型/热门代理/出口延迟/规则命中 Top5）；连接页批量关闭 Dialog 化。
+- 页面能力（P8.6）：运行时设置（模式/日志级别/混合端口/监听地址/allow-lan/IPv6/TCP 并发/统一延迟，`PATCH /configs` 即时生效且不落盘）、FakeIP/DNS 缓存清理、规则命中统计与排序、规则 Provider 更新、分组/单节点测速、连接排序/流量合计/关闭筛选结果、日志暂停/搜索/清空/自动滚动。
+- 运维加固：`mirage-kernel.service`/`mirage-sync.service`/`mirage-sync.timer` systemd 化；面板 pump 断流自动重连（内核重启后 SSE 自动恢复）；`serve --pprof` 调试开关（仅本机）。
+- 发布工具：`make release RELVER=0.2.1` 产物（amd64/arm64 × 普通/xray，SHA256SUMS）。
+
+### Fixed
+
+- 面板重启后不再依赖 `PartOf` 被动联动（`Restart=always`）；外部进程退出导致的面板/同步停摆问题（systemd 化）。
+- 图表 x 轴窗口与刻度重复、图例亮色重叠、连接页虚拟表格行重叠、配置页开关行布局、规则 `hit_at` 零值显示 1970 等问题。
+
 ## [0.2.0] - 2026-12-14
 
 首个正式发布版本（annotated tag `v0.2.0`，2026-12-14）：同步器（原 v0.1 范围）+ 自研面板（阶段二 P0–P8）。发布说明见 [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md)，发布清单见 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)。

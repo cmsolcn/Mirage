@@ -2,7 +2,7 @@
 BIN     := mirage
 PKG     := github.com/cmsolcn/mirage
 VERSION ?= 0.1.0-dev
-RELVER  ?= 0.2.0
+RELVER  ?= 0.2.1
 DIST    := dist
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
