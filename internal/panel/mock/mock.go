@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -308,6 +309,30 @@ func (c *Core) Providers(context.Context) ([]core.Provider, error) {
 	}}, nil
 }
 
+// ProviderDetail 实现 core.ProviderDetailReader。
+func (c *Core) ProviderDetail(_ context.Context, name string) (*core.ProviderDetail, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	name = strings.TrimSpace(name)
+	if name != "mock-sub" {
+		return nil, fmt.Errorf("provider %q 不存在", name)
+	}
+	updated := time.Now().Add(-time.Hour)
+	if t, ok := c.providerUpd[name]; ok {
+		updated = t
+	}
+	return &core.ProviderDetail{
+		Name:        name,
+		Type:        "Proxy",
+		VehicleType: "HTTP",
+		UpdatedAt:   updated.Format(time.RFC3339),
+		Proxies: []core.ProviderProxy{
+			{Name: "node-a", Type: "Vless", Alive: true, Delay: 42},
+			{Name: "node-b", Type: "Vless", Alive: true, Delay: 77},
+		},
+	}, nil
+}
+
 // TrafficStream 实现 core.Core。
 func (c *Core) TrafficStream(ctx context.Context) (<-chan core.Traffic, error) {
 	ch := make(chan core.Traffic, 1)
@@ -486,10 +511,11 @@ func (c *Core) Close() error { return nil }
 
 // 编译期断言：mock 实现完整 Core + P2 控制能力。
 var (
-	_ core.Core               = (*Core)(nil)
-	_ core.Controller         = (*Core)(nil)
-	_ core.ProviderReader     = (*Core)(nil)
-	_ core.RuleProviderReader = (*Core)(nil)
+	_ core.Core                 = (*Core)(nil)
+	_ core.Controller           = (*Core)(nil)
+	_ core.ProviderReader       = (*Core)(nil)
+	_ core.ProviderDetailReader = (*Core)(nil)
+	_ core.RuleProviderReader   = (*Core)(nil)
 )
 
 // sortedKeys 便于确定性输出（当前未使用，保留给后续扩展）。

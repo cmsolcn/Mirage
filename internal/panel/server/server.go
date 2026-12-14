@@ -97,6 +97,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/proxies/{name}", s.handleSelectProxy)
 	mux.HandleFunc("GET /api/v1/proxies/{name}/delay", s.handleProxyDelay)
 	mux.HandleFunc("GET /api/v1/providers", s.handleProviders)
+	mux.HandleFunc("GET /api/v1/providers/{name}", s.handleProviderDetail)
 	mux.HandleFunc("PUT /api/v1/providers/{name}", s.handleProviderUpdate)
 	mux.HandleFunc("GET /api/v1/providers/{name}/healthcheck", s.handleProviderHealthcheck)
 	mux.HandleFunc("PATCH /api/v1/rules/disable", s.handleRulesDisable)

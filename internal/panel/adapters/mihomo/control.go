@@ -213,6 +213,57 @@ func (a *Adapter) Providers(ctx context.Context) ([]core.Provider, error) {
 	return out, nil
 }
 
+// ProviderDetail 实现 core.ProviderDetailReader：读取单个代理 provider 详情。
+func (a *Adapter) ProviderDetail(ctx context.Context, name string) (*core.ProviderDetail, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("provider 名称不能为空")
+	}
+	var resp struct {
+		Name        string `json:"name"`
+		Type        string `json:"type"`
+		VehicleType string `json:"vehicleType"`
+		TestURL     string `json:"testUrl"`
+		UpdatedAt   string `json:"updatedAt"`
+		Proxies     []struct {
+			Name    string `json:"name"`
+			Type    string `json:"type"`
+			Alive   bool   `json:"alive"`
+			Delay   int    `json:"delay"`
+			History []struct {
+				Time  string `json:"time"`
+				Delay int    `json:"delay"`
+			} `json:"history"`
+		} `json:"proxies"`
+	}
+	if err := a.doJSON(ctx, "/providers/proxies/"+url.PathEscape(name), controlTimeout, &resp); err != nil {
+		return nil, err
+	}
+	detail := &core.ProviderDetail{
+		Name:        resp.Name,
+		Type:        resp.Type,
+		VehicleType: resp.VehicleType,
+		TestURL:     resp.TestURL,
+		UpdatedAt:   resp.UpdatedAt,
+	}
+	if detail.Name == "" {
+		detail.Name = name
+	}
+	detail.Proxies = make([]core.ProviderProxy, 0, len(resp.Proxies))
+	for _, item := range resp.Proxies {
+		proxy := core.ProviderProxy{Name: item.Name, Type: item.Type, Alive: item.Alive, Delay: item.Delay}
+		for _, h := range item.History {
+			point := core.DelayPoint{Delay: h.Delay}
+			if ts, err := time.Parse(time.RFC3339, h.Time); err == nil {
+				point.Time = ts
+			}
+			proxy.History = append(proxy.History, point)
+		}
+		detail.Proxies = append(detail.Proxies, proxy)
+	}
+	return detail, nil
+}
+
 // TestGroupDelay 实现 core.Controller：测试分组内全部节点延迟。
 func (a *Adapter) TestGroupDelay(ctx context.Context, group, urlStr string, timeout time.Duration) (map[string]int, error) {
 	if strings.TrimSpace(group) == "" {

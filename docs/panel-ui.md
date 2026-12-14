@@ -239,3 +239,15 @@
 - 组件复用：`Input/Select/Switch/Badge/Button/EmptyState/Dialog/Toast`；无新运行时依赖。
 - 预算：JS gzip 56.7KB、CSS gzip 8.98KB；浏览器堆 3.4MiB@mock（登录后 95MB 属 argon2id 正常开销）。
 - 截图：`docs/screenshots/p8-6/p86b-*.png`（7 页，1440×1000，暗色）。
+
+## 13. P8.7 交互增强与 Xray 配置页（2026-12-14）
+
+| 页面 | 新增交互 |
+|---|---|
+| 代理 | provider 行「详情」→ Dialog：测速地址、更新时间、节点列表（名称/类型/延迟徽标，alive/delay 着色） |
+| 连接 | 行内「详情」→ Dialog：连接 ID、建立时间、主机/SNI、类型/网络、来源→目标、链路、规则、进程、流量与速率（只读） |
+| 配置（Xray 模式） | 开放配置 tab：原文编辑 + 校验 + diff + 应用并重启 + 审计；隐藏 mihomo 专属运行时设置与缓存清理；提示「xray run -test → 重启 xray-core，失败自动回滚」 |
+
+- 数据契约：`GET /api/v1/providers/{name}`（provider 详情，不支持的内核 501）；Xray 配置沿用 `/api/v1/config/{edit,validate,diff,apply,history}`。
+- 预算：JS gzip 56.7KB（≤120KB）、CSS 8.8KB（≤15KB）；无新运行时依赖。
+- 截图：`docs/screenshots/p8-7/xray-config.png`（Xray 沙盒 1440×1000）。

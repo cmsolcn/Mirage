@@ -23,6 +23,7 @@ function source(c: Connection): string {
 
 // 连接页：搜索 + 虚拟表格 + 关闭单条/全部（P2 交互）。
 export default function ConnectionsPage(props: { connections: Connection[] }) {
+  const [detail, setDetail] = createSignal<Connection | null>(null);
   const [search, setSearch] = createSignal("");
   const [scrollTop, setScrollTop] = createSignal(0);
   const [hidden, setHidden] = createSignal<Set<string>>(new Set());
@@ -178,7 +179,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
             <div style={`height: ${range().totalHeight}px; position: relative`}>
               <div style={`transform: translateY(${range().offsetY}px)`}>
                 {rows().map((c) => (
-                  <div class="vt-row" style={`height: ${ROW_HEIGHT}px`} title={`${c.id} ${c.type ?? ""}`}>
+                  <div class="vt-row" style={`height: ${ROW_HEIGHT}px`} title={`${c.id} ${c.type ?? ""}`} onClick={() => setDetail(c)}>
                     <span class="muted">{fmtClock(c.start)}</span>
                     <span class="ellipsis">{c.host || c.sniff_host || "-"}</span>
                     <span class="ellipsis">
@@ -192,7 +193,10 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
                     <span class="num">
                       {fmtTotalShort(c.upload)} / {fmtTotalShort(c.download)}
                     </span>
-                    <span>
+                    <span class="row-actions">
+                      <Button variant="ghost" size="xs" onClick={() => setDetail(c)}>
+                        {t("connections.detail")}
+                      </Button>
                       <Button variant="ghost" size="xs" onClick={() => void closeOne(c.id)}>
                         {t("connections.close")}
                       </Button>
@@ -213,6 +217,44 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
         onConfirm={closeAll}
       >
         <p>{t("connections.confirmCloseAll")}</p>
+      </Dialog>
+
+      <Dialog
+        open={detail() !== null}
+        title={t("connections.detailTitle")}
+        confirmLabel={t("dialog.close")}
+        cancelLabel={t("dialog.cancel")}
+        onCancel={() => setDetail(null)}
+        onConfirm={() => setDetail(null)}
+      >
+        <Show when={detail()}>
+          {(c) => (
+            <dl class="detail-grid">
+              <dt>{t("connections.detailId")}</dt>
+              <dd class="mono">{c().id}</dd>
+              <dt>{t("connections.detailStart")}</dt>
+              <dd>{fmtClock(c().start)}</dd>
+              <dt>{t("connections.detailHost")}</dt>
+              <dd>{c().host || c().sniff_host || "-"}</dd>
+              <dt>{t("connections.detailType")}</dt>
+              <dd>{[c().type, c().network].filter(Boolean).join(" / ") || "-"}</dd>
+              <dt>{t("connections.detailSource")}</dt>
+              <dd class="mono">{source(c())}</dd>
+              <dt>{t("connections.detailDest")}</dt>
+              <dd class="mono">{dest(c())}</dd>
+              <dt>{t("connections.detailChains")}</dt>
+              <dd>{(c().chains ?? []).join(" → ") || "-"}</dd>
+              <dt>{t("connections.detailRule")}</dt>
+              <dd>{ruleZh(c().rule ?? "", c().rule_payload)}</dd>
+              <dt>{t("connections.detailProcess")}</dt>
+              <dd>{c().process || "-"}</dd>
+              <dt>{t("connections.detailTraffic")}</dt>
+              <dd>{fmtTotalShort(c().upload)} / {fmtTotalShort(c().download)}</dd>
+              <dt>{t("connections.detailSpeed")}</dt>
+              <dd>{fmtTotalShort(c().upload_speed)}/s / {fmtTotalShort(c().download_speed)}/s</dd>
+            </dl>
+          )}
+        </Show>
       </Dialog>
     </div>
   );

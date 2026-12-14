@@ -831,3 +831,25 @@ a {
   font-size: 12px;
   color: var(--muted-fg);
 }
+
+/* 连接详情 / provider 详情（P8.7） */
+.detail-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 18px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.detail-grid dt { color: var(--fg-subtle); }
+.detail-grid dd { margin: 0; word-break: break-all; }
+.provider-detail-list { display: flex; flex-direction: column; gap: 4px; max-height: 46vh; overflow: auto; margin-top: 8px; }
+.provider-detail-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-recessed);
+}
+.row-actions { display: inline-flex; gap: 4px; align-items: center; }

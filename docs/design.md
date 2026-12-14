@@ -1053,6 +1053,13 @@ P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
 - 验证：configstore 单测（注入 Runner/Restart/Probe）覆盖 no-op、成功、校验失败、重启失败回滚、探测失败回滚、回滚失败；Xray-core v26.11.9 沙盒实测：validate 200/400、真实 apply 触发重启并通过探测、相同内容 no-op、注入重启失败后 500 `rolled_back=true` 且 live 字节不变、xray 存活、审计记录完整。
 - 统计前置条件（实测）：Xray-core v26.11.9 需在核心配置显式开启 `policy.system.statsInboundUplink/statsInboundDownlink/statsOutboundUplink/statsOutboundDownlink`；未开启时 `QueryStats` 返回空、面板总览流量恒为 0（沙盒运行配置已按此配置，README 部署说明已标注）。
 
+P8.7 交互增强与 Xray 配置页（2026-12-14）：
+
+- provider 详情：新增 `GET /api/v1/providers/{name}`（`core.ProviderDetailReader`）返回 provider 元信息与节点列表（name/type/alive/delay/history）；mihomo 与 mock 均实现；代理页 provider 行新增「详情」Dialog（含测速地址/更新时间/节点延迟徽标），未知 provider 返回可读错误。
+- 连接详情：连接表行新增「详情」Dialog（连接 ID/建立时间/主机/类型/网络/来源/目标/链路/规则/进程/流量/速率），只读展示，不新增写接口。
+- Xray 配置下发入口：Xray 模式开放「配置」tab（总览/流量/配置），复用 P3 同一套 Store 流水线（`XrayStore`：`xray run -test` 校验 → 备份 → 原子写 → 重启 → 探测 → 失败回滚 → 审计）；配置页在 Xray 模式隐藏 mihomo 专属的运行时设置/缓存清理，并提示「校验后重启 xray-core、失败自动回滚」；未配置 `config.live_path` 时写接口仍返回 501。
+- 验证：Go 单测（provider 详情 adapter/server 200/501、XrayStore 7 用例）+ Xray-core v26.11.9 沙盒实测（validate 200/400、apply 触发重启并通过探测、坏 JSON 400 且 live 不变、注入重启失败 500 且 live 字节不变、审计完整）；前端 tsc/vitest/预算通过。
+
 ### 16.7 里程碑 P0–P8（合计约 22–31 人日，详见 plan §11）
 
 | 里程碑 | 交付 | 验收 | 估时 |

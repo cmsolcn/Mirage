@@ -110,6 +110,25 @@ type Provider struct {
 	ProxyCount  int    `json:"proxy_count"`
 }
 
+// ProviderProxy 是 provider 内的一个代理节点。
+type ProviderProxy struct {
+	Name    string       `json:"name"`
+	Type    string       `json:"type,omitempty"`
+	Alive   bool         `json:"alive"`
+	Delay   int          `json:"delay,omitempty"`
+	History []DelayPoint `json:"history,omitempty"`
+}
+
+// ProviderDetail 是代理 provider 的详情（含节点列表）。
+type ProviderDetail struct {
+	Name        string          `json:"name"`
+	Type        string          `json:"type,omitempty"`
+	VehicleType string          `json:"vehicle_type,omitempty"`
+	TestURL     string          `json:"test_url,omitempty"`
+	UpdatedAt   string          `json:"updated_at,omitempty"`
+	Proxies     []ProviderProxy `json:"proxies"`
+}
+
 // RuleProvider 是规则 provider（rule-set 集合）的概要信息。
 type RuleProvider struct {
 	Name        string `json:"name"`
@@ -162,6 +181,11 @@ type Controller interface {
 // ProviderReader 是代理 provider 列表的可选读取能力。
 type ProviderReader interface {
 	Providers(ctx context.Context) ([]Provider, error)
+}
+
+// ProviderDetailReader 是单个代理 provider 详情的可选读取能力。
+type ProviderDetailReader interface {
+	ProviderDetail(ctx context.Context, name string) (*ProviderDetail, error)
 }
 
 // RuleProviderReader 是规则 provider 列表的可选读取能力。

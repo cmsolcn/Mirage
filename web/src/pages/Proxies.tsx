@@ -1,8 +1,8 @@
-import { createMemo, createSignal, onMount, Show } from "solid-js";
-import { api, type Provider, type Proxy } from "../api";
+import { createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { api, type Provider, type ProviderDetail, type Proxy } from "../api";
 import { t } from "../i18n";
 import { fmtTime } from "../format";
-import { Badge, Button, EmptyState, Input, Select, toast } from "../components/ui";
+import { Badge, Button, Dialog, EmptyState, Input, Select, toast } from "../components/ui";
 
 // 代理页：分组切换、节点测速、provider 更新/健康检查（P2 交互）。
 export default function ProxiesPage() {
@@ -14,6 +14,19 @@ export default function ProxiesPage() {
   const [query, setQuery] = createSignal("");
   const [sortMode, setSortMode] = createSignal("default");
   const [groupTesting, setGroupTesting] = createSignal("");
+  const [detail, setDetail] = createSignal<ProviderDetail | null>(null);
+  const [detailBusy, setDetailBusy] = createSignal("");
+
+  const openProvider = async (name: string) => {
+    setDetailBusy(name);
+    try {
+      setDetail(await api.providerDetail(name));
+    } catch (err) {
+      toast(String(err), "danger");
+    } finally {
+      setDetailBusy("");
+    }
+  };
 
   const load = async () => {
     try {
@@ -198,6 +211,9 @@ export default function ProxiesPage() {
                 <span class="muted">{t("proxies.providerCount", { n: p.proxy_count })}</span>
                 <span class="muted">{p.updated_at ? t("proxies.updatedAt", { time: fmtProviderTime(p.updated_at) }) : "-"}</span>
                 <span class="provider-actions">
+                  <Button size="xs" variant="ghost" disabled={detailBusy() === p.name} onClick={() => void openProvider(p.name)}>
+                    {t("proxies.providerDetail")}
+                  </Button>
                   <Button size="xs" disabled={busy() === `provider:${p.name}`} onClick={() => void updateProvider(p.name)}>
                     {t("proxies.update")}
                   </Button>
@@ -210,6 +226,40 @@ export default function ProxiesPage() {
           </div>
         </section>
       </Show>
+
+      <Dialog
+        open={detail() !== null}
+        title={t("proxies.providerDetailTitle")}
+        confirmLabel={t("dialog.close")}
+        cancelLabel={t("dialog.cancel")}
+        onCancel={() => setDetail(null)}
+        onConfirm={() => setDetail(null)}
+      >
+        <Show when={detail()} fallback={<p class="muted">{t("proxies.providerEmpty")}</p>}>
+          {(d) => (
+            <div class="provider-detail">
+              <p class="muted">
+                {d().vehicle_type || d().type || "-"}
+                {d().test_url ? ` · ${t("proxies.providerTestUrl")}: ${d().test_url}` : ""}
+                {d().updated_at ? ` · ${t("proxies.providerUpdated")}: ${fmtProviderTime(d().updated_at ?? "")}` : ""}
+              </p>
+              <div class="provider-detail-list">
+                <For each={d().proxies}>
+                  {(proxy) => (
+                    <div class="provider-detail-row">
+                      <span class="ellipsis">{proxy.name}</span>
+                      <span class="muted">{proxy.type || "-"}</span>
+                      <Badge tone={proxy.alive ? (proxy.delay ? "ok" : "warn") : "danger"}>
+                        {proxy.alive ? (proxy.delay ? `${proxy.delay} ms` : t("proxies.alive")) : t("proxies.dead")}
+                      </Badge>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          )}
+        </Show>
+      </Dialog>
     </div>
   );
 }

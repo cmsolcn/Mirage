@@ -4,7 +4,9 @@
 
 ## [Unreleased]
 
-（暂无）
+### Added
+
+- 面板交互增强（P8.7）：代理 provider 详情 Dialog（`GET /api/v1/providers/{name}`）与连接详情 Dialog；Xray 模式开放「配置」tab，复用安全下发流水线（`xray run -test` → 原子写 → 重启 → 探测 → 失败回滚 → 审计）。
 
 ## [0.2.1] - 2026-12-14
 

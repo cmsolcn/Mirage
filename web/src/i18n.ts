@@ -35,7 +35,7 @@ const DICT: Record<Locale, Record<string, string>> = {
     "theme.dark": "深色",
     "skip.content": "跳到主要内容",
     "notice.xray":
-      "Xray 模式：当前展示流量与内存统计（gRPC StatsService）。连接列表、代理/规则、配置下发受 Xray API 限制，处于降级状态（design §16.6）。",
+      "Xray 模式：提供流量/内存统计与配置文件安全下发（xray run -test 校验后重启 xray-core，失败自动回滚）；连接列表、代理/规则受 Xray API 限制，处于降级状态（design §16.6）。",
     "footer.budget": "Mirage 面板 · SSE 单条上游流 · 预算：JS gzip ≤ 120KB / 浏览堆 ≤ 25MB@500 连接",
     "overview.upRate": "上传速率",
     "overview.downRate": "下载速率",
@@ -107,7 +107,9 @@ const DICT: Record<Locale, Record<string, string>> = {
     "logs.count": "{n} 条",
     "config.title": "配置",
     "config.sub":
-      "{path} · sha {sha} · 应用前会做 L1 + mihomo -t 校验，失败自动回滚（P3 仅编辑 live 配置，下次 mirage sync 会按输入重新渲染）",
+      "{path} · sha {sha} · 应用前会做 L1 + mihomo -t 校验，失败自动回滚（仅编辑 live 配置，下次 mirage sync 会按输入重新渲染）",
+    "config.subXray":
+      "{path} · sha {sha} · 应用前会执行 xray run -test 校验，通过后重启 xray-core；失败自动回滚",
     "config.liveFallback": "live 配置",
     "config.validate": "校验",
     "config.diff": "生成 diff",
@@ -157,7 +159,7 @@ const DICT: Record<Locale, Record<string, string>> = {
     "theme.dark": "Dark",
     "skip.content": "Skip to content",
     "notice.xray":
-      "Xray mode: showing traffic and memory statistics (gRPC StatsService). Connections, proxies, rules and config apply are limited by the Xray API and shown in degraded mode (design §16.6).",
+      "Xray mode: traffic/memory statistics and safe config apply are available (validated with xray run -test, restart with rollback); connections, proxies and rules stay degraded by the Xray API (design §16.6).",
     "footer.budget": "Mirage panel · single upstream SSE stream · budget: JS gzip ≤ 120KB / heap ≤ 25MB @500 connections",
     "overview.upRate": "Upload rate",
     "overview.downRate": "Download rate",
@@ -229,7 +231,9 @@ const DICT: Record<Locale, Record<string, string>> = {
     "logs.count": "{n} entries",
     "config.title": "Configuration",
     "config.sub":
-      "{path} · sha {sha} · validated with L1 + mihomo -t, auto rollback on failure (P3 edits the live config only; the next mirage sync will re-render it)",
+      "{path} · sha {sha} · validated with L1 + mihomo -t, auto rollback on failure (edits the live config only; the next mirage sync will re-render it)",
+    "config.subXray":
+      "{path} · sha {sha} · validated with xray run -test, then restart xray-core; auto rollback on failure",
     "config.liveFallback": "live config",
     "config.validate": "Validate",
     "config.diff": "Generate diff",

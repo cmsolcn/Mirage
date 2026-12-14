@@ -2,10 +2,13 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+
+	"github.com/cmsolcn/mirage/internal/panel/core"
 	"testing"
 )
 
@@ -183,3 +186,54 @@ func TestConfigsPatchLogLevel(t *testing.T) {
 		t.Errorf("非法级别应 500 且带 error，得到 %d %v", status, out)
 	}
 }
+
+type fakeProviderDetailCore struct {
+	core.Core
+	detail *core.ProviderDetail
+	err    error
+}
+
+func (f fakeProviderDetailCore) ProviderDetail(context.Context, string) (*core.ProviderDetail, error) {
+	return f.detail, f.err
+}
+
+func TestProviderDetail(t *testing.T) {
+	srv := New(Options{Core: fakeProviderDetailCore{detail: &core.ProviderDetail{
+		Name:        "mock-sub",
+		Type:        "Proxy",
+		VehicleType: "HTTP",
+		Proxies:     []core.ProviderProxy{{Name: "node-a", Type: "Vless", Alive: true, Delay: 42}},
+	}}})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	resp, err := http.Get(ts.URL + "/api/v1/providers/mock-sub")
+	if err != nil {
+		t.Fatalf("GET provider detail: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var got core.ProviderDetail
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.Name != "mock-sub" || len(got.Proxies) != 1 || got.Proxies[0].Name != "node-a" {
+		t.Fatalf("unexpected detail: %+v", got)
+	}
+
+	// 不支持该能力的 core 返回 501。
+	srv2 := New(Options{Core: fakeNoProviderCore{}})
+	ts2 := httptest.NewServer(srv2.Handler())
+	defer ts2.Close()
+	resp2, err := http.Get(ts2.URL + "/api/v1/providers/mock-sub")
+	if err != nil {
+		t.Fatalf("GET unsupported: %v", err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusNotImplemented {
+		t.Fatalf("unsupported status = %d, want 501", resp2.StatusCode)
+	}
+}
+
+type fakeNoProviderCore struct{ core.Core }

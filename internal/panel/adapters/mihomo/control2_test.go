@@ -12,6 +12,36 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel/core"
 )
 
+// TestAdapterProviderDetail 覆盖 provider 详情（含节点与延迟历史）。
+func TestAdapterProviderDetail(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /providers/proxies/mock-sub", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"name":"mock-sub","type":"Proxy","vehicleType":"HTTP","testUrl":"https://www.gstatic.com/generate_204","updatedAt":"2026-12-14T16:00:00+08:00","proxies":[
+			{"name":"node-a","type":"Vless","alive":true,"delay":42,"history":[{"time":"2026-12-14T16:00:00+08:00","delay":42}]},
+			{"name":"node-b","type":"Vless","alive":false,"delay":0}
+		]}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	adapter := mustNew(t, Options{Controller: srv.URL})
+	detail, err := adapter.ProviderDetail(context.Background(), "mock-sub")
+	if err != nil {
+		t.Fatalf("ProviderDetail: %v", err)
+	}
+	if detail.Name != "mock-sub" || detail.VehicleType != "HTTP" || len(detail.Proxies) != 2 {
+		t.Fatalf("unexpected detail: %+v", detail)
+	}
+	if detail.Proxies[0].Name != "node-a" || !detail.Proxies[0].Alive || detail.Proxies[0].Delay != 42 || len(detail.Proxies[0].History) != 1 {
+		t.Fatalf("unexpected proxy[0]: %+v", detail.Proxies[0])
+	}
+	if detail.Proxies[1].Alive {
+		t.Fatalf("proxy[1] should be dead: %+v", detail.Proxies[1])
+	}
+	if _, err := adapter.ProviderDetail(context.Background(), " "); err == nil {
+		t.Fatal("empty provider name should fail")
+	}
+}
+
 // TestAdapterNewControlEndpoints 覆盖 P8.6 新增能力：分组测速、运行配置、缓存刷新、规则 provider。
 func TestAdapterNewControlEndpoints(t *testing.T) {
 	var patchBody map[string]any

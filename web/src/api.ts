@@ -114,6 +114,23 @@ export interface Provider {
   proxy_count: number;
 }
 
+export interface ProviderProxy {
+  name: string;
+  type?: string;
+  alive: boolean;
+  delay?: number;
+  history?: { time: string; delay: number }[];
+}
+
+export interface ProviderDetail {
+  name: string;
+  type?: string;
+  vehicle_type?: string;
+  test_url?: string;
+  updated_at?: string;
+  proxies: ProviderProxy[];
+}
+
 export interface DelayResult {
   delay: number;
   error?: string;
@@ -185,6 +202,8 @@ export const api = {
     return (await getJSON<{ logs: LogEntry[] }>(`/api/v1/logs?${q.toString()}`)).logs;
   },
   providers: async () => (await getJSON<{ providers: Provider[] }>("/api/v1/providers")).providers,
+  providerDetail: (name: string) =>
+    getJSON<ProviderDetail>(`/api/v1/providers/${encodeURIComponent(name)}`),
   xrayTags: async () => (await getJSON<{ tags: TagStat[] }>("/api/v1/xray/tags")).tags,
 
   // P2 交互操作（均为内核运行态，不改动 live 配置）。

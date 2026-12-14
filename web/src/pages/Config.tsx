@@ -18,6 +18,7 @@ export default function ConfigPage() {
   const [runtime, setRuntime] = createSignal<RuntimeConfig | null>(null);
   const [runtimeBusy, setRuntimeBusy] = createSignal(false);
   const [cacheBusy, setCacheBusy] = createSignal("");
+  const [isXray, setIsXray] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
 
   const load = async () => {
@@ -50,6 +51,10 @@ export default function ConfigPage() {
     void load();
     void loadHistory();
     void loadRuntime();
+    api
+      .meta()
+      .then((m) => setIsXray(m.kind === "xray"))
+      .catch(() => undefined);
   });
 
   const patchRuntime = async (patch: Partial<RuntimeConfig>) => {
@@ -137,10 +142,15 @@ export default function ConfigPage() {
       <div class="page-head">
         <h2>{t("config.title")}</h2>
         <p class="sub">
-          {t("config.sub", {
-            path: path() || t("config.liveFallback"),
-            sha: sha().slice(0, 12) || "-",
-          })}
+          {isXray()
+            ? t("config.subXray", {
+                path: path() || t("config.liveFallback"),
+                sha: sha().slice(0, 12) || "-",
+              })
+            : t("config.sub", {
+                path: path() || t("config.liveFallback"),
+                sha: sha().slice(0, 12) || "-",
+              })}
         </p>
       </div>
 
@@ -151,7 +161,11 @@ export default function ConfigPage() {
         <div class="notice-banner">{notice()}</div>
       </Show>
 
-      <Show when={runtime()}>
+      <Show when={isXray()}>
+        <div class="notice">{t("config.xrayNotice")}</div>
+      </Show>
+
+      <Show when={isXray() ? null : runtime()}>
         {(rt) => (
           <section class="panel">
             <div class="panel-head">

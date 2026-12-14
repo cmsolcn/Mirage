@@ -67,10 +67,12 @@ function Panel(props: { user: string; onLogout: () => void }) {
   // Xray 无连接列表 / 代理分组 / 规则 / 配置写 API：能力降级时只保留统计页面（D16/§16.6）。
   const isXray = () => meta()?.kind === "xray";
   const visibleTabs = () =>
-    isXray() ? TABS.filter((item) => item.id === "overview" || item.id === "traffic") : TABS;
+    isXray()
+      ? TABS.filter((item) => item.id === "overview" || item.id === "traffic" || item.id === "config")
+      : TABS;
 
   createEffect(() => {
-    if (isXray() && !["overview", "traffic"].includes(tab())) {
+    if (isXray() && !["overview", "traffic", "config"].includes(tab())) {
       setTab("overview");
     }
   });

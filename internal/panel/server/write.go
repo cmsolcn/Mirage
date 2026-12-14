@@ -131,6 +131,21 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"providers": providers})
 }
 
+// handleProviderDetail 读取代理 provider 详情：GET /api/v1/providers/{name}。
+func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
+	reader, ok := s.core.(core.ProviderDetailReader)
+	if !ok {
+		s.writeError(w, fmt.Errorf("%w: 当前内核不支持 provider 详情", core.ErrUnsupported))
+		return
+	}
+	detail, err := reader.ProviderDetail(r.Context(), strings.TrimSpace(r.PathValue("name")))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
 // handleProviderUpdate 更新 provider：PUT /api/v1/providers/{name}。
 func (s *Server) handleProviderUpdate(w http.ResponseWriter, r *http.Request) {
 	ctrl := s.controller(w)

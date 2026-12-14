@@ -871,3 +871,9 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 - 交付：运行时设置（PATCH /configs 白名单，不落盘）、缓存清理、规则命中统计与 Provider 更新、分组测速、连接排序/合计/批量关闭筛选结果、日志暂停/搜索/清空、总览规则命中 Top5；新增后端 7 条路由与 `internal/panel/server/runtime.go`、adapter `control2`、mock 状态机与 12 个测试。
 - 验证：`make check` 全绿；`make web-check` JS 56.7KB gzip（≤120KB）、CSS 8.98KB gzip（≤15KB）；vitest 16 passed；生产实例（`/home/Mirage`，mirage 0.2.1-dev，commit 5fbd314）实测：`/api/v1/configs/runtime` 200、`PATCH log-level` 204、`/cache/dns/flush` 204、`/rule-providers` 200、`/rules` 含 hit 字段；页面截图见 `docs/screenshots/p8-6/`。
 - 边界：运行时设置/规则临时禁用只影响运行态，重启内核恢复文件配置；配置下发仍走 P3 安全流水线。
+
+#### P8.7 交互增强与 Xray 配置页（2026-12-14）
+
+- 交付：provider 详情 `GET /api/v1/providers/{name}`（adapter/mock/server + 单测）与代理页详情 Dialog；连接详情 Dialog（只读字段全集）；Xray 模式开放「配置」tab，复用 `XrayStore` 安全下发（`xray run -test` → 备份 → 原子写 → 重启 → 探测 → 回滚 → 审计），配置页按内核类型切换文案并隐藏 mihomo 专属运行时设置/缓存操作。
+- 验证：`make check` 全绿；`make web-check` JS 56.7KB/CSS 8.8KB gzip；vitest 16 passed；Xray 沙盒（Xray-core v26.11.9）实测：`/api/v1/meta` 返回 Xray 版本、`/config/edit` 200、validate 200/400、apply 触发真实重启并通过 gRPC 探测、坏 JSON 400 且 live 不变、注入重启失败 500 且 live 字节不变、`/config/history` 审计含 applied/invalid/rollback-failed；Xray 模式截图 `docs/screenshots/p8-7/xray-config.png`。
+- 边界：Xray 连接/代理/规则仍 501 降级；mihomo 运行时设置不适用于 Xray。
