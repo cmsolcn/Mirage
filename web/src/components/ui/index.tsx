@@ -185,13 +185,20 @@ export function Select(props: {
 }
 
 /** 开关（Kumo Switch：圆角轨道 + 滑块）。 */
-export function Switch(props: { checked: boolean; label?: string; disabled?: boolean; onChange?: (checked: boolean) => void }) {
+export function Switch(props: {
+  checked: boolean;
+  label?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+  onChange?: (checked: boolean) => void;
+}) {
   return (
     <label class="switch">
       <input
         type="checkbox"
         checked={props.checked}
         disabled={props.disabled}
+        aria-label={props.ariaLabel ?? props.label}
         onChange={(e) => props.onChange?.(e.currentTarget.checked)}
       />
       <Show when={props.label}>{props.label}</Show>

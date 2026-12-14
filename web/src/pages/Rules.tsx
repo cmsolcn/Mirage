@@ -1,9 +1,10 @@
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, For, onMount, Show } from "solid-js";
 import { api, type Rule } from "../api";
-import { ruleZh } from "../format";
 import { t } from "../i18n";
+import { ruleZh } from "../format";
+import { Badge, EmptyState, Switch, toast } from "../components/ui";
 
-// 规则页：列表 + 临时启停（mihomo 运行态，重启复位）。
+// 规则页：展示规则列表并支持临时启停（P2 交互，重启后由内核复位）。
 export default function RulesPage() {
   const [rules, setRules] = createSignal<Rule[]>([]);
   const [busy, setBusy] = createSignal<number | null>(null);
@@ -12,20 +13,22 @@ export default function RulesPage() {
   const load = async () => {
     try {
       setRules(await api.rules());
-    } catch (e: unknown) {
-      setError(String(e));
+      setError("");
+    } catch (err) {
+      setError(String(err));
     }
   };
   onMount(load);
 
   const toggle = async (rule: Rule) => {
     setBusy(rule.index);
-    setError("");
     try {
       await api.setRuleDisabled(rule.index, !rule.disabled);
+      toast(!rule.disabled ? t("rules.disabled") : t("rules.enabled"), "ok");
       await load();
-    } catch (e: unknown) {
-      setError(String(e));
+    } catch (err) {
+      setError(String(err));
+      toast(String(err), "danger");
     } finally {
       setBusy(null);
     }
@@ -34,9 +37,7 @@ export default function RulesPage() {
   return (
     <div class="page">
       <Show when={error()}>
-        <div class="error-banner" role="alert">
-          {error()}
-        </div>
+        <div class="error-banner" role="alert">{error()}</div>
       </Show>
       <section class="panel" aria-labelledby="rules-title">
         <div class="panel-head">
@@ -49,23 +50,31 @@ export default function RulesPage() {
           <span>{t("rules.type")}</span>
           <span>{t("rules.policy")}</span>
         </div>
+        <Show when={rules().length === 0}>
+          <EmptyState icon="filter" title={t("rules.empty")} hint={t("rules.emptyHint")} />
+        </Show>
         <div class="rule-list">
-          {rules().map((rule) => (
-            <div class="rule-row" classList={{ disabled: rule.disabled }}>
-              <span>
-                <input
-                  type="checkbox"
-                  checked={!rule.disabled}
-                  disabled={busy() === rule.index}
-                  aria-label={`${t("rules.enable")} ${ruleZh(rule.type, rule.payload)}`}
-                  onChange={() => toggle(rule)}
-                />
-              </span>
-              <span class="muted">{rule.index}</span>
-              <span class="ellipsis">{ruleZh(rule.type, rule.payload)}</span>
-              <span>{rule.proxy}</span>
-            </div>
-          ))}
+          <For each={rules()}>
+            {(rule) => (
+              <div class="rule-row" classList={{ disabled: rule.disabled }}>
+                <span>
+                  <Switch
+                    checked={!rule.disabled}
+                    disabled={busy() === rule.index}
+                    ariaLabel={`${ruleZh(rule.type, rule.payload)} ${rule.proxy}`}
+                    onChange={() => void toggle(rule)}
+                  />
+                </span>
+                <span class="muted">{rule.index}</span>
+                <span class="ellipsis" title={rule.payload}>{ruleZh(rule.type, rule.payload)}</span>
+                <Badge
+                  tone={rule.proxy === "REJECT" || rule.proxy === "REJECT-DROP" ? "danger" : rule.proxy === "DIRECT" ? "neutral" : "brand"}
+                >
+                  {rule.proxy}
+                </Badge>
+              </div>
+            )}
+          </For>
         </div>
       </section>
     </div>

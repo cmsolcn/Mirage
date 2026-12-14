@@ -1224,3 +1224,12 @@ select.input {
 .app-header .header-actions .btn-ghost:hover {
   color: var(--text-default);
 }
+
+/* Sprint B：规则行内 Badge 不拉伸；Switch 与行高对齐 */
+.rule-row > .badge {
+  justify-self: start;
+}
+
+.rule-row .switch input {
+  margin: 0;
+}

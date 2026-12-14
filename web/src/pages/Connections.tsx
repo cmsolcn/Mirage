@@ -3,7 +3,7 @@ import { api } from "../api";
 import { t } from "../i18n";
 import { fmtAge, fmtClock, ruleZh } from "../format";
 import { virtualRange } from "../virtual";
-import { Dialog, toast } from "../components/ui";
+import { Button, Dialog, EmptyState, Input, toast } from "../components/ui";
 import type { Connection } from "../api";
 
 const ROW_HEIGHT = 40;
@@ -92,22 +92,25 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
           <h2>{t("connections.title")}</h2>
           <div class="toolbar-inline">
             <span class="muted">{t("connections.count", { n: filtered().length })}</span>
-            <button class="btn btn-xs btn-danger" onClick={() => setConfirming(true)}>
+            <Button variant="danger" size="xs" onClick={() => setConfirming(true)}>
               {t("connections.closeAll")}
-            </button>
+            </Button>
           </div>
         </div>
         <div class="toolbar">
-          <input
-            class="input"
-            placeholder={t("connections.search")}
+          <Input
             value={search()}
-            onInput={(e) => {
-              setSearch(e.currentTarget.value);
+            placeholder={t("connections.search")}
+            ariaLabel={t("connections.search")}
+            onInput={(value) => {
+              setSearch(value);
               setScrollTop(0);
             }}
           />
         </div>
+        <Show when={filtered().length === 0}>
+          <EmptyState icon="filter" title={t("connections.empty")} hint={t("connections.emptyHint")} />
+        </Show>
         <div class="vt-head">
           <span>{t("connections.thTime")}</span>
           <span>{t("connections.thHost")}</span>
@@ -140,9 +143,9 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
                     {fmtTotalShort(c.upload)} / {fmtTotalShort(c.download)}
                   </span>
                   <span>
-                    <button class="btn btn-xs btn-ghost" onClick={() => closeOne(c.id)}>
+                    <Button variant="ghost" size="xs" onClick={() => void closeOne(c.id)}>
                       {t("connections.close")}
-                    </button>
+                    </Button>
                   </span>
                 </div>
               ))}

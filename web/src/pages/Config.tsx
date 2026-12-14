@@ -2,6 +2,7 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import { api, type AuditEntry, type ConfigDiff } from "../api";
 import { fmtTime } from "../format";
 import { t } from "../i18n";
+import { Badge, Button, Dialog, EmptyState, toast } from "../components/ui";
 
 /** 配置页：双模式编辑（原文）+ 校验 + diff + 安全下发 + 审计（P3）。 */
 export default function ConfigPage() {
@@ -14,6 +15,7 @@ export default function ConfigPage() {
   const [diff, setDiff] = createSignal<ConfigDiff | null>(null);
   const [history, setHistory] = createSignal<AuditEntry[]>([]);
   const [busy, setBusy] = createSignal(false);
+  const [confirming, setConfirming] = createSignal(false);
 
   const load = async () => {
     setError("");
@@ -63,15 +65,22 @@ export default function ConfigPage() {
       setDiff(await api.diffConfig(content()));
     });
 
-  const apply = () =>
+  const apply = () => setConfirming(true);
+
+  const doApply = () =>
     run(async () => {
-      if (!confirm(t("config.confirmApply"))) return;
+      setConfirming(false);
       const res = await api.applyConfig(content());
       setNotice(res.message);
       if (res.applied && !res.rolled_back) {
+        toast(t("config.applied"), "ok");
         setOriginal(content());
         setSha(res.sha256_after);
         setDiff(null);
+      } else if (res.rolled_back) {
+        toast(t("config.applyRejected"), "danger");
+      } else {
+        toast(t("config.applyNoop"));
       }
       await loadHistory();
     });
@@ -102,18 +111,18 @@ export default function ConfigPage() {
       </Show>
 
       <div class="config-toolbar">
-        <button type="button" onClick={() => void validate()} disabled={busy()}>
+        <Button size="sm" disabled={busy()} onClick={() => void validate()}>
           {t("config.validate")}
-        </button>
-        <button type="button" onClick={() => void makeDiff()} disabled={busy()}>
+        </Button>
+        <Button size="sm" disabled={busy()} onClick={() => void makeDiff()}>
           {t("config.diff")}
-        </button>
-        <button type="button" onClick={() => void apply()} disabled={busy()}>
+        </Button>
+        <Button size="sm" variant="brand" disabled={busy()} onClick={() => apply()}>
           {t("config.apply")}
-        </button>
-        <button type="button" onClick={reset} disabled={busy()}>
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy()} onClick={reset}>
           {t("config.reset")}
-        </button>
+        </Button>
       </div>
 
       <textarea
@@ -151,7 +160,9 @@ export default function ConfigPage() {
                   <td class="mono">{fmtTime(item.time)}</td>
                   <td>{item.actor}</td>
                   <td>
-                    <span class={`log-level ${item.result === "applied" ? "info" : "warning"}`}>{item.result}</span>
+                    <Badge tone={item.result === "applied" ? "ok" : item.result === "no-op" ? "neutral" : "warn"}>
+                      {item.result}
+                    </Badge>
                   </td>
                   <td class="mono">
                     {(item.sha256_before ?? "-").slice(0, 8)} → {(item.sha256_after ?? "-").slice(0, 8)}
@@ -165,9 +176,22 @@ export default function ConfigPage() {
           </tbody>
         </table>
         <Show when={history().length === 0}>
-          <p class="empty">{t("config.emptyAudit")}</p>
+          <EmptyState icon="logs" title={t("config.emptyAudit")} />
         </Show>
       </section>
+
+      <Dialog
+        open={confirming()}
+        title={t("config.apply")}
+        confirmLabel={t("dialog.confirm")}
+        cancelLabel={t("dialog.cancel")}
+        danger
+        busy={busy()}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => void doApply()}
+      >
+        <p>{t("config.confirmApply")}</p>
+      </Dialog>
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { createSignal, onMount, Show } from "solid-js";
 import { api, type Provider, type Proxy } from "../api";
 import { t } from "../i18n";
+import { fmtTime } from "../format";
+import { Badge, Button, EmptyState, Select, toast } from "../components/ui";
 
 // 代理页：分组切换、节点测速、provider 更新/健康检查（P2 交互）。
 export default function ProxiesPage() {
@@ -54,6 +56,7 @@ export default function ProxiesPage() {
     setError("");
     try {
       await api.updateProvider(name);
+      toast(t("proxies.updateTriggered"), "ok");
       await load();
     } catch (e: unknown) {
       setError(String(e));
@@ -67,6 +70,7 @@ export default function ProxiesPage() {
     setError("");
     try {
       await api.healthcheckProvider(name);
+      toast(t("proxies.healthTriggered"), "ok");
       await load();
     } catch (e: unknown) {
       setError(String(e));
@@ -90,21 +94,17 @@ export default function ProxiesPage() {
             <div class="proxy-group">
               <div class="proxy-group-head">
                 <b>{g.name}</b>
-                <span class="tag">{g.type}</span>
+                <Badge>{g.type}</Badge>
               </div>
               <div class="muted">{t("proxies.current", { name: g.now ?? "-" })}</div>
               <Show when={g.type === "select"}>
-                <select
-                  class="input"
-                  disabled={busy() === g.name}
+                <Select
                   value={g.now ?? ""}
-                  onChange={(e) => select(g.name, e.currentTarget.value)}
-                >
-                  {nodes().map((n) => (
-                    <option value={n.name}>{n.name}</option>
-                  ))}
-                  <option value="DIRECT">DIRECT</option>
-                </select>
+                  disabled={busy() === g.name}
+                  ariaLabel={t("proxies.current", { name: g.name })}
+                  options={groupOptions(g.now, nodes())}
+                  onChange={(value) => void select(g.name, value)}
+                />
               </Show>
             </div>
           ))}
@@ -115,21 +115,21 @@ export default function ProxiesPage() {
           <h2>{t("proxies.nodes")}</h2>
           <span class="muted">{t("proxies.nodesCount", { n: nodes().length })}</span>
         </div>
+        <Show when={nodes().length === 0}>
+          <EmptyState icon="info" title={t("proxies.empty")} hint={t("proxies.emptyHint")} />
+        </Show>
         <div class="node-grid">
           {nodes().map((n) => (
             <div class="node-card" classList={{ dead: !n.alive }}>
               <div class="node-name">{n.name}</div>
               <div class="muted">
-                {n.type} · {n.alive ? `${n.delay} ms` : t("proxies.unavailable")}
+                {n.type} ·{" "}
+                <Badge tone={n.alive ? "ok" : "danger"}>{n.alive ? `${n.delay} ms` : t("proxies.unavailable")}</Badge>
               </div>
               <div class="node-actions">
-                <button
-                  class="btn btn-xs"
-                  disabled={busy() === `delay:${n.name}`}
-                  onClick={() => testDelay(n.name)}
-                >
+                <Button size="xs" disabled={busy() === `delay:${n.name}`} onClick={() => void testDelay(n.name)}>
                   {delays()[n.name] ?? t("proxies.test")}
-                </button>
+                </Button>
               </div>
             </div>
           ))}
@@ -145,25 +145,17 @@ export default function ProxiesPage() {
             {providers().map((p) => (
               <div class="provider-row">
                 <span class="ellipsis">
-                  <b>{p.name}</b> <span class="tag">{p.vehicle_type || p.type}</span>
+                  <b>{p.name}</b> <Badge>{p.vehicle_type || p.type}</Badge>
                 </span>
                 <span class="muted">{t("proxies.providerCount", { n: p.proxy_count })}</span>
-                <span class="muted">{p.updated_at ? t("proxies.updatedAt", { time: p.updated_at }) : "-"}</span>
+                <span class="muted">{p.updated_at ? t("proxies.updatedAt", { time: fmtProviderTime(p.updated_at) }) : "-"}</span>
                 <span class="provider-actions">
-                  <button
-                    class="btn btn-xs"
-                    disabled={busy() === `provider:${p.name}`}
-                    onClick={() => updateProvider(p.name)}
-                  >
+                  <Button size="xs" disabled={busy() === `provider:${p.name}`} onClick={() => void updateProvider(p.name)}>
                     {t("proxies.update")}
-                  </button>
-                  <button
-                    class="btn btn-xs btn-ghost"
-                    disabled={busy() === `health:${p.name}`}
-                    onClick={() => healthcheckProvider(p.name)}
-                  >
+                  </Button>
+                  <Button size="xs" variant="ghost" disabled={busy() === `health:${p.name}`} onClick={() => void healthcheckProvider(p.name)}>
                     {t("proxies.healthcheck")}
-                  </button>
+                  </Button>
                 </span>
               </div>
             ))}
@@ -172,4 +164,19 @@ export default function ProxiesPage() {
       </Show>
     </div>
   );
+}
+
+// groupOptions：节点 + DIRECT；若分组当前值是内置策略（如"自动"）则补进选项。
+function groupOptions(current: string | undefined, nodes: { name: string }[]): { value: string; label: string }[] {
+  const list = nodes.map((n) => ({ value: n.name, label: n.name }));
+  if (current && !list.some((item) => item.value === current)) {
+    list.unshift({ value: current, label: current });
+  }
+  list.push({ value: "DIRECT", label: "DIRECT" });
+  return list;
+}
+
+function fmtProviderTime(value: string): string {
+  const ts = Date.parse(value);
+  return Number.isNaN(ts) ? value : fmtTime(ts);
 }
