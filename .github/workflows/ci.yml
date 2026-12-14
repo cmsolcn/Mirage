@@ -36,6 +36,4 @@ jobs:
       - name: install
         run: cd web && npm ci --no-audit --no-fund
       - name: build + size budgets
-        run: |
-          cd web && npm run build
-          node web/scripts/check-budgets.mjs
+        run: make web-check
