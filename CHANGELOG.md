@@ -8,7 +8,7 @@
 
 ## [0.2.0] - 2026-12-14
 
-首个发布版本（发布候选）：同步器（原 v0.1 范围）+ 自研面板（阶段二 P0–P8）。发布说明见 [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md)，发布清单见 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)。
+首个正式发布版本（annotated tag `v0.2.0`，2026-12-14）：同步器（原 v0.1 范围）+ 自研面板（阶段二 P0–P8）。发布说明见 [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md)，发布清单见 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)。
 
 ### Added
 

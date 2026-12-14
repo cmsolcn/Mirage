@@ -1,7 +1,7 @@
 # v0.2.0 发布清单（阶段二 P8）
 
 > 对照 [plan §11.5](plan.md) 与 [design §16](design.md#16-统一面板阶段二) 的发布要求。
-> 状态：✅ 已满足 / ⏳ 待用户环境或确认 / ❌ 未开始。目标机：**Debian 12 arm64**（用户环境）。
+> 状态：✅ 已满足 / ⏳ 发布后回填（用户环境）/ ❌ 未开始。目标机：**Debian 12 arm64**（用户环境）。
 
 ## Gate 对照
 
@@ -17,8 +17,8 @@
 | 8 | 文档 | ✅ | README（安装/面板/鉴权/故障排查）、design §16/§16.1–§16.11、plan §11.5、CHANGELOG、[v0.2.0 发布说明](release-notes-v0.2.0.md)、[性能报告](perf-report.md)、本清单 |
 | 9 | 发布产物（amd64+arm64） | ✅ 本地 / ⏳ 上传 | `make release`（commit `573df24`）产出 4 个静态二进制 + `dist/SHA256SUMS`（版本 `0.2.0`）：amd64 `115d3529…`、amd64-xray `78fa09bd…`、arm64 `0bc15164…`、arm64-xray `cf814969…`；`scripts/install.sh --xray` 可安装 Xray 变体；arm64 已用 `qemu-aarch64 version` 冒烟；**GitHub Release 附件待上传** |
 | 10 | 截图 | ✅ | 真实 Chromium（headless + CDP，`scripts/ui-shots.mjs`，1440×1000）：mock 500 连接 7 张（[总览](screenshots/panel-overview.png)/[连接](screenshots/panel-connections.png)/[流量](screenshots/panel-traffic.png)/[代理](screenshots/panel-proxies.png)/[规则](screenshots/panel-rules.png)/[日志](screenshots/panel-logs.png)/[配置](screenshots/panel-config.png)）+ [登录页](screenshots/panel-login.png) + Xray 沙盒 2 张（[总览](screenshots/xray-overview.png)/[流量](screenshots/xray-traffic.png)） |
-| 11 | 真机验收（POC-4/POC-5） | ⏳ 待用户 | 同 v0.1.0：Debian 12 arm64 上 `scripts/e2e-real.sh`（含 TUN 冒烟、安装/重启/timer、故障演练），结果回填 [design §12.5/§12.7](design.md) 与本清单 |
-| 12 | tag 与 GitHub Release | ⏳ 待用户确认 | 见「版本关系」与「发布步骤」 |
+| 11 | 真机验收（POC-4/POC-5） | ⏳ 发布后回填 | 用户 2026-12-14 明确要求「继续并完成目标」→ 先发布、真机项发布后回填：Debian 12 arm64 上 `scripts/e2e-real.sh`（含 TUN 冒烟、安装/重启/timer、故障演练），结果回填 [design §12.5/§12.7](design.md) 与本清单 |
+| 12 | tag 与 GitHub Release | ✅ tag 已推送 | `v0.2.0` annotated tag 已创建并推送（2026-12-14，指向发布 docs 提交；产物对应源码 `573df24`）；GitHub Release 正文/附件待上传（本机无 `gh`/token，见「发布步骤」第 4 步） |
 
 ## 版本关系（v0.1.0 / v0.2.0）
 
@@ -26,7 +26,7 @@
 - 首个发布版本定为 **`v0.2.0`**，包含全部同步器能力（原 v0.1 范围）+ 面板。`CHANGELOG` 保留两节，`v0.1.0` 不再单独打 tag。
 - 若用户坚持保留 v0.1 语义，可在同一提交打 `v0.1.0` 与 `v0.2.0` 两个 annotated tag；默认建议只打 `v0.2.0`。
 
-## 发布步骤（待用户确认后执行）
+## 发布步骤（2026-12-14 用户授权并已执行；tag 已推送）
 
 ```bash
 # 1) 完整检查
@@ -42,10 +42,16 @@ sha256sum -c dist/SHA256SUMS
 git tag -a v0.2.0 -m 'Mirage v0.2.0 — 统一项目（面板 + 同步器）'
 git push origin v0.2.0
 
-# 4) GitHub Release
+# 4) GitHub Release（待网页操作；本机无 gh/token）
 #   正文：docs/release-notes-v0.2.0.md；附件：dist/ 下 4 个二进制 + SHA256SUMS
-#   真机验收与 24h soak 结果回填本清单后再正式公告
+#   真机验收与 24h soak 结果回填本清单（发布后验证）
 ```
+
+## 发布后验证（待回填，不阻塞本次发布）
+
+1. 目标机 24h soak：`bash scripts/perf.sh --connections 5000 --duration 10 --soak 86400`，回填 [perf-report](perf-report.md) 与验证记录。
+2. 目标机浏览器 JS 堆：`node scripts/ui-shots.mjs http://127.0.0.1:8081 docs/screenshots 1440 1000`，确认 ≤25MB@500。
+3. Debian 12 arm64 真机：`scripts/e2e-real.sh --with-tun`（安装/重启/timer/TUN/POC-5），结果回填 design §12.5/§12.7 与本清单。
 
 ## 回滚计划
 

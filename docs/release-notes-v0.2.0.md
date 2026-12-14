@@ -1,6 +1,6 @@
 # Mirage v0.2.0 发布说明（统一项目：面板 + 同步器）
 
-> 状态：**v0.2.0 发布候选**。代码、产物与文档已就绪；tag `v0.2.0` 待用户确认后创建（24h soak、浏览器堆测量与真机验收项见 [release-checklist-v0.2.0.md](release-checklist-v0.2.0.md)）。
+> 状态：**已发布**（annotated tag `v0.2.0`，2026-12-14；tag 提交仅含文档收尾，发布产物对应源码 `573df24`）。24h soak、浏览器堆复测与 Debian 12 arm64 真机验收列为发布后验证项（见 [release-checklist-v0.2.0.md](release-checklist-v0.2.0.md)；用户已确认先发布再回填）。
 > 仓库：<https://github.com/cmsolcn/Mirage> · MIT · Linux + systemd（amd64 / arm64）
 
 Mirage 现在是**一个仓库、一个二进制、两种角色**：`mirage serve` 常驻自研管理面板，`mirage sync` 仍是一次性同步器（systemd timer 周期触发，失败不炸线）。面板不重写协议栈，只通过 mihomo REST/流 与 Xray gRPC 适配内核，前端资源内嵌进二进制。

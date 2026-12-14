@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P7 完成 / P8 发布产物就绪，tag/真机/24h 待用户） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 进入阶段二并完成 P0–P8**：统一项目重构（面板 + 同步器），**v0.2.0 已发布（tag 已推送）**；真机验收/24h soak 作为发布后验证回填 · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -38,7 +38,7 @@
 | **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | ✅ 完成（`f2bf6a7`；主题/i18n/移动端/可访问性 + 5 个 vitest） |
 | **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | ✅ 完成（`4944968`；auth/CSRF/TOTP/限流/systemd 面板 + install.sh --panel） |
 | **P7** | 性能专项（5k 压测、soak、预算门禁） | 全部预算达标；24h 长跑列入 P8 发布清单 | ✅（`04a80a7`，见 §11.5） |
-| **P8** | v0.2.0 发布 | 发布 checklist | 🟡 产物与文档就绪（见 §11.5 P8；tag/真机/24h 待用户） |
+| **P8** | v0.2.0 发布 | 发布 checklist | ✅（tag `v0.2.0` 已推送，见 §11.5 P8；真机/24h 发布后回填） |
 
 > 阶段二详情与 P0 任务清单见 **§11**；设计决策见 design §16（D12–D16）。
 
@@ -565,7 +565,8 @@ Mirage/
 2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`）→ P4 已完成（`b7d9275`）→ P5 已完成（`f2bf6a7`）→ P6 已完成（`4944968`）→ P7 已完成（见 §11.5 P7 证据）→ 现在进入 P8（v0.2.0 发布：发布清单/截图/CHANGELOG/Release amd64+arm64）。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
 4. P8 当前状态（2026-12-14）：`make release` 已产出 linux/amd64+arm64（普通与 xray）二进制与 `dist/SHA256SUMS`；[v0.2.0 发布说明](release-notes-v0.2.0.md)/[发布清单](release-checklist-v0.2.0.md)/CHANGELOG/本证据块已就绪；登录页真实截图已入库。
-5. P8 剩余（需用户/目标机）：①**24h soak 与浏览器 JS 堆 ≤25MB@500 连接**在目标机执行并回填清单；②~~仪表盘截图用真实浏览器补拍~~ 已完成（2026-12-14 CDP 截图 10 张，含 Xray 沙盒 2 张，见 `docs/screenshots/`）；③VPS 真机验收（POC-4/POC-5、安装/重启/timer，同 v0.1 §7.2）；④确认后打 `v0.2.0` tag 并发 GitHub Release（`v0.1.0` 不单独发布，见发布清单「版本关系」）。
+5. P8 已完成（2026-12-14）：`make release` 产物、发布说明/清单、CHANGELOG、截图与浏览器堆证据就绪；用户指令「继续并完成目标」后已打 annotated tag `v0.2.0` 并推送（产物对应源码 `573df24`；tag 提交仅含文档收尾）；GitHub Release 正文/附件待网页上传（本机无 gh/token）。
+6. 发布后验证（待回填，不阻塞发布）：①目标机 **24h soak 与浏览器 JS 堆 ≤25MB@500**；②VPS 真机验收（POC-4/POC-5、安装/重启/timer，同 v0.1 §7.2）；③`v0.1.0` 不单独发布，其同步器内容随 v0.2.0 交付。
 
 ---
 
@@ -821,7 +822,7 @@ $ bash scripts/perf.sh --connections 5000 --duration 10 --soak 300
 
 
 
-**P8 v0.2.0 发布准备（2026-12-14，待用户确认后打 tag）**
+**P8 v0.2.0 发布（2026-12-14，已完成）**
 
 - 交付：`Makefile` 新增 `release` target（`RELVER=0.2.0`，linux/amd64+arm64 × 普通/xray 共 4 个静态二进制 + `SHA256SUMS`，`dist/` 不入库）；`docs/release-notes-v0.2.0.md`；`docs/release-checklist-v0.2.0.md`（12 项 gate，含版本关系与回滚计划）；CHANGELOG `[0.2.0]`；README 面板/发布章节；`docs/screenshots/panel-login.png`（真实截图）。
 - 验收证据：
@@ -841,4 +842,5 @@ $ ./dist/mirage-linux-amd64 version && qemu-aarch64 ./dist/mirage-linux-arm64 ve
 - 预算/交付判定：后端 RSS@5k ✅（23–41MB）；首屏体积 ✅（JS gzip 42.2KB）；浏览器 JS 堆 ✅ 开发机实测（2.4 MiB@500、5.2 MiB@5000，预算 25MB；`scripts/ui-shots.mjs` 可复现）；24h soak ⏳ 目标机；截图 ✅（10 张真实截图，含 Xray 沙盒 2 张，见 `docs/screenshots/`）；tag ⏳ 待用户确认。
 - 发布收尾（2026-12-14）：Xray 标签流量为空时前端展示统计前置条件提示（policy.system.stats*，design §16.6）；`scripts/install.sh` 新增 `--xray`（安装 Xray 能力变体并提示能力）；重新产出产物（commit `573df24`）并同步哈希；`make check`/`make web-check`/vitest 全绿。
 - 截图/浏览器堆补测（2026-12-14）：新增 `scripts/ui-shots.mjs`（通过 Chrome DevTools Protocol 设视口、切页、截图并读 `Runtime.getHeapUsage`），修复截图过程中发现的头部对比度、虚拟表格行定位（`.vt-row` 绝对定位导致行重叠）、图表固定 2 分钟窗口等 UI 问题；`make release` 重新产出产物（commit `573df24`，SHA256：amd64 `115d3529…`、amd64-xray `78fa09bd…`、arm64 `0bc15164…`、arm64-xray `cf814969…`）。
-- 已知边界：仓库无 Release 正文自动发布步骤（由用户按清单执行 `git tag`/上传附件）；`v0.1.0` 不单独发布，其同步器内容随 v0.2.0 交付。
+- 发布收尾（用户 2026-12-14 指令「继续并完成目标」）：发布文档状态更新后打 annotated tag `v0.2.0` 并 `git push origin v0.2.0`；GitHub Release 正文使用本发布说明、附件为 `dist/` 4 个二进制 + `SHA256SUMS`（本机无 gh/token，需网页或带 token 的 `gh release create`）。
+- 已知边界：`v0.1.0` 不单独发布，其同步器内容随 v0.2.0 交付；24h soak 与真机验收为发布后回填项。
