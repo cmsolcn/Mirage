@@ -844,3 +844,23 @@ $ ./dist/mirage-linux-amd64 version && qemu-aarch64 ./dist/mirage-linux-arm64 ve
 - 截图/浏览器堆补测（2026-12-14）：新增 `scripts/ui-shots.mjs`（通过 Chrome DevTools Protocol 设视口、切页、截图并读 `Runtime.getHeapUsage`），修复截图过程中发现的头部对比度、虚拟表格行定位（`.vt-row` 绝对定位导致行重叠）、图表固定 2 分钟窗口等 UI 问题；`make release` 重新产出产物（commit `573df24`，SHA256：amd64 `115d3529…`、amd64-xray `78fa09bd…`、arm64 `0bc15164…`、arm64-xray `cf814969…`）。
 - 发布收尾（用户 2026-12-14 指令「继续并完成目标」）：发布文档状态更新后打 annotated tag `v0.2.0` 并 `git push origin v0.2.0`；GitHub Release 正文使用本发布说明、附件为 `dist/` 4 个二进制 + `SHA256SUMS`（本机无 gh/token，需网页或带 token 的 `gh release create`）。
 - 已知边界：`v0.1.0` 不单独发布，其同步器内容随 v0.2.0 交付；24h soak 与真机验收为发布后回填项。
+
+**P8.5 面板 UI 重构（Kumo 参考，2026-12-14，Sprint A/B 完成）**
+
+- 背景：用户确认继续自研 UI，参考 Cloudflare Kumo（`@cloudflare/kumo@2.20.0`，MIT）的样式与交互；按 `website-rebuild-skill` 取证方法执行，取证/差异见 `docs/kumo-reference.md`，页面架构与组件清单见 `docs/panel-ui.md`。
+- Sprint A（`f812080`）：语义 token 重写（canvas/base/elevated/recessed/tint、line/hairline、focus、阴影、圆角 4/6/8/10/12）；新增 Input/Select/Switch/Tooltip/Dialog/Toast/Skeleton 与 43 个内联 SVG 图标；总览页按 Kumo 信息密度重构（状态条 + 6 指标卡 + 8 个 widget）；连接页「关闭全部」改 Dialog + Toast；修复图表 x 轴 1 秒重复刻度（固定 120s/300s 窗口）。
+- Sprint B：连接/代理/规则/日志/配置五页迁移到统一组件——连接页 Input 搜索 + 空态；代理页 Select 分组（内置策略回填）、节点延迟 Badge、provider 时间本地化、Toast 反馈；规则页 Switch 启停 + Badge 策略；日志页 Select 级别过滤 + 空态；配置页 Dialog 确认下发 + Toast 结果 + 审计 Badge/空态。
+- 验收证据：
+
+```bash
+$ make check                       # 全绿
+$ (cd web && npm test)             # 4 files / 16 tests passed
+$ make web-check
+JS 合计 51.0 KB / 上限 120 KB  OK
+CSS 合计 8.2 KB / 上限 15 KB  OK
+$ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:18099 docs/screenshots/sprint-b 1440 1000
+# 7 页 × 亮/暗两套 = 14 张截图（mock 内核，JS 堆 ≈2.7–3.4 MiB）
+```
+
+- 已知边界：Sprint C（移动端断点、键盘焦点顺序、亮暗逐页对照 Kumo 规范、预算/堆回归）待做；本次未改动生产实例，部署需替换 `/home/Mirage/bin/mirage` 并重启 `mirage-panel.service`。
+

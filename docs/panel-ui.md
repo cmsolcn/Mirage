@@ -159,9 +159,9 @@
 - 质量门禁：`make web-check` JS 49.0 KB gzip / 120 KB、CSS 5.9 KB / 15 KB；mock 500 连接时浏览器 JS 堆 ≈3.8 MiB（预算 25 MB@500）；`npm test` 4 文件 16 用例通过。
 - 证据截图：`docs/screenshots/sprint-a/`（overview / connections / traffic，1440×1000，zh）。
 
-### Sprint B / C（计划）
+### Sprint B（2026-12-14，已完成）/ Sprint C（计划）
 
-- B：连接/代理/规则/日志/配置五页迁移到新组件（状态徽标、工具栏、空态、危险操作确认、Provider 区块、diff 双栏、原文编辑器与审计）；连接页虚拟表格保留。
+- B（已完成，见 §10）：连接/代理/规则/日志/配置五页迁移到新组件（状态徽标、工具栏、空态、危险操作确认、Provider 区块、diff 双栏、原文编辑器与审计）；连接页虚拟表格保留。
 - C：细节与验收（亮暗、移动端、键盘/对比度、体积/堆复测、真机部署回归）。
 
 ## 9. Kumo 参考落地（2026-12-14 第二轮）
@@ -198,3 +198,19 @@
 
 - Sprint B：连接/代理/规则/日志/配置五页按新组件迁移（工具栏/表格/空态/开关/对话框），补移动端与键盘操作验收。
 - Sprint C：亮暗两套逐页截图对比 Kumo 规范、可访问性检查（对比度/焦点顺序）、预算与堆回归。
+
+## 10. Sprint B 落地（2026-12-14）
+
+在 Sprint A 的 token/组件基础上，把五个列表/操作页迁移到统一组件，并补空态与反馈：
+
+| 页面 | 迁移内容 |
+|---|---|
+| 连接 | 搜索改用 `Input`；无匹配时 `EmptyState`；单条关闭改 `Button`；保留虚拟表格与「关闭全部」Dialog |
+| 代理 | 分组切换改 `Select`（内置策略如「自动」回填进选项，修复空选）；节点延迟改 `Badge`（ok/danger）；provider 更新时间本地化；更新/健康检查用 `Button` 并 Toast 反馈；空节点 `EmptyState` |
+| 规则 | 原生 checkbox 改 `Switch`（Kumo 圆角轨道）；策略改 `Badge`（REJECT 红/DIRECT 中性/其余品牌色）；启停 Toast；空态 |
+| 日志 | 内核级别/过滤改 `Select`；空态；保留 `role=log` 与倒序渲染 |
+| 配置 | 工具栏改 `Button`（应用为 brand）；`window.confirm` 改 `Dialog`；应用结果 Toast（applied/no-op/rolled-back）；审计结果改 `Badge`；空审计 `EmptyState` |
+
+- 证据：`docs/screenshots/sprint-b/sprintb-*.png`（暗色 7 页）与 `sprintb-light-*.png`（亮色 7 页），1440×1000，zh；JS gzip 51.0KB / CSS 8.2KB（预算 120/15）；浏览器 JS 堆 2.7–3.4 MiB；`make check`、`make web-check`、vitest 16 用例全绿。
+- 已知边界：Sprint C 待做（移动端断点、键盘焦点顺序、逐页对照与预算/堆回归）；生产实例未更新。
+
