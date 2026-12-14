@@ -1023,6 +1023,7 @@ P3 落地细节（2026-12-14）：
 - apply 流程与失败语义：内容与当前 live 相同 → no-op（不重载）；L1 或 `mihomo -t` 失败 → 400，live 字节不变；写入前把当前 live 备份到 `config.history_dir`（默认 `/var/lib/mirage/panel-history`，0600）；原子写（0640、属组 `config.group`）；随后 `PUT /configs?force=true` 重载并探测 `GET /version`；重载或探测失败 → 用备份回滚并再次重载（复用 `internal/deploy`），返回 500 且 `rolled_back=true`；回滚也失败 → 500 并提示人工介入。
 - 审计：`history_dir/audit.jsonl`（0600，每次 append 一行 JSON：time、actor（P6 前固定 `local`）、action、result（applied|rolled-back|rollback-failed|no-op|invalid）、sha256 前后、diff hash、message），日志/审计不写入配置内容。
 - 开发模式：`--mock-core` 使用内存 Store（默认走校验但不调用 mihomo，便于 UI 开发）；真实模式未配置 `config.live_path` 时写接口返回 501。
+- 校验工作目录：`config.workdir` 必须是 mihomo 实际工作目录（含 `geoip.dat`/`geosite.dat`/`country.mmdb` 等），生产为 `/etc/mihomo`；若指向空目录，`mihomo -t` 可能尝试联网下载 geo 文件而超时（P3 实测）。
 - 安全边界：P3 无鉴权，默认仅监听 127.0.0.1；写接口要求同源 JSON、`Cache-Control: no-store`；P6 加鉴权/CSRF 后开放远程监听；P3 起「面板不得直接写 live」由 `configstore` 单测覆盖（坏配置 live 不变、重载失败回滚）。
 
 ### 16.6 Xray 适配（v1 边界）

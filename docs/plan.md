@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P2 完成 / P3 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P3 完成 / P4 进行中） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -32,8 +32,8 @@
 |---|---|---|---|
 | **P0** | OpenAPI 契约、mihomo mock、`internal/panel` 骨架、`serve` 空壳、`web/` 脚手架、预算脚本 | `make check`、`make web-check`、`serve --mock-core` 可启动 | ✅ 完成（a91f9aa） |
 | **P1** | hub + mihomo 只读（总览/流量/连接/代理/规则/日志）+ SSE + 前端总览/连接/流量 | 单上游流；500 连接渲染预算；mock 集成测试 | ✅ 完成（340143d） |
-| **P2** | 交互操作（关连接/切换/测速/provider/规则禁用/日志级别） | 操作幂等、错误可读、UI 状态一致 | 未开始 |
-| **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | 未开始 |
+| **P2** | 交互操作（关连接/切换/测速/provider/规则禁用/日志级别） | 操作幂等、错误可读、UI 状态一致 | ✅ 完成（d97e3e2，见 §11.5） |
+| **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | ✅ 完成（cc475b8，见 §11.5） |
 | **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | 未开始 |
 | **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | 未开始 |
 | **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | 未开始 |
@@ -559,12 +559,12 @@ Mirage/
 
 > 估时用于排期参考；实际以里程碑验收为准，不为了赶工跳过失败路径测试。
 
-## 10. 下一步（P2 启动，2026-12-14）
+## 10. 下一步（P4 启动，2026-12-14）
 
 1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
-2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`，证据见 §11.5）→ P2 已完成（`d97e3e2`，证据见 §11.5）→ 现在进入 P3 配置安全下发。
+2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`，证据见 §11.5）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`，证据见 §11.5）→ 现在进入 P4 Xray 适配。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
-4. P2 验收：关连接/代理切换/测速/规则启停/provider 更新四类操作幂等、错误可读；mock + mihomo 沙盒 e2e；操作后 SSE 状态一致；仍保持预算门禁。
+4. P4 启动条件：mihomo 面板 P1–P3 已闭环；Xray 适配以 `xray` build tag 引入 grpc/protobuf（AGENTS 白名单），先做 gRPC 统计 + 配置校验/应用/重启，连接列表降级为 tag 聚合。
 
 ---
 
@@ -677,3 +677,24 @@ $ curl -X PATCH .../configs -d '{"mode":"global"}'       # 400 可读 error
 ```
 
 - 已知边界：内核侧未知分组/节点错误当前映射 500（可读 error，P5 再细分 4xx/UI 提示）；所有操作仅改变 mihomo 运行态、重启复位、不写 live（D15）；无审计与鉴权（P6）；Xray 控制能力位待 P4；P2 不含配置编辑/下发（P3）。
+
+**P3 mihomo 配置安全下发（2026-12-14，commit `cc475b8`）**
+
+- 交付：`internal/panel/configstore`（`Store` 接口 + `FileStore` + `MockStore`；`GET edit` / `POST validate` / `POST diff` / `POST apply` / `GET history`；L1 + 单次 `mihomo -t`→备份→0640 原子写→`PUT /configs` 重载→`GET /version` 探测→失败自动回滚；审计 `audit.jsonl` 脱敏 JSONL；行级近似 diff）、server 配置路由、`serve` 按 `panel.yaml config.*` 装配（未配置 `live_path` → 501）、`api/openapi.yaml` 契约、前端「配置」页（原文编辑/校验/diff/应用二次确认/审计）。
+- 安全不变量：坏配置不落 live（L1/内核失败 400，live 字节不变）；重载或探测失败自动回滚并返回 500 `rolled_back=true`；回滚失败返回 500 提示人工；内容相同 no-op 不重载；审计与日志不含配置内容/凭据。
+- 验收证据：
+
+```bash
+$ make check && (cd web && npm test)      # 22 包全绿；vitest 11 passed
+$ make web-check
+JS 合计 35.5 KB / 上限 120 KB  OK
+CSS 合计 2.6 KB / 上限 15 KB  OK
+$ ./mirage serve --mock-core --listen 127.0.0.1:18099 &
+# edit 200（sha 前后）/ validate 200 / 坏配置 400 invalid=true / diff added=1 removed=1
+# apply → applied=true；再次 apply → applied=false（内容未变化）；history [applied, no-op]
+$ ./mirage serve --panel-config /tmp/p3/panel.yaml   # 真实 mihomo v1.19.34，live=/tmp 副本
+# edit 200 / validate 200（真实 mihomo -t 通过；workdir 指生产 /home/Mirage/mihomo 以复用 geo 文件）/ diff 正常
+$ go test ./internal/panel/configstore/... -count=1   # 坏 L1、内核失败、重载失败回滚、探测失败回滚、回滚失败、no-op、无 controller 场景
+```
+
+- 已知边界：P3 无鉴权（默认仅 127.0.0.1，P6 加 session/TOTP）；面板编辑的是 live 配置，下次 `mirage sync` 会按输入层重新渲染覆盖；审计 actor 固定 `local`；diff 为行级近似；`--mock-core` 的 apply 只改内存 Store、不调用真实内核。

@@ -6,7 +6,7 @@
 
 > 状态：**v0.1.0 候选**（M0–M8 功能完成；本地测试、假环境全链路与错误码矩阵已验证），待目标 VPS（Debian 12 arm64）真机验收后打 `v0.1.0` tag。
 > **2026-12-14 起进入阶段二（v0.2，开发中）**：Mirage 重构为「**面板 + 同步器**」统一项目，新增 `mirage serve` 自研轻量面板（mihomo + Xray），不再依赖 metacubexd。
-> 阶段二进度：**P2 完成**（只读面板 + 交互：连接关闭/批量关闭、分组切换、节点测速、provider 更新/健康检查、规则临时启停、内核日志级别；JS 34.0KB gzip），进入 P3 配置安全下发。
+> 阶段二进度：**P3 完成**（配置安全下发：原文编辑、L1+`mihomo -t` 校验、diff、原子写+热重载+探测+自动回滚、审计；JS 35.5KB gzip），进入 P4 Xray 适配。
 > 仓库：<https://github.com/cmsolcn/Mirage>；设计事实来源见 [docs/design.md](docs/design.md)，开发计划与发布 gate 见 [docs/plan.md](docs/plan.md)，面板调研记录见 [docs/panel-v2-proposal.md](docs/panel-v2-proposal.md)。
 
 **同步器** `mirage sync` 是 oneshot CLI，由 systemd timer 周期触发，固定流水线：
