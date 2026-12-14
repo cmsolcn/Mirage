@@ -148,3 +148,18 @@
 - 视觉验收：总览页与参考图并排对比（信息密度 ≥ 参考；无硬编码颜色；亮/暗一致）。
 - 性能验收：JS gzip ≤120KB、CSS ≤15KB、浏览器堆 ≤25MB@500、5000 连接列表 60fps（虚拟化）。
 - 回滚：旧 `/ui/` 仍保留；前端资源嵌入二进制，回滚只需回退版本并重启面板。
+
+## 8. 实施进展
+
+### Sprint A（2026-12-14，进行中 → 已完成）
+
+- token 层：`web/src/styles/tokens.css` 建立 Kumo 风格语义层（surface base/elevated/recessed/overlay、text default/muted/subtle、line/hairline、brand、up/down/memory/ping-*、radius/space/fs/chart），亮暗两套；旧样式变量映射到新 token，兼容存量页面。
+- 组件层（`web/src/components/ui/`）：Button、Badge、StatCard、Widget、EmptyState、Sparkline、MiniList；`Icon.tsx` 35 个内联 SVG（不引图标库/字体）；`charts.tsx` 用 uPlot 实现流量/内存图（1/2/5×10ⁿ 自适应刻度、按 KB/MiB 取整、时间轴按秒去重）；`Donut.tsx` 实现网络类型环形图。
+- 总览页重构：状态条 + 6 指标卡 + 8 个 widget（实时流量、内存趋势、连接数趋势、网络类型、热门代理、出口延迟、内核信息；Xray 模式为标签流量表）+ 刷新。
+- 质量门禁：`make web-check` JS 49.0 KB gzip / 120 KB、CSS 5.9 KB / 15 KB；mock 500 连接时浏览器 JS 堆 ≈3.8 MiB（预算 25 MB@500）；`npm test` 4 文件 16 用例通过。
+- 证据截图：`docs/screenshots/sprint-a/`（overview / connections / traffic，1440×1000，zh）。
+
+### Sprint B / C（计划）
+
+- B：连接/代理/规则/日志/配置五页迁移到新组件（状态徽标、工具栏、空态、危险操作确认、Provider 区块、diff 双栏、原文编辑器与审计）；连接页虚拟表格保留。
+- C：细节与验收（亮暗、移动端、键盘/对比度、体积/堆复测、真机部署回归）。

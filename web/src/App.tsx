@@ -1,18 +1,22 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   api,
+  authAPI,
+  isUnauthorized,
   subscribeEvents,
   type Connection,
   type LogEntry,
+  type MemoryPoint,
   type Meta,
   type Overview,
+  type Proxy,
   type TagStat,
   type Traffic,
   type TrafficPoint,
 } from "./api";
 import { initLocale, locale, setLocale, t } from "./i18n";
-import { authAPI, isUnauthorized } from "./api";
 import { initTheme, setThemeMode, themeMode, type ThemeMode } from "./theme";
+import { Icon, type IconName } from "./components/ui";
 import OverviewPage from "./pages/Overview";
 import ConnectionsPage from "./pages/Connections";
 import TrafficPage from "./pages/Traffic";
@@ -24,25 +28,35 @@ import Login from "./pages/Login";
 
 type Tab = "overview" | "connections" | "traffic" | "proxies" | "rules" | "logs" | "config";
 
-const TABS: { id: Tab; key: string }[] = [
-  { id: "overview", key: "tab.overview" },
-  { id: "connections", key: "tab.connections" },
-  { id: "traffic", key: "tab.traffic" },
-  { id: "proxies", key: "tab.proxies" },
-  { id: "rules", key: "tab.rules" },
-  { id: "logs", key: "tab.logs" },
-  { id: "config", key: "tab.config" },
+const TABS: { id: Tab; key: string; icon: IconName }[] = [
+  { id: "overview", key: "tab.overview", icon: "overview" },
+  { id: "connections", key: "tab.connections", icon: "connections" },
+  { id: "traffic", key: "tab.traffic", icon: "traffic" },
+  { id: "proxies", key: "tab.proxies", icon: "proxies" },
+  { id: "rules", key: "tab.rules", icon: "rules" },
+  { id: "logs", key: "tab.logs", icon: "logs" },
+  { id: "config", key: "tab.config", icon: "config" },
 ];
 
-const MAX_POINTS = 120;
+const MAX_POINTS = 300;
+const MAX_MEMORY = 300;
+const MAX_PEAKS = 300;
 const MAX_LOGS = 500;
+
+interface ConnPeak {
+  t: number;
+  n: number;
+}
 
 function Panel(props: { user: string; onLogout: () => void }) {
   const [tab, setTab] = createSignal<Tab>("overview");
   const [meta, setMeta] = createSignal<Meta | null>(null);
   const [overview, setOverview] = createSignal<Overview | null>(null);
   const [points, setPoints] = createSignal<TrafficPoint[]>([]);
+  const [memoryPoints, setMemoryPoints] = createSignal<MemoryPoint[]>([]);
+  const [connPeaks, setConnPeaks] = createSignal<ConnPeak[]>([]);
   const [connections, setConnections] = createSignal<Connection[]>([]);
+  const [proxies, setProxies] = createSignal<Proxy[]>([]);
   const [logs, setLogs] = createSignal<LogEntry[]>([]);
   const [tags, setTags] = createSignal<TagStat[]>([]);
   const [error, setError] = createSignal("");
@@ -64,6 +78,9 @@ function Panel(props: { user: string; onLogout: () => void }) {
       .then((ov) => {
         setOverview(ov);
         setError("");
+        if (!isXray()) {
+          api.proxies().then(setProxies).catch(() => undefined);
+        }
       })
       .catch((e: unknown) => setError(String(e)));
   };
@@ -119,8 +136,21 @@ function Panel(props: { user: string; onLogout: () => void }) {
           return next.length > MAX_POINTS ? next.slice(next.length - MAX_POINTS) : next;
         });
       },
+      memory: (data) => {
+        const item = data as { inuse?: number; oslimit?: number };
+        const limit = item.oslimit ?? 0;
+        setMemoryPoints((prev) => {
+          const next = [...prev, { t: Math.floor(Date.now() / 1000), inuse: item.inuse ?? 0, limit }];
+          return next.length > MAX_MEMORY ? next.slice(next.length - MAX_MEMORY) : next;
+        });
+      },
       connections: (data) => {
-        setConnections((data as { connections?: Connection[] }).connections ?? []);
+        const list = (data as { connections?: Connection[] }).connections ?? [];
+        setConnections(list);
+        setConnPeaks((prev) => {
+          const next = [...prev, { t: Math.floor(Date.now() / 1000), n: list.length }];
+          return next.length > MAX_PEAKS ? next.slice(next.length - MAX_PEAKS) : next;
+        });
       },
       log: (data) => {
         const entry = data as LogEntry;
@@ -154,7 +184,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
             <h1>Mirage</h1>
             <div class="muted small">
               {meta()
-                ? t("app.subtitle", { kind: meta()?.kind === "xray" ? "" : (meta()?.kind ?? ""), version: meta()?.version ?? "" })
+                ? `${meta()?.kind} ${meta()?.version}${overview()?.mode ? ` · ${overview()?.mode}` : ""}`
                 : t("app.connecting")}
             </div>
           </div>
@@ -172,6 +202,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
                 tabindex={tab() === item.id ? 0 : -1}
                 type="button"
               >
+                <Icon name={item.icon} />
                 {t(item.key)}
               </button>
             )}
@@ -183,6 +214,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
               {props.user}
             </span>
             <button class="btn btn-ghost btn-sm" onClick={props.onLogout}>
+              <Icon name="logout" />
               {t("action.logout")}
             </button>
           </Show>
@@ -227,7 +259,17 @@ function Panel(props: { user: string; onLogout: () => void }) {
       </Show>
       <main class="app-main" id="main" tabindex="-1">
         <Show when={tab() === "overview"}>
-          <OverviewPage meta={meta()} overview={overview()} points={points()} tags={tags()} />
+          <OverviewPage
+            meta={meta()}
+            overview={overview()}
+            points={points()}
+            memory={memoryPoints()}
+            connPeaks={connPeaks()}
+            connections={connections()}
+            proxies={proxies()}
+            tags={tags()}
+            onRefresh={refreshOverview}
+          />
         </Show>
         <Show when={tab() === "connections"}>
           <ConnectionsPage connections={connections()} />

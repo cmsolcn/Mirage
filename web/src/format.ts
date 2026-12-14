@@ -111,3 +111,15 @@ export function fmtAge(iso: string): string {
   if (sec < 86400) return `${Math.floor(sec / 3600)}h`;
   return `${Math.floor(sec / 86400)}d`;
 }
+
+/** 运行时长（秒 → 2h 34m / 3d 5h），用于状态条。 */
+export function fmtUptime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "-";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  if (minutes > 0) return `${minutes}m`;
+  return `${Math.floor(seconds)}s`;
+}

@@ -52,6 +52,16 @@ await send(
 );
 await send("Page.navigate", { url: panelURL }, sessionId);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await sleep(1200);
+const locale = process.env.WEB_LOCALE;
+if (locale) {
+  await send(
+    "Runtime.evaluate",
+    { expression: `localStorage.setItem("mirage.locale", ${JSON.stringify(locale)})` },
+    sessionId
+  );
+  await send("Page.reload", {}, sessionId);
+}
 await sleep(4000);
 
 const evalValue = async (expression) => {
@@ -74,15 +84,19 @@ const img = await evalValue(
   "JSON.stringify([...document.querySelectorAll('[role=tab]')].map(b => b.textContent.trim()))"
 );
 console.log("tabs:", img);
-const tabs = { connections: "Connections", traffic: "Traffic", proxies: "Proxies", rules: "Rules", logs: "Logs", config: "Config" };
-for (const [file, label] of Object.entries(tabs)) {
+const tabs = ["connections", "traffic", "proxies", "rules", "logs", "config"];
+for (const id of tabs) {
   const ok = await evalValue(`(() => {
-    const b = [...document.querySelectorAll('[role=tab]')].find(x => x.textContent.trim() === ${JSON.stringify(label)});
+    const b = document.querySelector('#tab-${id}');
     if (!b) return false; b.click(); return true;
   })()`);
-  if (!ok) continue;
+  if (!ok) {
+    console.error("tab not found:", id);
+    process.exitCode = 1;
+    continue;
+  }
   await sleep(1500);
-  await shoot(`${prefix}${file}.png`);
+  await shoot(`${prefix}${id}.png`);
 }
 await send("Target.closeTarget", { targetId });
 ws.close();

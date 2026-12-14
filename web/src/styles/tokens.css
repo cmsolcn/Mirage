@@ -1,0 +1,125 @@
+/* 语义 design tokens —— 参考 Cloudflare Kumo 的 token 体系（surface / text / line / status）。
+ * 亮暗两套；组件只消费语义变量，不硬编码颜色。
+ * 注意：本文件在 style.css 之后加载，用于覆盖旧变量并引入新 token。
+ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 表面层级：base → elevated → recessed */
+  --surface-base: #0e1014;
+  --surface-elevated: #15181e;
+  --surface-recessed: #0a0c0f;
+  --surface-overlay: #1b1f27;
+
+  /* 文本 */
+  --text-default: #e8ecf2;
+  --text-muted: #97a1b0;
+  --text-subtle: #6b7686;
+  --text-inverse: #14171c;
+
+  /* 线条 */
+  --line: #262c36;
+  --line-hairline: #1d222a;
+
+  /* 品牌（Cloudflare 橙） */
+  --brand: #f6821f;
+  --brand-hover: #ff9a3d;
+  --brand-fg: #1a0f04;
+  --brand-soft: rgba(246, 130, 31, 0.14);
+
+  /* 状态 */
+  --up: #2dd4a7;
+  --down: #4f9cf7;
+  --memory: #a78bfa;
+  --ping-good: #34d399;
+  --ping-mid: #fbbf24;
+  --ping-bad: #f87171;
+  --warn: #fbbf24;
+  --danger: #ef4444;
+  --ok: #22c55e;
+
+  /* 控件 */
+  --control-bg: #10141a;
+  --control-border: #2a313c;
+  --control-hover: #1a2029;
+
+  /* 圆角 / 间距 / 字号 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --fs-meta: 12px;
+  --fs-body: 13px;
+  --fs-title: 14px;
+  --fs-h2: 16px;
+  --fs-h1: 18px;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+
+  /* 图表 */
+  --chart-grid: rgba(148, 163, 184, 0.14);
+  --chart-axis: rgba(148, 163, 184, 0.55);
+  --chart-up: var(--up);
+  --chart-down: var(--down);
+  --chart-memory: var(--memory);
+
+  /* 兼容旧变量（逐步收敛） */
+  --bg: var(--surface-base);
+  --bg-soft: var(--surface-recessed);
+  --panel: var(--surface-elevated);
+  --panel-2: var(--surface-overlay);
+  --border: var(--line);
+  --text: var(--text-default);
+  --muted: var(--text-muted);
+  --accent: var(--brand);
+  --green: var(--up);
+  --red: var(--danger);
+  --yellow: var(--ping-mid);
+  --code-bg: var(--surface-recessed);
+  --shadow: var(--shadow-card);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --surface-base: #f6f7f9;
+  --surface-elevated: #ffffff;
+  --surface-recessed: #eef0f4;
+  --surface-overlay: #ffffff;
+
+  --text-default: #171a1f;
+  --text-muted: #5b6573;
+  --text-subtle: #7c8695;
+  --text-inverse: #ffffff;
+
+  --line: #dde1e8;
+  --line-hairline: #e8ebf0;
+
+  --brand: #e4660f;
+  --brand-hover: #c9570a;
+  --brand-fg: #ffffff;
+  --brand-soft: rgba(228, 102, 15, 0.1);
+
+  --up: #0b9e73;
+  --down: #2563eb;
+  --memory: #7c3aed;
+  --ping-good: #0b9e73;
+  --ping-mid: #a16207;
+  --ping-bad: #b91c1c;
+  --warn: #b45309;
+  --danger: #dc2626;
+  --ok: #15803d;
+
+  --control-bg: #ffffff;
+  --control-border: #cfd6e0;
+  --control-hover: #f1f3f7;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06);
+}

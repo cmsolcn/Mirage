@@ -1,5 +1,6 @@
 // 轻量 i18n：无运行时依赖，字典内联，locale 持久化到 localStorage。
 import { createSignal } from "solid-js";
+import { EXTRA_EN, EXTRA_ZH } from "./i18n-extra";
 
 export type Locale = "zh" | "en";
 
@@ -247,6 +248,9 @@ const DICT: Record<Locale, Record<string, string>> = {
     "common.retry": "Retry",
   },
 };
+
+Object.assign(DICT.zh, EXTRA_ZH);
+Object.assign(DICT.en, EXTRA_EN);
 
 function detect(stored: string | null): Locale {
   if (stored === "zh" || stored === "en") return stored;

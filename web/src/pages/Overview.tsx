@@ -1,96 +1,384 @@
-import { For, Show } from "solid-js";
-import Card from "../components/Card";
-import UPlotChart from "../components/UPlotChart";
-import { fmtRate, fmtTotal } from "../format";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { api, type Connection, type MemoryPoint, type Meta, type Overview, type Proxy, type TagStat, type TrafficPoint } from "../api";
+import { fmtRate, fmtTotal, fmtUptime } from "../format";
 import { t } from "../i18n";
-import type { Meta, Overview as OverviewData, TagStat, TrafficPoint } from "../api";
+import { Badge, Button, EmptyState, MiniList, StatCard, Widget } from "../components/ui";
+import { MemoryChart, TrafficChart } from "../components/charts";
+import Donut from "../components/Donut";
 
-// 总览页：身份/速率/累计/连接/内存 + 实时流量图（P5：i18n + 可访问性）。
+export interface ConnPeak {
+  t: number;
+  n: number;
+}
+
 export default function OverviewPage(props: {
   meta: Meta | null;
-  overview: OverviewData | null;
+  overview: Overview | null;
   points: TrafficPoint[];
-  tags?: TagStat[];
+  memory: MemoryPoint[];
+  connPeaks: ConnPeak[];
+  connections: Connection[];
+  proxies: Proxy[];
+  tags: TagStat[];
+  onRefresh: () => void;
 }) {
-  const ov = () => props.overview;
-  // 静态预览（截图/文档）：offline 模式不挂载 uPlot，避免无头浏览器在图表生命周期上挂起。
-  const offlinePreview =
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("offline");
+  const [delayOverride, setDelayOverride] = createSignal<Record<string, number>>({});
+  const [testing, setTesting] = createSignal(false);
+
+  const isXray = () => props.meta?.kind === "xray";
+  const mode = () => props.overview?.mode ?? "";
+  const modeLabel = () => (mode() ? t(`overview.mode.${mode()}`, undefined) !== `overview.mode.${mode()}` ? t(`overview.mode.${mode()}`) : mode() : "-");
+
+  const egress = createMemo(() => {
+    const group = props.proxies.find((proxy) => proxy.name === "PROXY" && proxy.group);
+    return group?.now ?? "";
+  });
+  const egressNode = createMemo(() => props.proxies.find((proxy) => proxy.name === egress() && !proxy.group));
+  const delay = createMemo(() => {
+    const override = delayOverride()[egress()];
+    if (override !== undefined) return override;
+    const node = egressNode();
+    return node && node.delay > 0 ? node.delay : 0;
+  });
+
+  const uptimeSeconds = () => {
+    if (!props.meta?.started_at) return 0;
+    return Math.max(0, (Date.now() - Date.parse(props.meta.started_at)) / 1000);
+  };
+
+  const trafficSpark = () => props.points.slice(-40).map((point) => point.up);
+  const downSpark = () => props.points.slice(-40).map((point) => point.down);
+  const memorySpark = () => props.memory.slice(-40).map((point) => point.inuse);
+  const connSpark = () => props.connPeaks.slice(-40).map((peak) => peak.n);
+
+  const networkSegments = createMemo(() => {
+    let tcp = 0;
+    let udp = 0;
+    let other = 0;
+    for (const connection of props.connections) {
+      const network = (connection.network ?? "").toLowerCase();
+      if (network === "tcp") tcp += 1;
+      else if (network === "udp") udp += 1;
+      else other += 1;
+    }
+    return [
+      { label: t("overview.network.tcp"), value: tcp, color: "var(--down)" },
+      { label: t("overview.network.udp"), value: udp, color: "var(--up)" },
+      { label: t("overview.network.other"), value: other, color: "var(--text-subtle)" },
+    ];
+  });
+
+  const hotProxies = createMemo(() => {
+    const rows = new Map<string, { count: number; up: number; down: number }>();
+    for (const connection of props.connections) {
+      const chains = connection.chains ?? [];
+      const name = chains.length > 0 ? chains[chains.length - 1] : connection.rule ?? "-";
+      const row = rows.get(name) ?? { count: 0, up: 0, down: 0 };
+      row.count += 1;
+      row.up += connection.upload_speed ?? 0;
+      row.down += connection.download_speed ?? 0;
+      rows.set(name, row);
+    }
+    return [...rows.entries()]
+      .map(([name, row]) => ({ name, ...row }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  });
+
+  const memoryInuse = () => props.overview?.memory_inuse ?? 0;
+  const memoryLimit = () => props.overview?.memory_limit ?? 0;
+
+  const testDelay = async () => {
+    if (!egress() || testing()) return;
+    setTesting(true);
+    try {
+      const result = await api.testDelay(egress());
+      if (!result.error) {
+        setDelayOverride({ ...delayOverride(), [egress()]: result.delay });
+      }
+    } catch {
+      /* 测速失败保留旧值 */
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const latencyTone = () => {
+    const value = delay();
+    if (value <= 0) return "";
+    if (value < 100) return "good";
+    if (value < 300) return "mid";
+    return "bad";
+  };
+
   return (
     <div class="page">
-      <div class="cards">
-        <Card title={t("overview.upRate")} value={fmtRate(ov()?.up ?? 0)} />
-        <Card title={t("overview.downRate")} value={fmtRate(ov()?.down ?? 0)} />
-        <Card title={t("overview.upTotal")} value={fmtTotal(ov()?.up_total ?? 0)} />
-        <Card title={t("overview.downTotal")} value={fmtTotal(ov()?.down_total ?? 0)} />
-        <Card title={t("overview.connections")} value={ov()?.connections ?? 0} />
-        <Card
-          title={t("overview.memory")}
-          value={fmtTotal(ov()?.memory_inuse ?? 0)}
-          hint={
-            ov()?.memory_limit
-              ? t("overview.memoryLimit", { limit: fmtTotal(ov()?.memory_limit ?? 0) })
-              : undefined
-          }
+      <div class="page-head">
+        <div>
+          <h2>{t("overview.title")}</h2>
+          <div class="sub">
+            {t("overview.subtitle", {
+              kind: props.meta?.kind ?? "-",
+              version: props.meta?.version ?? "-",
+              mode: modeLabel(),
+            })}
+          </div>
+        </div>
+        <div class="actions">
+          <Button variant="ghost" size="sm" icon="refresh" onClick={props.onRefresh}>
+            {t("overview.refresh")}
+          </Button>
+        </div>
+      </div>
+
+      <div class="status-strip">
+        <span class="status-item">
+          <span class="dot on" />
+          <span class="label">{t("overview.status.kernel")}</span>
+          <span class="value">
+            {props.meta ? `${props.meta.kind} ${props.meta.version}` : t("app.connecting")}
+          </span>
+        </span>
+        <span class="status-sep" />
+        <span class="status-item">
+          <span class="label">{t("overview.status.mode")}</span>
+          <Badge tone="brand">{modeLabel()}</Badge>
+        </span>
+        <span class="status-sep" />
+        <span class="status-item">
+          <span class="label">{t("overview.status.uptime")}</span>
+          <span class="value">{fmtUptime(uptimeSeconds())}</span>
+        </span>
+        <span class="status-sep" />
+        <span class="status-item">
+          <span class="label">{t("overview.status.controller")}</span>
+          <span class="value status-online">
+            <span class="dot on" />
+            {props.overview ? t("overview.online") : t("overview.offline")}
+          </span>
+        </span>
+        <Show when={!isXray()}>
+          <span class="status-sep" />
+          <span class="status-item">
+            <span class="label">{t("overview.status.egress")}</span>
+            <span class="value mono">{egress() || "-"}</span>
+          </span>
+        </Show>
+      </div>
+
+      <div class="stat-grid">
+        <StatCard
+          label={t("overview.card.up")}
+          value={fmtRate(props.points[props.points.length - 1]?.up ?? 0)}
+          icon="up"
+          tone="var(--up)"
+          spark={trafficSpark()}
+          sparkTone="var(--up)"
+        />
+        <StatCard
+          label={t("overview.card.down")}
+          value={fmtRate(props.points[props.points.length - 1]?.down ?? 0)}
+          icon="down"
+          tone="var(--down)"
+          spark={downSpark()}
+          sparkTone="var(--down)"
+        />
+        <StatCard
+          label={t("overview.card.upTotal")}
+          value={fmtTotal(props.overview?.up_total ?? 0)}
+          icon="traffic"
+          tone="var(--up)"
+        />
+        <StatCard
+          label={t("overview.card.downTotal")}
+          value={fmtTotal(props.overview?.down_total ?? 0)}
+          icon="traffic"
+          tone="var(--down)"
+        />
+        <StatCard
+          label={t("overview.card.connections")}
+          value={props.overview?.connections ?? 0}
+          icon="connections"
+          tone="var(--brand)"
+          spark={connSpark()}
+          sparkTone="var(--brand)"
+        />
+        <StatCard
+          label={t("overview.card.memory")}
+          value={fmtTotal(memoryInuse())}
+          sub={memoryLimit() > 0 ? ` / ${fmtTotal(memoryLimit())}` : undefined}
+          icon="memory"
+          tone="var(--memory)"
+          spark={memorySpark()}
+          sparkTone="var(--memory)"
         />
       </div>
-      <section class="panel" aria-labelledby="overview-realtime">
-        <div class="panel-head">
-          <h2 id="overview-realtime">{t("overview.realtime")}</h2>
-          <span class="muted">{t("overview.realtimeHint")}</span>
-        </div>
-        <Show when={!offlinePreview} fallback={<p class="muted">{t("overview.realtimeHint")}</p>}>
-          <UPlotChart data={props.points} height={260} />
+
+      <div class="widget-grid">
+        <Widget
+          title={t("overview.chart.flow")}
+          hint={t("overview.chart.flowHint", { sec: 120 })}
+          span={8}
+        >
+          <TrafficChart points={props.points} height={252} />
+        </Widget>
+        <Widget
+          title={t("overview.chart.memory")}
+          hint={t("overview.chart.memoryHint", { limit: fmtTotal(memoryLimit()) })}
+          span={4}
+        >
+          <Show
+            when={props.memory.length > 1}
+            fallback={<EmptyState icon="memory" title={t("app.connecting")} />}
+          >
+            <MemoryChart points={props.memory} limit={memoryLimit()} height={252} />
+          </Show>
+        </Widget>
+
+        <Widget title={t("overview.chart.connTrend")} hint={t("overview.chart.connHint", { n: props.connPeaks.length })} span={4}>
+          <Show when={props.connPeaks.length > 1} fallback={<EmptyState icon="connections" title={t("app.connecting")} />}>
+            <svg width="100%" height="120" viewBox="0 0 240 120" preserveAspectRatio="none" aria-hidden="true">
+              <path
+                d={connArea(props.connPeaks)}
+                class="trend-area"
+              />
+              <path
+                d={connPolyline(props.connPeaks)}
+                fill="none"
+                stroke="var(--brand)"
+                stroke-width="1.6"
+              />
+            </svg>
+          </Show>
+        </Widget>
+
+        <Show
+          when={!isXray()}
+          fallback={
+            <Widget title={t("overview.xrayTags")} hint={t("overview.xrayTagsHint")} span={8}>
+              <Show when={props.tags.length > 0} fallback={<EmptyState icon="logs" title={t("overview.xrayTags")} />}>
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t("overview.xrayTags")}</th>
+                      <th>{t("overview.network.tcp")}</th>
+                      <th class="num">↑</th>
+                      <th class="num">↓</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={props.tags}>
+                      {(tag) => (
+                        <tr>
+                          <td class="mono ellipsis">{tag.tag}</td>
+                          <td>
+                            <Badge tone="neutral">{tag.kind}</Badge>
+                          </td>
+                          <td class="num">{fmtTotal(tag.up)}</td>
+                          <td class="num">{fmtTotal(tag.down)}</td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </Show>
+            </Widget>
+          }
+        >
+          <Widget title={t("overview.donut.network")} hint={`${props.connections.length} ${t("overview.donut.center")}`} span={4}>
+            <Donut segments={networkSegments()} centerLabel={t("overview.donut.center")} centerValue={props.connections.length} />
+          </Widget>
+          <Widget title={t("overview.hotProxies")} hint={t("overview.hotProxiesHint")} span={4}>
+            <Show when={hotProxies().length > 0} fallback={<EmptyState icon="proxies" title={t("overview.empty.connections")} />}>
+              <MiniList>
+                <For each={hotProxies()}>
+                  {(row) => (
+                    <div class="mini-row">
+                      <Badge tone="brand">{row.count}</Badge>
+                      <span class="name mono">{row.name}</span>
+                      <span class="num small">↑{fmtRate(row.up)}</span>
+                      <span class="num small">↓{fmtRate(row.down)}</span>
+                    </div>
+                  )}
+                </For>
+              </MiniList>
+            </Show>
+          </Widget>
         </Show>
-      </section>
-      <Show when={props.meta?.kind === "xray" && (props.tags?.length ?? 0) === 0}>
-        <div class="notice" role="note">
-          {t("overview.tagsEmpty")}
-        </div>
-      </Show>
-      <Show when={props.meta?.kind === "xray" && (props.tags?.length ?? 0) > 0}>
-        <section class="panel" aria-labelledby="overview-tags">
-          <div class="panel-head">
-            <h2 id="overview-tags">{t("overview.tags")}</h2>
-            <span class="muted">{t("overview.tagsHint")}</span>
+
+        <Show when={!isXray()}>
+          <Widget title={t("overview.latency.title")} hint={egress() || "-"} span={4}>
+            <div class="latency" classList={{ good: latencyTone() === "good", mid: latencyTone() === "mid", bad: latencyTone() === "bad" }}>
+              <span style="font-size:26px;font-weight:650">
+                {delay() > 0 ? `${delay()} ms` : t("overview.latency.none")}
+              </span>
+            </div>
+            <div class="actions" style="margin-top:10px">
+              <Button size="sm" icon="gauge" disabled={!egress() || testing()} onClick={testDelay}>
+                {t("overview.latency.test")}
+              </Button>
+            </div>
+          </Widget>
+        </Show>
+
+        <Widget title={t("overview.info")} span={isXray() ? 12 : 8}>
+          <div class="kv-grid">
+            <div class="kv">
+              <span class="k">{t("overview.status.kernel")}</span>
+              <span class="v">{props.meta ? `${props.meta.kind} ${props.meta.version}` : "-"}</span>
+            </div>
+            <div class="kv">
+              <span class="k">{t("overview.status.mode")}</span>
+              <span class="v">{modeLabel()}</span>
+            </div>
+            <div class="kv">
+              <span class="k">{t("overview.info.memory")}</span>
+              <span class="v">
+                {fmtTotal(memoryInuse())}
+                {memoryLimit() > 0 ? ` / ${fmtTotal(memoryLimit())}` : ""}
+              </span>
+            </div>
+            <div class="kv">
+              <span class="k">{t("overview.info.uptime")}</span>
+              <span class="v">{fmtUptime(uptimeSeconds())}</span>
+            </div>
+            <div class="kv">
+              <span class="k">{t("overview.info.controller")}</span>
+              <span class="v mono">{props.overview ? t("overview.online") : t("overview.offline")}</span>
+            </div>
           </div>
-          <table class="table tags-table">
-            <thead>
-              <tr>
-                <th scope="col">{t("overview.tagsKind")}</th>
-                <th scope="col">{t("overview.tagsTag")}</th>
-                <th scope="col">{t("overview.tagsUp")}</th>
-                <th scope="col">{t("overview.tagsDown")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={props.tags}>
-                {(tag) => (
-                  <tr>
-                    <td>{tag.kind}</td>
-                    <td>{tag.tag}</td>
-                    <td>{fmtTotal(tag.up)}</td>
-                    <td>{fmtTotal(tag.down)}</td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </section>
-      </Show>
-      <section class="panel" aria-labelledby="overview-kernel">
-        <div class="panel-head">
-          <h2 id="overview-kernel">{t("overview.kernelInfo")}</h2>
-        </div>
-        <div class="kv">
-          <span>{t("overview.kernel")}</span>
-          <b>{props.meta?.kind ?? "-"}</b>
-          <span>{t("overview.version")}</span>
-          <b>{props.meta?.version ?? "-"}</b>
-          <span>{t("overview.mode")}</span>
-          <b>{ov()?.mode ?? "-"}</b>
-        </div>
-      </section>
+        </Widget>
+      </div>
     </div>
   );
 }
+
+/** 连接数趋势走向（相对坐标）。 */
+function connPoints(peaks: ConnPeak[]): Array<[number, number]> {
+  const width = 240;
+  const height = 110;
+  const sample = peaks.slice(-60);
+  if (sample.length === 0) return [];
+  const max = Math.max(...sample.map((peak) => peak.n), 1) * 1.35;
+  const step = sample.length > 1 ? width / (sample.length - 1) : width;
+  return sample.map((peak, index) => [
+    Number((index * step).toFixed(1)),
+    Number((height - (peak.n / max) * (height - 12) - 6).toFixed(1)),
+  ]);
+}
+
+function connPolyline(peaks: ConnPeak[]): string {
+  const points = connPoints(peaks);
+  return points
+    .map(([x, y], index) => `${index === 0 ? "M" : "L"}${x},${y}`)
+    .join(" ");
+}
+
+function connArea(peaks: ConnPeak[]): string {
+  const points = connPoints(peaks);
+  if (points.length === 0) return "";
+  const first = points[0];
+  const last = points[points.length - 1];
+  return `M${first[0]},110 L${points.map(([x, y]) => `${x},${y}`).join(" L")} L${last[0]},110 Z`;
+}
+
