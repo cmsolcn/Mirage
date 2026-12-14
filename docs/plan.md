@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P0 完成 / P1 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P1 完成 / P2 进行中） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -31,7 +31,7 @@
 | 里程碑 | 交付物 | 验收方式 | 状态 |
 |---|---|---|---|
 | **P0** | OpenAPI 契约、mihomo mock、`internal/panel` 骨架、`serve` 空壳、`web/` 脚手架、预算脚本 | `make check`、`make web-check`、`serve --mock-core` 可启动 | ✅ 完成（a91f9aa） |
-| **P1** | hub + mihomo 只读（总览/流量/连接/代理/规则/日志）+ SSE + 前端总览/连接/流量 | 单上游流；500 连接渲染预算；mock 集成测试 | 未开始 |
+| **P1** | hub + mihomo 只读（总览/流量/连接/代理/规则/日志）+ SSE + 前端总览/连接/流量 | 单上游流；500 连接渲染预算；mock 集成测试 | ✅ 完成（340143d） |
 | **P2** | 交互操作（关连接/切换/测速/provider/规则禁用/日志级别） | 操作幂等、错误可读、UI 状态一致 | 未开始 |
 | **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | 未开始 |
 | **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | 未开始 |
@@ -559,12 +559,12 @@ Mirage/
 
 > 估时用于排期参考；实际以里程碑验收为准，不为了赶工跳过失败路径测试。
 
-## 10. 下一步（P0 启动，2026-12-14）
+## 10. 下一步（P2 启动，2026-12-14）
 
 1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
-2. P0 先行：文档更新（本提交）→ OpenAPI 契约 → mihomo mock → Go 包骨架 → `serve` 空壳 → `web/` 脚手架与预算脚本。
+2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`，证据见 §11.5）→ 现在进入 P2 交互。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
-4. P0 验收：`make check` 全绿；`mirage serve --mock-core` 可启动并返回 `/api/v1/meta`；`make web-check` 体积门禁可运行。
+4. P2 验收：关连接/代理切换/测速/规则启停/provider 更新四类操作幂等、错误可读；mock + mihomo 沙盒 e2e；操作后 SSE 状态一致；仍保持预算门禁。
 
 ---
 
@@ -627,3 +627,29 @@ $ curl -fsSN http://127.0.0.1:18099/api/v1/events   # retry: 3000 → event: con
 - v0.1.0 tag 仍等 VPS 真机验收，与阶段二并行；`main` 始终可发布。
 - 阶段二新增 `web/` 构建产物不进仓库；`make check` 保持纯 Go 路径，前端由独立 CI job 校验。
 - CHANGELOG 分区：`同步器` / `面板（阶段二）`；版本号 `v0.2.0`。
+
+### 11.5 阶段二进展记录
+
+> 每完成一个 P 在此追加：提交、验收命令、原始输出摘要、已知边界。P0 证据见 §11.2。
+
+**P1 只读面板（2026-12-14，commit `340143d`）**
+
+- 交付：mihomo adapter 只读补全（`startedAt` → meta；日志流）；server 新增 `GET /api/v1/logs`（级别/limit，最近 500 条环形缓冲）与 `connections?search=&limit=`；mock 支持 `NewWithOptions`/`--mock-connections`；前端 uPlot 实时流量图、虚拟滚动连接表（`virtualRange` 纯函数）、代理/规则/日志页；单上游流单测。
+- 验收证据：
+
+```bash
+$ make check                       # 22 包全绿（含 panel 6 包）
+$ (cd web && npm test)             # vitest 2 files / 11 tests passed（format/virtual）
+$ make web-check
+JS 合计 32.2 KB / 上限 120 KB  OK
+CSS 合计 2.2 KB / 上限 15 KB  OK
+$ ./mirage serve --mock-core --mock-connections 500 --listen 127.0.0.1:18095 &
+$ curl -s -o /dev/null -w '%{http_code} %{size_download}B %{time_total}s' \
+    http://127.0.0.1:18095/api/v1/connections
+200 177910B 0.001529s          # 500 连接 payload 178KB / 1.5ms（虚拟化只渲染 ~19 行）
+$ curl -s http://127.0.0.1:18095/api/v1/logs?limit=100   # {"logs":[...]}
+$ curl -sN http://127.0.0.1:18095/api/v1/events          # retry:3000 + memory/log/traffic/connections
+# 真实 mihomo 只读：meta v1.19.34 / proxies 10 / rules 3 / overview mode=rule / SSE traffic+memory
+```
+
+- 已知边界：无认证（P6）；无写操作（P2/P3）；Xray adapter 未接入（P4）；5k/24h 压测在 P7，P1 只验证 500 连接渲染路径。
