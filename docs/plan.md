@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P5 完成 / P6 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P6 完成 / P7 进行中） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -36,7 +36,7 @@
 | **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | ✅ 完成（cc475b8，见 §11.5） |
 | **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | ✅ 完成（`b7d9275`；统计 + 配置下发/重启/回滚 + tag 聚合） |
 | **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | ✅ 完成（`f2bf6a7`；主题/i18n/移动端/可访问性 + 5 个 vitest） |
-| **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | 未开始 |
+| **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | ✅ 完成（`4944968`；auth/CSRF/TOTP/限流/systemd 面板 + install.sh --panel） |
 | **P7** | 性能专项（5k 压测、24h soak、预算门禁） | 全部预算达标 | 未开始 |
 | **P8** | v0.2.0 发布 | 发布 checklist | 未开始 |
 
@@ -559,12 +559,12 @@ Mirage/
 
 > 估时用于排期参考；实际以里程碑验收为准，不为了赶工跳过失败路径测试。
 
-## 10. 下一步（P6 启动，2026-12-14）
+## 10. 下一步（P7 启动，2026-12-14）
 
 1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
-2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`）→ P4 已完成（`b7d9275`）→ P5 已完成（`f2bf6a7`，证据见 §11.5）→ 现在进入 P6（安全运维：auth/TOTP/限流/审计、`mirage-panel.service`、install.sh 扩展）。
+2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`）→ P4 已完成（`b7d9275`）→ P5 已完成（`f2bf6a7`）→ P6 已完成（`4944968`，证据见 §11.5）→ 现在进入 P7（性能专项：5k 压测、24h soak、GC/分配剖析、预算收紧）。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
-4. P6 启动条件：P1–P5 已闭环；只允许新增 `golang.org/x/crypto`（argon2id，AGENTS 白名单）；鉴权默认关闭且只允许本机监听，开启后必须覆盖 API 与 SSE（含 EventSource 的 session/CSRF 策略），并补安全清单与 systemd 沙盒验证。
+4. P7 启动条件：P1–P6 已闭环；压测只用 mock 内核与合成数据（不接触真实环境）；soak 用可控时长并输出 `docs/perf-report.md`；预算回归则阻断并回修，不降低门禁。
 
 ---
 
@@ -583,7 +583,7 @@ Mirage/
 | P3 | mihomo 配置：表单+原文、L1+`-t`、diff、apply/reload、回滚 | 故障注入三场景；坏配置 live 不变；审计落盘 | 4–5d |
 | P4 | Xray v1：gRPC 统计（inbound/outbound/user）、配置校验/应用/重启、降级 | 沙盒 xray-core（v25.x）统计与配置应用；无连接 API 降级提示 | 4–5d |
 | P5 | 主题/i18n（zh/en）/移动端/可访问性 | 移动端可用；对比度检查；主题/语言持久化 | ✅ 2–3d（`f2bf6a7`） |
-| P6 | 认证（argon2id/session/TOTP）、CSRF/限流/审计、`mirage-panel.service`、install.sh 扩展 | 安全清单；安装幂等；systemd 沙箱验证 | 2–3d |
+| P6 | 认证（argon2id/session/TOTP）、CSRF/限流/审计、`mirage-panel.service`、install.sh 扩展 | 安全清单；安装幂等；systemd 沙箱验证 | ✅ 2–3d（`4944968`） |
 | P7 | 5k 压测、24h soak、GC/分配剖析、预算收紧 | 全部预算达标；`docs/perf-report.md` | 2–3d |
 | P8 | v0.2.0：文档/截图/CHANGELOG/Release（amd64+arm64） | 发布 checklist | 1d |
 
@@ -771,3 +771,29 @@ $ curl -s -o /dev/null -w '%{http_code} %{size_download}B' .../api/v1/connection
 ```
 
 - 已知边界：服务端错误文案仍为中文；未引入 axe 自动审计；uPlot 内部 DOM 可访问性有限（以数据表/文本摘要替代）；移动端仅做响应式断点，未做独立触屏手势。
+
+**P6 安全运维（2026-12-14，commit `4944968`）**
+
+- 交付：`internal/panel/auth`（argon2id PHC 密码 + `serve --hash-password`；用户文件 0600 严格校验；内存会话、CSRF token+Origin 双校验、RFC6238 TOTP ±1 窗口（标准库）、登录限流 10/min + 5 次失败锁 5min、结构化审计）；`panel.yaml` 新增 `auth` 段（file/session_ttl/cookie_secure/totp）；`serve` 启动时校验用户文件（失败 65，不静默降级）并装配中间件保护 API/SSE；前端登录页 + App 鉴权门禁（401→登录、Cookie 会话恢复、CSRF 头、退出）；`deploy/mirage-panel.service`（ExecStartPre 强制 panel.yaml + systemd 加固）、`deploy/panel.example.yaml`、`install.sh --panel`（播种 panel.yaml 0600/安装启用/卸载清理）；design §16.10 先行落地。
+- 验收证据：
+
+```bash
+$ make check                                  # Go 全量绿（auth 0.13s 等，gofmt 空）
+$ (cd web && npm test)                        # 16 passed（i18n key 对齐含登录文案）
+$ make web-check                              # JS 41.1/120KB、CSS 3.5/15KB OK
+$ systemd-analyze verify <panel unit 临时副本>  # exit 0
+$ bash -n scripts/install.sh                  # OK
+
+# mock 鉴权 e2e（临时 panel.yaml + 0600 用户文件 + --hash-password 生成哈希）
+$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18121/api/v1/meta            # 401
+$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18121/                      # 200（登录页需要静态资源）
+$ curl -s -c cookies.txt -X POST .../auth/login -d '{"username":"admin","password":"s3cret-pass"}'
+# 200 {"authenticated":true,"csrf_token":"…","user":"admin"}
+$ curl -s -b cookies.txt -o /dev/null -w '%{http_code}' .../api/v1/meta                # 200
+$ curl -s -b cookies.txt -X POST .../auth/logout -o /dev/null -w '%{http_code}'        # 403（缺 CSRF）
+$ curl -s -b cookies.txt -X POST -H "x-csrf-token: <token>" .../auth/logout            # 204
+$ curl -s -b cookies.txt -o /dev/null -w '%{http_code}' .../api/v1/meta                # 401（登出后）
+```
+
+- 安全清单：默认仅 127.0.0.1；开启 auth 后未登录 API 全部 401；CSRF 缺失 403；Origin 不匹配 403；连续失败触发 429/锁定；日志不含密码/token/secret（slog 只记 user/remote/result）；面板配置下发仍走 D15；`mirage-panel.service` 通过 `systemd-analyze verify`。
+- 已知边界：会话表在内存（重启失效，符合单实例模型）；未做只读账号与多用户角色（design §14 item9）；审计日志同时进 slog 与 panel-history/audit.jsonl，未做集中采集；TOTP 无二维码/备份码流程。

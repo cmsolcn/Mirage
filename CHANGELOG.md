@@ -19,6 +19,7 @@
 - 手动真机 E2E：`scripts/e2e-real.sh`（默认关闭 TUN、沙箱目录、含面板不可达故障演练）。
 - 文档：`docs/design.md`、`docs/plan.md`、`AGENTS.md`、`docs/release-checklist.md`、README 用户文档。
 - 开源发布准备：MIT `LICENSE`、GitHub Actions CI（`.github/workflows/ci.yml`）、Go module path `github.com/cmsolcn/mirage`、README 仓库地址/目标平台/许可证说明。
+- 自研面板（阶段二）：Go 单二进制 `mirage serve` + SolidJS 内嵌前端、SSE 单上游流；mihomo 只读/交互/配置安全下发（校验+diff+原子写+重载+回滚+审计）；Xray gRPC 统计/标签流量/配置应用与重启（`xray` build tag）；主题/i18n/移动端/可访问性；**P6 鉴权**：argon2id + 会话 Cookie + CSRF + 可选 TOTP + 登录限流/锁定，`mirage-panel.service` 与 `install.sh --panel`。
 
 ### Fixed
 

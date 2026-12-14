@@ -6,7 +6,7 @@
 
 > 状态：**v0.1.0 候选**（M0–M8 功能完成；本地测试、假环境全链路与错误码矩阵已验证），待目标 VPS（Debian 12 arm64）真机验收后打 `v0.1.0` tag。
 > **2026-12-14 起进入阶段二（v0.2，开发中）**：Mirage 重构为「**面板 + 同步器**」统一项目，新增 `mirage serve` 自研轻量面板（mihomo + Xray），不再依赖 metacubexd。
-> 阶段二进度：**P5 完成 / P6 进行中**（mihomo 面板 P1–P3、Xray 统计/配置下发 P4、主题/中英切换/移动端 P5 已完成；JS 39.8KB gzip）。
+> 阶段二进度：**P6 完成 / P7 进行中**（mihomo 面板 P1–P3、Xray P4、主题/i18n/移动端 P5、鉴权/CSRF/TOTP/限流/systemd 面板 P6 已完成；JS 41.1KB gzip）。
 > 仓库：<https://github.com/cmsolcn/Mirage>；设计事实来源见 [docs/design.md](docs/design.md)，开发计划与发布 gate 见 [docs/plan.md](docs/plan.md)，面板调研记录见 [docs/panel-v2-proposal.md](docs/panel-v2-proposal.md)。
 
 **同步器** `mirage sync` 是 oneshot CLI，由 systemd timer 周期触发，固定流水线：
@@ -123,12 +123,43 @@ sudo systemctl enable --now mirage-sync.timer
 | 日志"属组 mihomo 不存在" | 未安装 mihomo 的用户/组，属组设置被跳过；可创建组或忽略（文件仍为 0640） |
 | 退出 70，日志"回滚失败，需要人工介入" | 按日志提示：`mirage status`、检查 `/var/lib/mirage/last-good.yaml`，必要时手工恢复 live 后 `systemctl restart mihomo` |
 | TUN 不生效 | mihomo unit 需要 `CAP_NET_ADMIN`/`CAP_NET_RAW`（或 root）与 `DeviceAllow=/dev/net/tun`；示例见 `deploy/mihomo.service.example` |
+| 面板 401/403 | 401：未登录或会话过期，检查 `auth.enabled`、Cookie 名 `mirage_session` 与系统时间；403：缺少 `X-CSRF-Token` 或 Origin 不匹配（写操作必须由面板页面发起） |
+| 面板 429 | 登录失败触发了限流（10 次/分钟）或锁定（5 次失败锁 5 分钟，重启服务复位） |
+| 面板 501 | Xray 模式下连接/代理/规则/配置等能力受 gRPC API 限制（design §16.6），属预期降级 |
+| 面板配置 apply 400/500 | 400：内容未通过 JSON 或 `xray run -test` 校验，live 未改动；500 + `rolled_back=true`：重载/探测失败已回滚，看 `panel-history/audit.jsonl` |
+| 面板启动失败"auth.enabled=true 时必须配置 auth.file" | 先按上文生成用户文件并填写 `auth.file` 绝对路径（0600） |
 
 ## 安全
 
 - `sources.yaml` 含 sub-id，`overlay.yaml` 含 controller `secret`：权限 0600、目录 0700，不要提交到版本库。
 - 日志与错误信息对 URL/sub-id 做脱敏，`state.json` 不保存 secret。
 - 建议为服务端单独创建 3x-ui client/sub，不与手机等设备复用。
+- 面板：默认只监听 `127.0.0.1`；对外暴露必须启用 `auth`、走 HTTPS 反代并置 `cookie_secure: true`；panel 用户文件同样 0600，密码只存 argon2id 哈希。
+
+## 面板（阶段二，开发中）
+
+`mirage serve` 是自研轻量面板（SolidJS 前端内嵌在 Go 单二进制里，SSE 单上游流）。**构建时必须先 `make web-build` 再 `make build`**，否则二进制内嵌的是占位页。
+
+```bash
+make web-build                 # 构建前端（Node 仅构建期需要）
+make build                     # 重新链接，把 web/dist 嵌入二进制
+
+# 安装面板 unit（会播种 /etc/mirage/panel.yaml 示例，0600）
+sudo scripts/install.sh --panel --enable
+sudo vi /etc/mirage/panel.yaml # 填 core.controller/secret、config.live_path 等
+
+# 开启鉴权（面板对外暴露前必须；默认只监听 127.0.0.1:8081）
+echo 'your-password' | sudo /opt/mirage/mirage serve --hash-password
+sudo vi /etc/mirage/panel-users.yaml   # 0600：users: [{username: admin, password_hash: "<上一步输出>"}]
+# 把 panel.yaml 的 auth.enabled 改为 true（可选 auth.totp: true + totp_secret）
+sudo systemctl restart mirage-panel.service
+curl -s http://127.0.0.1:8081/api/v1/auth/session   # 未登录返回 401 即正常
+```
+
+- 能力：mihomo 总览/连接/流量/代理/规则/日志/配置（校验+diff+原子写+重载+回滚+审计）；Xray 统计/标签流量/配置校验+应用+重启；交互操作只改内核运行态。
+- 安全（P6）：`auth.enabled=true` 后 API/SSE 全部需要登录；argon2id 密码、`HttpOnly; SameSite=Lax` 会话 Cookie、`X-CSRF-Token` 双校验、可选 TOTP、登录限流与 5 次失败锁定；未配置 `auth.file` 时拒绝启动（不静默降级）。默认仅监听本机，**对外请走 HTTPS 反代并置 `auth.cookie_secure: true`**。
+- 开发模式：`./mirage serve --mock-core --listen 127.0.0.1:8081`（假内核，不需要 mihomo/panel.yaml）；`--hash-password` 从 stdin 读密码生成哈希。
+- 预算与边界见 [docs/design.md §16](docs/design.md)、[docs/plan.md §11](docs/plan.md)。
 
 ## 卸载
 
