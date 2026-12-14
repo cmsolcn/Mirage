@@ -135,90 +135,99 @@ func (s *Server) Close() {
 	}
 }
 
-func (s *Server) pumpTraffic() {
-	ch, err := s.core.TrafficStream(s.ctx)
-	if err != nil {
-		s.logger.Debug("内核不支持流量流", "error", err)
-		return
+const streamRetryDelay = 2 * time.Second
+
+// waitRetry 在重连前等待固定间隔；ctx 取消时返回 false。
+func (s *Server) waitRetry() bool {
+	select {
+	case <-s.ctx.Done():
+		return false
+	case <-time.After(streamRetryDelay):
+		return true
 	}
+}
+
+// pumpStream 维持一条上游流：建立失败或中途断开时按固定间隔重连，
+// 直到 ctx 取消；内核明确不支持（core.ErrUnsupported）时直接退出。
+// 这样 mihomo 重启不会让面板的实时数据永久停止更新（生产运维要求）。
+func pumpStream[T any](s *Server, name string, open func(context.Context) (<-chan T, error), publish func(T)) {
 	for {
-		select {
-		case <-s.ctx.Done():
+		if s.ctx.Err() != nil {
 			return
-		case v, ok := <-ch:
-			if !ok {
+		}
+		ch, err := open(s.ctx)
+		if err != nil {
+			if errors.Is(err, core.ErrUnsupported) {
+				s.logger.Debug("内核不支持"+name+"流", "error", err)
 				return
 			}
-			s.traffic.Publish(v)
+			s.logger.Warn(name+"流建立失败，重试中", "error", err)
+			if !s.waitRetry() {
+				return
+			}
+			continue
+		}
+		closed := false
+		for !closed {
+			select {
+			case <-s.ctx.Done():
+				return
+			case v, ok := <-ch:
+				if !ok {
+					closed = true
+					break
+				}
+				publish(v)
+			}
+		}
+		if s.ctx.Err() != nil {
+			return
+		}
+		s.logger.Warn(name + "流已断开，重连中")
+		if !s.waitRetry() {
+			return
 		}
 	}
+}
+
+func (s *Server) pumpTraffic() {
+	pumpStream(s, "流量", s.core.TrafficStream, func(v core.Traffic) {
+		s.traffic.Publish(v)
+	})
 }
 
 func (s *Server) pumpMemory() {
-	ch, err := s.core.MemoryStream(s.ctx)
-	if err != nil {
-		s.logger.Debug("内核不支持内存流", "error", err)
-		return
-	}
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case v, ok := <-ch:
-			if !ok {
-				return
-			}
-			s.memory.Publish(v)
-		}
-	}
+	pumpStream(s, "内存", s.core.MemoryStream, func(v core.Memory) {
+		s.memory.Publish(v)
+	})
 }
 
 func (s *Server) pumpConnections() {
-	ch, err := s.core.ConnectionsStream(s.ctx, time.Second)
-	if err != nil {
-		s.logger.Debug("内核不支持连接流", "error", err)
-		return
+	open := func(ctx context.Context) (<-chan []core.Connection, error) {
+		return s.core.ConnectionsStream(ctx, time.Second)
 	}
-	for {
-		select {
-		case <-s.ctx.Done():
+	pumpStream(s, "连接", open, func(v []core.Connection) {
+		// 连接快照较大（5k 连接约 1.8MB）：在发布端只序列化一次，
+		// 所有 SSE 订阅者共享同一份字节，避免每客户端重复分配（P7 预算）。
+		payload, err := json.Marshal(struct {
+			Connections []core.Connection `json:"connections"`
+		}{Connections: v})
+		if err != nil {
+			s.logger.Debug("连接快照序列化失败", "error", err)
 			return
-		case v, ok := <-ch:
-			if !ok {
-				return
-			}
-			// 连接快照较大（5k 连接约 1.8MB）：在发布端只序列化一次，
-			// 所有 SSE 订阅者共享同一份字节，避免每客户端重复分配（P7 预算）。
-			payload, err := json.Marshal(struct {
-				Connections []core.Connection `json:"connections"`
-			}{Connections: v})
-			if err != nil {
-				s.logger.Debug("连接快照序列化失败", "error", err)
-				continue
-			}
-			s.conns.Publish(payload)
 		}
-	}
+		s.conns.Publish(payload)
+	})
 }
 
 func (s *Server) pumpLogs() {
-	ch, err := s.core.LogsStream(s.ctx, "info")
-	if err != nil {
-		s.logger.Debug("内核不支持日志流", "error", err)
-		return
+	open := func(ctx context.Context) (<-chan core.LogEntry, error) {
+		return s.core.LogsStream(ctx, "info")
 	}
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case v, ok := <-ch:
-			if !ok {
-				return
-			}
-			s.logs.Publish(v)
-			s.appendLog(v)
-		}
-	}
+	pumpStream(s, "日志", open, func(v core.LogEntry) {
+		s.logs.Publish(v)
+		s.appendLog(v)
+	})
 }
 
 func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
