@@ -5,7 +5,8 @@ export type IconName =
   | "overview" | "connections" | "traffic" | "proxies" | "rules" | "logs" | "config"
   | "sun" | "moon" | "globe" | "logout" | "search" | "refresh" | "close" | "play" | "pause"
   | "up" | "down" | "cpu" | "memory" | "clock" | "shield" | "check" | "alert" | "link"
-  | "gauge" | "server" | "external" | "trash" | "chevron" | "terminal" | "plus" | "device";
+  | "gauge" | "server" | "external" | "trash" | "chevron" | "terminal" | "plus" | "device"
+  | "info" | "chevron-down" | "arrow-up-right" | "filter" | "copy" | "lock" | "users" | "key";
 
 const PATHS: Record<IconName, JSX.Element> = {
   overview: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>,
@@ -41,6 +42,14 @@ const PATHS: Record<IconName, JSX.Element> = {
   terminal: <><path d="m4 7 5 5-5 5" /><path d="M12 17h8" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   device: <><rect x="4" y="4" width="16" height="12" rx="2" /><path d="M8 20h8" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></>,
+  "chevron-down": <path d="m6 9 6 6 6-6" />,
+  "arrow-up-right": <><path d="M7 17 17 7" /><path d="M8 7h9v9" /></>,
+  filter: <><path d="M4 5h16l-6.5 8v5.5L10 21v-8L4 5Z" /></>,
+  copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></>,
+  lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
+  users: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.6" /><path d="M15.5 20a4.5 4.5 0 0 1 6.5-4" /></>,
+  key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 4l3 3M14 6l3 3" /></>,
 };
 
 export default function Icon(props: { name: IconName; size?: number; class?: string }) {

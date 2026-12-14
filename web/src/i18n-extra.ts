@@ -45,6 +45,11 @@ export const EXTRA_ZH: Record<string, string> = {
   "overview.network.tcp": "TCP",
   "overview.network.udp": "UDP",
   "overview.network.other": "其他",
+  "dialog.cancel": "取消",
+  "dialog.confirm": "确定",
+  "connections.dialogCloseAll": "关闭全部连接？",
+  "connections.closedOne": "已关闭连接",
+  "connections.closedAll": "已关闭全部连接",
 };
 
 export const EXTRA_EN: Record<string, string> = {
@@ -93,4 +98,9 @@ export const EXTRA_EN: Record<string, string> = {
   "overview.network.tcp": "TCP",
   "overview.network.udp": "UDP",
   "overview.network.other": "Other",
+  "dialog.cancel": "Cancel",
+  "dialog.confirm": "Confirm",
+  "connections.dialogCloseAll": "Close all connections?",
+  "connections.closedOne": "Connection closed",
+  "connections.closedAll": "All connections closed",
 };

@@ -1,3 +1,4 @@
+import { ToastHost } from "./components/ui";
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   api,
@@ -248,6 +249,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
         </div>
       </header>
 
+      <ToastHost />
       <Show when={error()}>
         <div class="error-banner" role="alert">
           {error()}

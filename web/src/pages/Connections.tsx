@@ -3,6 +3,7 @@ import { api } from "../api";
 import { t } from "../i18n";
 import { fmtAge, fmtClock, ruleZh } from "../format";
 import { virtualRange } from "../virtual";
+import { Dialog, toast } from "../components/ui";
 import type { Connection } from "../api";
 
 const ROW_HEIGHT = 40;
@@ -27,6 +28,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
   const [hidden, setHidden] = createSignal<Set<string>>(new Set());
   const [hideAll, setHideAll] = createSignal(false);
   const [error, setError] = createSignal("");
+  const [confirming, setConfirming] = createSignal(false);
 
   const visible = createMemo(() => {
     if (hideAll()) return [];
@@ -61,19 +63,22 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
       const next = new Set(hidden());
       next.add(id);
       setHidden(next);
+      toast(t("connections.closedOne"), "ok");
     } catch (e: unknown) {
       setError(String(e));
     }
   };
 
   const closeAll = async () => {
-    if (!window.confirm(t("connections.confirmCloseAll"))) return;
     setError("");
     try {
       await api.closeAllConnections();
       setHideAll(true);
+      setConfirming(false);
+      toast(t("connections.closedAll"), "ok");
     } catch (e: unknown) {
       setError(String(e));
+      toast(String(e), "danger");
     }
   };
 
@@ -87,7 +92,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
           <h2>{t("connections.title")}</h2>
           <div class="toolbar-inline">
             <span class="muted">{t("connections.count", { n: filtered().length })}</span>
-            <button class="btn btn-xs btn-danger" onClick={closeAll}>
+            <button class="btn btn-xs btn-danger" onClick={() => setConfirming(true)}>
               {t("connections.closeAll")}
             </button>
           </div>
@@ -145,6 +150,17 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
           </div>
         </div>
       </section>
+      <Dialog
+        open={confirming()}
+        title={t("connections.dialogCloseAll")}
+        confirmLabel={t("connections.closeAll")}
+        cancelLabel={t("dialog.cancel")}
+        danger
+        onCancel={() => setConfirming(false)}
+        onConfirm={closeAll}
+      >
+        <p>{t("connections.confirmCloseAll")}</p>
+      </Dialog>
     </div>
   );
 }

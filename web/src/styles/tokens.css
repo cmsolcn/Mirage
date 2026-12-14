@@ -1,4 +1,5 @@
-/* 语义 design tokens —— 参考 Cloudflare Kumo 的 token 体系（surface / text / line / status）。
+/* 语义 design tokens —— 对齐 Cloudflare Kumo 的语义层级（canvas/base/elevated/recessed/tint/line/hairline），
+ * 品牌保留 Mirage 橙（登记差异见 docs/kumo-reference.md §4）。
  * 亮暗两套；组件只消费语义变量，不硬编码颜色。
  * 注意：本文件在 style.css 之后加载，用于覆盖旧变量并引入新 token。
  */
@@ -6,49 +7,61 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* 表面层级：base → elevated → recessed */
-  --surface-base: #0e1014;
-  --surface-elevated: #15181e;
-  --surface-recessed: #0a0c0f;
-  --surface-overlay: #1b1f27;
+  /* 表面层级：canvas（页面底）→ base（卡片）→ elevated（次层）→ recessed（凹槽）→ tint（悬停/选中底） */
+  --surface-canvas: #191919;
+  --surface-base: #2b2b2b;
+  --surface-elevated: #1f1f1f;
+  --surface-recessed: #262626;
+  --surface-tint: #3d3d3d;
+  --surface-overlay: #3d3d3d;
+  --surface-control: #333333;
+  --surface-interact: #5f5f5f;
+  --fill: #3d3d3d;
+  --fill-hover: #4f4f4f;
 
   /* 文本 */
-  --text-default: #e8ecf2;
-  --text-muted: #97a1b0;
-  --text-subtle: #6b7686;
-  --text-inverse: #14171c;
+  --text-default: #f2f2f2;
+  --text-strong: #fbfbfb;
+  --text-muted: #a8a8a8;
+  --text-subtle: #8f8f8f;
+  --text-inactive: #6b6b6b;
+  --text-placeholder: #7a7a7a;
+  --text-inverse: #191919;
 
   /* 线条 */
-  --line: #262c36;
-  --line-hairline: #1d222a;
+  --line: #525252;
+  --line-hairline: #3d3d3d;
 
-  /* 品牌（Cloudflare 橙） */
+  /* 品牌（Mirage 橙；Kumo 默认蓝作为 info/link） */
   --brand: #f6821f;
   --brand-hover: #ff9a3d;
   --brand-fg: #1a0f04;
-  --brand-soft: rgba(246, 130, 31, 0.14);
+  --brand-soft: rgba(246, 130, 31, 0.16);
+  --link: #7ba7ff;
+  --info: #7ba7ff;
 
   /* 状态 */
   --up: #2dd4a7;
-  --down: #4f9cf7;
+  --down: #60a5fa;
   --memory: #a78bfa;
   --ping-good: #34d399;
   --ping-mid: #fbbf24;
   --ping-bad: #f87171;
   --warn: #fbbf24;
-  --danger: #ef4444;
-  --ok: #22c55e;
+  --danger: #f87171;
+  --ok: #34d399;
 
   /* 控件 */
-  --control-bg: #10141a;
-  --control-border: #2a313c;
-  --control-hover: #1a2029;
+  --control-bg: var(--surface-control);
+  --control-border: var(--line);
+  --control-hover: var(--surface-tint);
 
-  /* 圆角 / 间距 / 字号 */
+  /* 圆角 / 间距 / 字号（Kumo: sm 4 / md 6 / lg 8 / xl 12） */
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 9px;
-  --radius-lg: 12px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
   --radius-full: 999px;
   --space-1: 4px;
   --space-2: 8px;
@@ -61,51 +74,72 @@
   --fs-title: 14px;
   --fs-h2: 16px;
   --fs-h1: 18px;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+
+  /* 阴影（Kumo shadow-edge / shadow-drop 组合） */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.4);
 
   /* 图表 */
-  --chart-grid: rgba(148, 163, 184, 0.14);
-  --chart-axis: rgba(148, 163, 184, 0.55);
+  --chart-grid: rgba(255, 255, 255, 0.1);
+  --chart-axis: rgba(255, 255, 255, 0.42);
   --chart-up: var(--up);
   --chart-down: var(--down);
   --chart-memory: var(--memory);
 
   /* 兼容旧变量（逐步收敛） */
-  --bg: var(--surface-base);
+  --bg: var(--surface-canvas);
   --bg-soft: var(--surface-recessed);
-  --panel: var(--surface-elevated);
-  --panel-2: var(--surface-overlay);
+  --panel: var(--surface-base);
+  --panel-2: var(--surface-elevated);
+  --card: var(--surface-base);
   --border: var(--line);
   --text: var(--text-default);
   --muted: var(--text-muted);
+  --muted-fg: var(--text-subtle);
   --accent: var(--brand);
   --green: var(--up);
   --red: var(--danger);
   --yellow: var(--ping-mid);
   --code-bg: var(--surface-recessed);
   --shadow: var(--shadow-card);
+  --radius: var(--radius-lg);
+  --hover-bg: var(--surface-tint);
+  --danger-bg: rgba(248, 113, 113, 0.14);
+  --danger-fg: var(--danger);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --surface-base: #f6f7f9;
-  --surface-elevated: #ffffff;
-  --surface-recessed: #eef0f4;
-  --surface-overlay: #ffffff;
+  --surface-canvas: #fbfbfb;
+  --surface-base: #ffffff;
+  --surface-elevated: #fafafa;
+  --surface-recessed: #f4f4f4;
+  --surface-tint: #f5f5f5;
+  --surface-overlay: #f9f9f9;
+  --surface-control: #ffffff;
+  --surface-interact: #dedede;
+  --fill: #ebebeb;
+  --fill-hover: #f5f5f5;
 
-  --text-default: #171a1f;
-  --text-muted: #5b6573;
-  --text-subtle: #7c8695;
+  --text-default: #262626;
+  --text-strong: #171717;
+  --text-muted: #6b6b6b;
+  --text-subtle: #8a8a8a;
+  --text-inactive: #b0b0b0;
+  --text-placeholder: #a3a3a3;
   --text-inverse: #ffffff;
 
-  --line: #dde1e8;
-  --line-hairline: #e8ebf0;
+  --line: rgba(10, 10, 10, 0.12);
+  --line-hairline: #efefef;
 
   --brand: #e4660f;
   --brand-hover: #c9570a;
   --brand-fg: #ffffff;
   --brand-soft: rgba(228, 102, 15, 0.1);
+  --link: #2563eb;
+  --info: #2563eb;
 
   --up: #0b9e73;
   --down: #2563eb;
@@ -118,8 +152,16 @@
   --ok: #15803d;
 
   --control-bg: #ffffff;
-  --control-border: #cfd6e0;
-  --control-hover: #f1f3f7;
+  --control-border: var(--line);
+  --control-hover: #f7f7f7;
 
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.03);
+  --shadow-pop: 0 8px 24px rgba(15, 23, 42, 0.12);
+
+  --chart-grid: rgba(15, 23, 42, 0.08);
+  --chart-axis: rgba(15, 23, 42, 0.38);
+
+  --danger-bg: rgba(220, 38, 38, 0.1);
+  --danger-fg: var(--danger);
 }

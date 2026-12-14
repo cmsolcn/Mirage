@@ -126,18 +126,18 @@ export function TrafficChart(props: { points: TrafficPoint[]; height?: number; w
     const now = Math.floor(Date.now() / 1000);
     const from = now - windowSec();
     const points = props.points.filter((point) => point.t >= from && point.t <= now + 1);
-    if (points.length === 0) {
-      return { data: [[now - 1, now], [0, 0], [0, 0]], max: 0 };
-    }
-    if (points.length === 1) {
-      return {
-        data: [[points[0].t - 1, points[0].t], [points[0].up, points[0].up], [points[0].down, points[0].down]],
-        max: Math.max(points[0].up, points[0].down),
-      };
+    // 始终把 x 轴铺满 [from, now] 窗口，避免数据点稀疏时刻度按数据范围计算而变成 1s 一格。
+    const xs = [from, ...points.map((point) => point.t)];
+    const upSeries = [points[0]?.up ?? 0, ...points.map((point) => point.up)];
+    const downSeries = [points[0]?.down ?? 0, ...points.map((point) => point.down)];
+    if (xs[xs.length - 1] < now) {
+      xs.push(now);
+      upSeries.push(upSeries[upSeries.length - 1]);
+      downSeries.push(downSeries[downSeries.length - 1]);
     }
     return {
-      data: [points.map((point) => point.t), points.map((point) => point.up), points.map((point) => point.down)],
-      max: Math.max(...points.map((point) => Math.max(point.up, point.down))),
+      data: [xs, upSeries, downSeries],
+      max: Math.max(...points.map((point) => Math.max(point.up, point.down)), 0),
     };
   };
 
@@ -152,6 +152,10 @@ export function TrafficChart(props: { points: TrafficPoint[]; height?: number; w
     const width = host.clientWidth || 600;
     const options = baseOptions(width, height(), (values) => values.map(rateLabel));
     options.axes![1].splits = (_u, _axis, min, max) => rateSplits(min, max);
+    options.scales!.x.range = () => {
+      const now = Date.now() / 1000;
+      return [now - windowSec(), now];
+    };
     const current = buildData();
     (options.scales!.y as uPlot.Scale).range = () => [0, Math.max(1024, current.max * 1.25)];
     const upColor = cssVar("--up", "#2dd4a7");
@@ -219,9 +223,14 @@ export function MemoryChart(props: { points: MemoryPoint[]; height?: number; lim
     const now = Math.floor(Date.now() / 1000);
     const points = props.points.filter((point) => point.t >= now - 300);
     const max = Math.max(...props.points.map((point) => point.inuse), 0);
-    if (points.length === 0) return { data: [[now - 1, now], [0, 0]], max };
-    if (points.length === 1) return { data: [[points[0].t - 1, points[0].t], [points[0].inuse, points[0].inuse]], max };
-    return { data: [points.map((point) => point.t), points.map((point) => point.inuse)], max };
+    const from = now - 300;
+    const xs = [from, ...points.map((point) => point.t)];
+    const series = [points[0]?.inuse ?? 0, ...points.map((point) => point.inuse)];
+    if (xs[xs.length - 1] < now) {
+      xs.push(now);
+      series.push(series[series.length - 1]);
+    }
+    return { data: [xs, series], max };
   };
 
   const rangeMax = () => (props.limit > 0 ? props.limit : Math.max(buildData().max * 1.3, 64 * 1024 * 1024));
@@ -230,6 +239,10 @@ export function MemoryChart(props: { points: MemoryPoint[]; height?: number; lim
     const width = host.clientWidth || 400;
     const options = baseOptions(width, height(), (values) => values.map(byteLabel));
     options.axes![1].splits = (_u, _axis, min, max) => byteSplits(min, max);
+    options.scales!.x.range = () => {
+      const now = Date.now() / 1000;
+      return [now - 300, now];
+    };
     (options.scales!.y as uPlot.Scale).range = () => [0, rangeMax()];
     const memoryColor = cssVar("--memory", "#a78bfa");
     chart = new uPlot(

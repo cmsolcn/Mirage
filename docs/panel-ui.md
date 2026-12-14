@@ -163,3 +163,38 @@
 
 - B：连接/代理/规则/日志/配置五页迁移到新组件（状态徽标、工具栏、空态、危险操作确认、Provider 区块、diff 双栏、原文编辑器与审计）；连接页虚拟表格保留。
 - C：细节与验收（亮暗、移动端、键盘/对比度、体积/堆复测、真机部署回归）。
+
+## 9. Kumo 参考落地（2026-12-14 第二轮）
+
+按 [website-rebuild-skill](https://github.com/boyang-hu/website-rebuild-skill) 的取证方法，把开源 `@cloudflare/kumo@2.20.0`（MIT）当作规格书提取 token 与组件配方，登记差异后移植到 SolidJS（不克隆站点、不引入 Tailwind/React）。完整取证记录见 [`kumo-reference.md`](kumo-reference.md)。
+
+### 9.1 token 重做
+
+- `web/src/styles/tokens.css` 按 Kumo 语义层级重写：canvas → base → elevated → recessed → tint / overlay / control / interact / fill / fill-hover；line 与 hairline 分档；focus/shadow-edge/shadow-drop；圆角对齐 4/6/8/10/12；新增 `--text-strong/subtle/inactive/placeholder`、`--info/--link`（Kumo 蓝）与阴影档位。
+- 品牌保留 Mirage 橙 `#f6821f`（登记差异，见 `kumo-reference.md §4`）；亮暗两套独立取值，旧变量（`--bg/--panel/--muted/...`）保留兼容别名，页面无需一次性改类名。
+
+### 9.2 组件与交互
+
+- 新增 `web/src/components/ui` 组件：`Input`/`Select`/`Switch`/`Tooltip`/`Dialog`/`Toast`（`toast()` + `<ToastHost/>`）/`Skeleton`，并补齐 `info/chevron-down/arrow-up-right/filter/copy/lock/users/key` 图标。
+- 连接页「关闭全部」由 `window.confirm` 改为 Kumo 风格 `Dialog`（遮罩 82% + Esc/点遮罩关闭 + 危险确认按钮），成功/失败用 Toast 反馈。
+- 顶部导航改为 Kumo segmented tabs（凹槽容器 + 选中 pill + hairline 描边），头部品牌收敛为单行；表格/按钮/输入/徽章全部按 Kumo 配方重绘（`ui.css` 末尾「Kumo 对齐覆盖层」）。
+
+### 9.3 图表与验证
+
+- 修复图表 x 轴按数据范围取刻度导致的 1 秒重复标签：始终铺满 120s/300s 窗口，时间刻度按 30s/60s 对齐（`charts.tsx`）。
+- 预算：JS 51.6KB gzip、CSS 8.4KB gzip（上限 120/15）；浏览器堆 2.9MiB@120 连接；`make check`、`make web-check`、vitest 全绿。
+- 截图（1440×1000，mock 内核）：`docs/screenshots/kumo-fidelity/{overview-light,overview-dark,connections-dark,config-dark}.png`。
+
+### 9.4 有意差异（与 Kumo 的对照）
+
+| 项 | Kumo | 本面板 |
+|---|---|---|
+| 品牌色 | 蓝 | 橙（保留识别色；蓝作 info/link） |
+| 技术栈 | React + Tailwind v4 | SolidJS + 语义 CSS 变量 |
+| 图标 | @phosphor-icons/react | 内联 SVG（无依赖） |
+| 主题 | light-dark() 自动 | auto/light/dark 三态（localStorage） |
+
+### 9.5 后续（Sprint B/C）
+
+- Sprint B：连接/代理/规则/日志/配置五页按新组件迁移（工具栏/表格/空态/开关/对话框），补移动端与键盘操作验收。
+- Sprint C：亮暗两套逐页截图对比 Kumo 规范、可访问性检查（对比度/焦点顺序）、预算与堆回归。

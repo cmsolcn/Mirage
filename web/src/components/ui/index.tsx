@@ -1,5 +1,5 @@
 import type { JSX } from "solid-js";
-import { For, Show } from "solid-js";
+import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import Icon, { type IconName } from "./Icon";
 
 /** 基础按钮：variant=default|brand|ghost|danger。 */
@@ -127,3 +127,157 @@ export function MiniList(props: { children: JSX.Element }) {
 
 export { Icon, For };
 export type { IconName };
+
+/* ==========================================================================
+ * Kumo 对齐组件补充（2026-12-14）：Input / Select / Switch / Tooltip / Dialog / Toast / Skeleton
+ * 视觉规则见 docs/kumo-reference.md §3；均为无依赖的 Solid 组件。
+ * ========================================================================== */
+
+/** 文本输入（受控）。 */
+export function Input(props: {
+  value: string;
+  placeholder?: string;
+  size?: "md" | "sm";
+  type?: string;
+  invalid?: boolean;
+  disabled?: boolean;
+  ariaLabel?: string;
+  onInput?: (value: string) => void;
+  onEnter?: () => void;
+}) {
+  return (
+    <input
+      type={props.type ?? "text"}
+      class={`input${props.size === "sm" ? " input-sm" : ""}`}
+      value={props.value}
+      placeholder={props.placeholder}
+      disabled={props.disabled}
+      aria-label={props.ariaLabel ?? props.placeholder}
+      aria-invalid={props.invalid ? "true" : undefined}
+      onInput={(e) => props.onInput?.(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") props.onEnter?.();
+      }}
+    />
+  );
+}
+
+/** 下拉选择（Kumo Select 配方）。 */
+export function Select(props: {
+  value: string;
+  options: { value: string; label: string }[];
+  size?: "md" | "sm";
+  disabled?: boolean;
+  ariaLabel?: string;
+  onChange?: (value: string) => void;
+}) {
+  return (
+    <select
+      class={`input${props.size === "sm" ? " input-sm" : ""}`}
+      value={props.value}
+      disabled={props.disabled}
+      aria-label={props.ariaLabel}
+      onChange={(e) => props.onChange?.(e.currentTarget.value)}
+    >
+      <For each={props.options}>{(option) => <option value={option.value}>{option.label}</option>}</For>
+    </select>
+  );
+}
+
+/** 开关（Kumo Switch：圆角轨道 + 滑块）。 */
+export function Switch(props: { checked: boolean; label?: string; disabled?: boolean; onChange?: (checked: boolean) => void }) {
+  return (
+    <label class="switch">
+      <input
+        type="checkbox"
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={(e) => props.onChange?.(e.currentTarget.checked)}
+      />
+      <Show when={props.label}>{props.label}</Show>
+    </label>
+  );
+}
+
+/** 轻量 Tooltip：hover/focus 显示（无 JS 定位，适合行内短提示）。 */
+export function Tooltip(props: { label: string; children: JSX.Element }) {
+  return (
+    <span class="tooltip-wrap" tabindex="0">
+      {props.children}
+      <span class="tooltip" role="tooltip">
+        {props.label}
+      </span>
+    </span>
+  );
+}
+
+/** 确认对话框（Kumo Dialog 的遮罩/面板/按钮排布）。 */
+export function Dialog(props: {
+  open: boolean;
+  title: string;
+  children?: JSX.Element;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  busy?: boolean;
+  onCancel?: () => void;
+  onConfirm?: () => void;
+}) {
+  onMount(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && props.open) props.onCancel?.();
+    };
+    window.addEventListener("keydown", onKey);
+    onCleanup(() => window.removeEventListener("keydown", onKey));
+  });
+  return (
+    <Show when={props.open}>
+      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && props.onCancel?.()}>
+        <div class="dialog" role="dialog" aria-modal="true" aria-label={props.title}>
+          <h3>{props.title}</h3>
+          <div class="dialog-body">{props.children}</div>
+          <div class="dialog-actions">
+            <Button variant="ghost" size="sm" onClick={props.onCancel}>
+              {props.cancelLabel ?? "取消"}
+            </Button>
+            <Button variant={props.danger ? "danger" : "brand"} size="sm" disabled={props.busy} onClick={props.onConfirm}>
+              {props.confirmLabel ?? "确定"}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Show>
+  );
+}
+
+/** 全局轻量 Toast（模块级信号 + 自动消失）。 */
+export type ToastTone = "default" | "ok" | "danger";
+interface ToastItem {
+  id: number;
+  message: string;
+  tone: ToastTone;
+}
+
+const [toasts, setToasts] = createSignal<ToastItem[]>([]);
+let toastSeq = 0;
+
+/** 显示一条 3.2s 自动消失的提示。 */
+export function toast(message: string, tone: ToastTone = "default") {
+  const id = ++toastSeq;
+  setToasts([...toasts(), { id, message, tone }]);
+  window.setTimeout(() => setToasts(toasts().filter((t) => t.id !== id)), 3200);
+}
+
+/** 挂在应用根部的 Toast 容器。 */
+export function ToastHost() {
+  return (
+    <div class="toast-stack" aria-live="polite">
+      <For each={toasts()}>{(item) => <div class={`toast ${item.tone}`}>{item.message}</div>}</For>
+    </div>
+  );
+}
+
+/** 骨架占位。 */
+export function Skeleton(props: { width?: string; height?: string }) {
+  return <span class="skeleton" style={`width:${props.width ?? "100%"};height:${props.height ?? "12px"};display:block`} />;
+}

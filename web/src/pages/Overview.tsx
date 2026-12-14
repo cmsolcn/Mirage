@@ -309,7 +309,7 @@ export default function OverviewPage(props: {
         <Show when={!isXray()}>
           <Widget title={t("overview.latency.title")} hint={egress() || "-"} span={4}>
             <div class="latency" classList={{ good: latencyTone() === "good", mid: latencyTone() === "mid", bad: latencyTone() === "bad" }}>
-              <span style="font-size:26px;font-weight:650">
+              <span style={`font-size:${delay() > 0 ? "26px" : "14px"};font-weight:${delay() > 0 ? 650 : 500};opacity:${delay() > 0 ? 1 : 0.8}`}>
                 {delay() > 0 ? `${delay()} ms` : t("overview.latency.none")}
               </span>
             </div>

@@ -60,6 +60,16 @@ if (locale) {
     { expression: `localStorage.setItem("mirage.locale", ${JSON.stringify(locale)})` },
     sessionId
   );
+}
+const theme = process.env.SHOT_THEME;
+if (theme) {
+  await send(
+    "Runtime.evaluate",
+    { expression: `localStorage.setItem("mirage.theme", ${JSON.stringify(theme)})` },
+    sessionId
+  );
+}
+if (locale || theme) {
   await send("Page.reload", {}, sessionId);
 }
 await sleep(4000);

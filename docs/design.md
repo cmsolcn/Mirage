@@ -1084,6 +1084,10 @@ P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
 - **预算**：P5 完成后首屏 JS gzip 39.8KB（≤120KB）、CSS 3.3KB（≤15KB）；未新增 npm 依赖（theme/i18n 自研）；新增 5 个 vitest 用例（i18n 3 + theme 2），合计 16 passed。
 - **边界**：服务端返回的错误文案仍为中文（P6/P8 可按需要扩展）；未引入自动化 axe 审计（P7 性能/质量专项可选）；uPlot 图表内部 DOM 的可访问性有限，以数据表/文本摘要作为替代信息。
 
+### 16.9.1 UI 参考落地（2026-12-14 复核）
+
+> 按 `@cloudflare/kumo@2.20.0`（MIT）取证，重做语义 token（canvas/base/elevated/recessed/tint、line/hairline、focus、阴影档位、圆角 4/6/8/10/12）与组件配方（按钮/输入/徽章/表格/segmented tabs/dialog/switch/tooltip/toast/empty），登记差异（保留 Mirage 橙品牌、SolidJS+CSS 变量替代 Tailwind/React、内联 SVG 图标）。取证记录见 `docs/kumo-reference.md`，落地与截图见 `docs/panel-ui.md §9`，页面在 `web/src/styles/{tokens,ui}.css` 与 `web/src/components/ui/`。
+
 ### 16.10 安全运维（P6 落地）
 
 目标：面板具备可上线的最小安全能力；默认保持"仅本机、无需登录"的开发体验，开启鉴权后 API/SSE/静态资源行为明确。
