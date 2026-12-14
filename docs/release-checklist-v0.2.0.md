@@ -1,0 +1,53 @@
+# v0.2.0 发布清单（阶段二 P8）
+
+> 对照 [plan §11.5](plan.md) 与 [design §16](design.md#16-统一面板阶段二) 的发布要求。
+> 状态：✅ 已满足 / ⏳ 待用户环境或确认 / ❌ 未开始。目标机：**Debian 12 arm64**（用户环境）。
+
+## Gate 对照
+
+| # | Gate 项 | 状态 | 证据 / 说明 |
+|---|---|---|---|
+| 1 | `make check` 全绿（build/vet/test/gofmt，含 `-tags xray`） | ✅ | 2026-12-14：全部包通过；`go vet -tags xray ./...` 通过；`gofmt -l` 空；`make check` 无警告 |
+| 2 | 前端构建与体积门禁 | ✅ | `make web-check`：JS gzip ≈42.2KB（预算 120KB）、CSS gzip ≈3.6KB（预算 15KB）；vitest 16 passed |
+| 3 | 性能预算（5k 连接 / SSE 放大 / soak） | ✅ 开发机 / ⏳ 目标机 | 修复订阅者逐 marshal 后峰值 RSS 99–114MB → 23–41MB、CPU ~8%；120–300s soak 无泄漏趋势；**24h soak 与浏览器 JS 堆 ≤25MB@500 连接待目标机执行**（步骤见 [perf-report.md](perf-report.md)） |
+| 4 | 鉴权与安全默认值 | ✅ | 未启用鉴权时日志 WARN 仅本机；argon2id/会话/CSRF/Origin/TOTP/限流/锁定/审计单测与 e2e（401/403/204/429）通过；安全响应头 nosniff/frame/deny/referrer/CSP |
+| 5 | 配置安全下发（mihomo + Xray） | ✅ 沙箱 | 坏配置 400 且 live 不变；重启/探测失败 500 `rolled_back=true`（恢复备份并重启）；回滚失败提示人工；审计 recorded |
+| 6 | `systemd-analyze verify`（sync/panel/mihomo 示例） | ✅ | 临时副本替换 ExecStart 路径后 verify exit 0 |
+| 7 | 日志/state/ps/仓库无凭据 | ✅ | 冒烟 `grep -i secret` 通过；`git log -p --all` 扫描真实 IP/UUID/pbk/sub-id 无命中；state.json 无 secret；`.gitignore` 排除输入与 `dist/` |
+| 8 | 文档 | ✅ | README（安装/面板/鉴权/故障排查）、design §16/§16.1–§16.11、plan §11.5、CHANGELOG、[v0.2.0 发布说明](release-notes-v0.2.0.md)、[性能报告](perf-report.md)、本清单 |
+| 9 | 发布产物（amd64+arm64） | ✅ 本地 / ⏳ 上传 | `make release` 产出 4 个静态二进制 + `dist/SHA256SUMS`（版本 `0.2.0`、commit 3f5fb56）；arm64 已用 `qemu-aarch64 version` 冒烟；**GitHub Release 附件待上传** |
+| 10 | 截图 | 🟡 登录页 ✅ / 仪表盘 ⏳ | [登录页](screenshots/panel-login.png) 为真实截图；开发机无头 Chromium 在 uPlot 仪表盘页面挂起（疑似图表生命周期），仪表盘截图建议用真实浏览器补拍，不编造 |
+| 11 | 真机验收（POC-4/POC-5） | ⏳ 待用户 | 同 v0.1.0：Debian 12 arm64 上 `scripts/e2e-real.sh`（含 TUN 冒烟、安装/重启/timer、故障演练），结果回填 [design §12.5/§12.7](design.md) 与本清单 |
+| 12 | tag 与 GitHub Release | ⏳ 待用户确认 | 见「版本关系」与「发布步骤」 |
+
+## 版本关系（v0.1.0 / v0.2.0）
+
+- `v0.1.0` 原计划在 VPS 真机验收后打 tag，但随后进入阶段二统一重构；**未单独发布**。
+- 首个发布版本定为 **`v0.2.0`**，包含全部同步器能力（原 v0.1 范围）+ 面板。`CHANGELOG` 保留两节，`v0.1.0` 不再单独打 tag。
+- 若用户坚持保留 v0.1 语义，可在同一提交打 `v0.1.0` 与 `v0.2.0` 两个 annotated tag；默认建议只打 `v0.2.0`。
+
+## 发布步骤（待用户确认后执行）
+
+```bash
+# 1) 完整检查
+make check && make web-check
+bash -n scripts/install.sh scripts/e2e-real.sh
+
+# 2) 构建产物并校验
+make release
+sha256sum -c dist/SHA256SUMS
+./dist/mirage-linux-amd64 version   # mirage 0.2.0 (...)
+
+# 3) 打 tag（annotated）并推送
+git tag -a v0.2.0 -m 'Mirage v0.2.0 — 统一项目（面板 + 同步器）'
+git push origin v0.2.0
+
+# 4) GitHub Release
+#   正文：docs/release-notes-v0.2.0.md；附件：dist/ 下 4 个二进制 + SHA256SUMS
+#   真机验收与 24h soak 结果回填本清单后再正式公告
+```
+
+## 回滚计划
+
+- 发布后发现问题：`git revert` 相关提交并递增 `0.2.1`；已打 tag 的历史不改写（AGENTS §6）。
+- 面板故障不影响同步器：`systemctl stop mirage-panel` 即可回到纯 sync 模式；配置下发失败时 live 由 last-good 回滚保护。

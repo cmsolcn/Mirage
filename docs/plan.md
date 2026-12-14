@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P7 完成 / P8 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P7 完成 / P8 发布产物就绪，tag/真机/24h 待用户） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -38,7 +38,7 @@
 | **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | ✅ 完成（`f2bf6a7`；主题/i18n/移动端/可访问性 + 5 个 vitest） |
 | **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | ✅ 完成（`4944968`；auth/CSRF/TOTP/限流/systemd 面板 + install.sh --panel） |
 | **P7** | 性能专项（5k 压测、soak、预算门禁） | 全部预算达标；24h 长跑列入 P8 发布清单 | ✅（`04a80a7`，见 §11.5） |
-| **P8** | v0.2.0 发布 | 发布 checklist | 未开始 |
+| **P8** | v0.2.0 发布 | 发布 checklist | 🟡 产物与文档就绪（见 §11.5 P8；tag/真机/24h 待用户） |
 
 > 阶段二详情与 P0 任务清单见 **§11**；设计决策见 design §16（D12–D16）。
 
@@ -564,7 +564,8 @@ Mirage/
 1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
 2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`）→ P4 已完成（`b7d9275`）→ P5 已完成（`f2bf6a7`）→ P6 已完成（`4944968`）→ P7 已完成（见 §11.5 P7 证据）→ 现在进入 P8（v0.2.0 发布：发布清单/截图/CHANGELOG/Release amd64+arm64）。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
-4. P8 启动条件：P0–P7 已闭环；`docs/perf-report.md` 已输出；发布前跑完整预算门禁与 `make check`；24h soak 与浏览器堆测量在目标机执行并回填发布清单；预算回归则阻断并回修，不降低门禁。
+4. P8 当前状态（2026-12-14）：`make release` 已产出 linux/amd64+arm64（普通与 xray）二进制与 `dist/SHA256SUMS`；[v0.2.0 发布说明](release-notes-v0.2.0.md)/[发布清单](release-checklist-v0.2.0.md)/CHANGELOG/本证据块已就绪；登录页真实截图已入库。
+5. P8 剩余（需用户/目标机）：①**24h soak 与浏览器 JS 堆 ≤25MB@500 连接**在目标机执行并回填清单；②仪表盘截图用真实浏览器补拍（开发机无头 Chromium 在 uPlot 页面挂起）；③VPS 真机验收（POC-4/POC-5、安装/重启/timer，同 v0.1 §7.2）；④确认后打 `v0.2.0` tag 并发 GitHub Release（`v0.1.0` 不单独发布，见发布清单「版本关系」）。
 
 ---
 
@@ -818,3 +819,24 @@ $ bash scripts/perf.sh --connections 5000 --duration 10 --soak 300
 - 预算判定：后端 RSS@5k ≤80MB ✅；首屏 JS/CSS gzip ✅；24h soak 与浏览器 JS 堆 ≤25MB@500 需真实浏览器/目标机，列入 P8 发布清单（`docs/release-checklist.md`）。
 - 已知边界：mock 内核合成数据（真实连接字段更多，按同量级保守看待）；微基准为开发机数字，回归以 RSS/体积门禁为准。
 
+
+
+**P8 v0.2.0 发布准备（2026-12-14，待用户确认后打 tag）**
+
+- 交付：`Makefile` 新增 `release` target（`RELVER=0.2.0`，linux/amd64+arm64 × 普通/xray 共 4 个静态二进制 + `SHA256SUMS`，`dist/` 不入库）；`docs/release-notes-v0.2.0.md`；`docs/release-checklist-v0.2.0.md`（12 项 gate，含版本关系与回滚计划）；CHANGELOG `[0.2.0]`；README 面板/发布章节；`docs/screenshots/panel-login.png`（真实截图）。
+- 验收证据：
+
+```bash
+$ make check && make web-check
+# 全绿；JS gzip ≈42.2KB / CSS ≈3.6KB（预算 120/15KB）
+
+$ make release
+# ==> linux/amd64 (plain) / (xray)；==> linux/arm64 (plain) / (xray)
+# dist/SHA256SUMS：amd64 38cf2522… / amd64-xray 2bba1455… / arm64 3de1a860… / arm64-xray 8664a1bc…
+
+$ ./dist/mirage-linux-amd64 version && qemu-aarch64 ./dist/mirage-linux-arm64 version
+# mirage 0.2.0 (commit 3f5fb56, built 2026-12-14T04:54:46Z)（arm64 同样输出）
+```
+
+- 预算/交付判定：后端 RSS@5k ✅（23–41MB）；首屏体积 ✅；24h soak/浏览器堆 ⏳ 目标机；截图 🟡（登录页 ✅，仪表盘待真实浏览器）；tag ⏳ 待用户确认。
+- 已知边界：仓库无 Release 正文自动发布步骤（由用户按清单执行 `git tag`/上传附件）；`v0.1.0` 不单独发布，其同步器内容随 v0.2.0 交付。

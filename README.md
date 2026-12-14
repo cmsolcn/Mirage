@@ -6,7 +6,7 @@
 
 > 状态：**v0.1.0 候选**（M0–M8 功能完成；本地测试、假环境全链路与错误码矩阵已验证），待目标 VPS（Debian 12 arm64）真机验收后打 `v0.1.0` tag。
 > **2026-12-14 起进入阶段二（v0.2，开发中）**：Mirage 重构为「**面板 + 同步器**」统一项目，新增 `mirage serve` 自研轻量面板（mihomo + Xray），不再依赖 metacubexd。
-> 阶段二进度：**P6 完成 / P7 进行中**（mihomo 面板 P1–P3、Xray P4、主题/i18n/移动端 P5、鉴权/CSRF/TOTP/限流/systemd 面板 P6 已完成；JS 41.1KB gzip）。
+> 阶段二进度：**P7 完成 / P8 发布产物就绪**（mihomo+Xray 面板、配置安全下发、体验、鉴权、性能专项已完成；`make release` 产出 amd64/arm64 与 xray 变体；v0.2.0 tag 待用户确认与真机项）。
 > 仓库：<https://github.com/cmsolcn/Mirage>；设计事实来源见 [docs/design.md](docs/design.md)，开发计划与发布 gate 见 [docs/plan.md](docs/plan.md)，面板调研记录见 [docs/panel-v2-proposal.md](docs/panel-v2-proposal.md)。
 
 **同步器** `mirage sync` 是 oneshot CLI，由 systemd timer 周期触发，固定流水线：
@@ -97,10 +97,6 @@ sudo systemctl enable --now mirage-sync.timer
 - **`overlay.yaml` 至少要包含** `mixed-port`、`external-controller`、`secret`（Mirage 靠它们重载/探测）以及 `tun`/`dns`/分组等运行配置。
 - 示例见 [deploy/sources.example.yaml](deploy/sources.example.yaml)、[deploy/overlay.example.yaml](deploy/overlay.example.yaml)、[deploy/patches.example.yaml](deploy/patches.example.yaml)。
 
-## 面板（阶段二）
-
-- **性能（P7）**：面板后端 5k 连接 + 10 SSE 实测 RSS 约 23–41MB、CPU ~8%、连接接口 p95 <10ms；前端首屏 JS gzip 41.1KB、CSS 3.5KB；`make perf`/`scripts/perf.sh` 可复现，详见 [docs/perf-report.md](docs/perf-report.md)。
-
 ## 日常运维
 
 | 命令 | 用途 |
@@ -140,7 +136,7 @@ sudo systemctl enable --now mirage-sync.timer
 - 建议为服务端单独创建 3x-ui client/sub，不与手机等设备复用。
 - 面板：默认只监听 `127.0.0.1`；对外暴露必须启用 `auth`、走 HTTPS 反代并置 `cookie_secure: true`；panel 用户文件同样 0600，密码只存 argon2id 哈希。
 
-## 面板（阶段二，开发中）
+## 面板（阶段二）
 
 `mirage serve` 是自研轻量面板（SolidJS 前端内嵌在 Go 单二进制里，SSE 单上游流）。**构建时必须先 `make web-build` 再 `make build`**，否则二进制内嵌的是占位页。
 
@@ -161,6 +157,9 @@ curl -s http://127.0.0.1:8081/api/v1/auth/session   # 未登录返回 401 即正
 ```
 
 - 能力：mihomo 总览/连接/流量/代理/规则/日志/配置（校验+diff+原子写+重载+回滚+审计）；Xray 统计/标签流量/配置校验+应用+重启；交互操作只改内核运行态。
+- 性能（P7）：5k 连接 + 10 SSE 实测 RSS 约 23–41MB、CPU ~8%、连接接口 p95 <10ms；首屏 JS gzip ≈42KB；`make perf` 可复现，详见 [docs/perf-report.md](docs/perf-report.md)。
+- 截图：[登录页](docs/screenshots/panel-login.png)（真实截图；仪表盘截图建议用真实浏览器补拍）。
+- 发布：产物、版本关系与发布步骤见 [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md) 与 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)；`make release` 产出 `dist/`（不入库）。
 - 安全（P6）：`auth.enabled=true` 后 API/SSE 全部需要登录；argon2id 密码、`HttpOnly; SameSite=Lax` 会话 Cookie、`X-CSRF-Token` 双校验、可选 TOTP、登录限流与 5 次失败锁定；未配置 `auth.file` 时拒绝启动（不静默降级）。默认仅监听本机，**对外请走 HTTPS 反代并置 `auth.cookie_secure: true`**。
 - 开发模式：`./mirage serve --mock-core --listen 127.0.0.1:8081`（假内核，不需要 mihomo/panel.yaml）；`--hash-password` 从 stdin 读密码生成哈希。
 - 预算与边界见 [docs/design.md §16](docs/design.md)、[docs/plan.md §11](docs/plan.md)。
@@ -177,12 +176,14 @@ sudo scripts/install.sh --uninstall      # 删除 units 与 /opt/mirage 二进�
 
 ```bash
 make check     # build + vet + test + gofmt，提交前必须全绿
-make build     # 生成 ./mirage（-ldflags 注入 version/commit/date）
+make web-check # 前端构建 + 首屏体积门禁
+make build     # 生成 ./mirage（-ldflags 注入 version/commit/date；含内嵌前端时先 make web-build）
+make release   # 发布产物：linux amd64/arm64 常规 + xray 变体 + SHA256SUMS（dist/ 不入库）
 scripts/e2e-real.sh --url '<订阅URL>' --mihomo /path/to/mihomo   # 手动真机 E2E
 ```
 
 测试只用合成数据与 `httptest`/stub 二进制，不访问真实面板、不启动真实 mihomo、不写 `/etc`（见 [AGENTS.md](AGENTS.md)）。
-发布清单与真机验收步骤见 [docs/release-checklist.md](docs/release-checklist.md)。
+发布清单与真机验收步骤见 [docs/release-checklist.md](docs/release-checklist.md)；阶段二 v0.2.0 见 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)。
 
 ## 反馈与贡献
 

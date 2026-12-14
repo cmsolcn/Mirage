@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+（暂无）
+
+## [0.2.0] - 2026-12-14
+
+首个发布版本（发布候选）：同步器（原 v0.1 范围）+ 自研面板（阶段二 P0–P8）。发布说明见 [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md)，发布清单见 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)。
+
 ### Added
 
 - 面板性能专项（P7）：`connections` SSE 快照改为发布端一次序列化并在订阅者间共享（5k 连接 + 10 SSE 场景峰值 RSS 99–114MB → 23–41MB、CPU 40%+ → ~8%）；新增 `scripts/perf.sh`/`make perf`（延迟/RSS/goroutine/CPU/soak/pprof heap）与 `docs/perf-report.md`；`serve --pprof` 本机调试开关（默认关闭）。
@@ -47,6 +53,6 @@
 - 同步周期固定 30 分钟；`Profile-Update-Interval` 自适应、地区自动分组留到 v0.2。
 - 规则含 `GEOIP` 且 mihomo 工作目录缺少 geodata（`Country.mmdb`/`geoip.metadb`）时，`mihomo -t` 会尝试联网下载；受限网络请预置 geodata（`scripts/e2e-real.sh --geodata`）或去掉 GEOIP 规则。
 
-## [0.1.0] - 待真机验收
+## [0.1.0] - 未单独发布
 
-首个版本交付内容同 `Unreleased`，待真机验收与用户确认后归档并打 annotated tag `v0.1.0`。
+原计划在 VPS 真机验收后打 tag，随后进入阶段二统一重构；其同步器内容随 v0.2.0 一并交付，`v0.1.0` 不再单独打 tag（详见发布清单「版本关系」）。
