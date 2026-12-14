@@ -112,6 +112,28 @@ type Store interface {
 	Subscription(id string) ([]byte, error)
 	// ByToken 按内置订阅 token 返回内容（公开端点用）。
 	ByToken(token string) ([]byte, error)
+	// Duplicate 复制档案（新 ID、新内置订阅 token、独立快照副本）；名称追加「 (副本)」。
+	Duplicate(id string) (Detail, error)
+	// ExportAllNodes 导出全部档案的节点（YAML/JSON，仅节点，不含订阅 URL/token/用量）。
+	ExportAllNodes(format string) ([]byte, error)
+}
+
+// NodesExportKind 是全局节点导出文件的 kind 标识。
+const NodesExportKind = "mirage-profiles-nodes"
+
+// NodesExportProfile 是全局节点导出中单个档案的节点集合（仅节点，不含 URL/token）。
+type NodesExportProfile struct {
+	Name    string `json:"name" yaml:"name"`
+	Type    string `json:"type" yaml:"type"`
+	Proxies []any  `json:"proxies" yaml:"proxies"`
+}
+
+// NodesExport 是全部订阅档案的节点导出（O4/F4：全局节点导出）。
+type NodesExport struct {
+	Schema     int                  `json:"schema" yaml:"schema"`
+	Kind       string               `json:"kind" yaml:"kind"`
+	ExportedAt string               `json:"exported_at" yaml:"exported_at"`
+	Profiles   []NodesExportProfile `json:"profiles" yaml:"profiles"`
 }
 
 // record 是磁盘上的完整记录。
@@ -365,6 +387,26 @@ func exportNodes(content []byte, format string) ([]byte, error) {
 		data, err := json.MarshalIndent(proxies, "", "  ")
 		if err != nil {
 			return nil, fmt.Errorf("导出 JSON: %w", err)
+		}
+		return append(data, '\n'), nil
+	default:
+		return nil, fmt.Errorf("%w: 不支持的导出格式 %q", ErrInvalid, format)
+	}
+}
+
+// renderNodesExport 把全局节点导出渲染为 YAML 或 JSON。
+func renderNodesExport(export NodesExport, format string) ([]byte, error) {
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "", "yaml", "yml":
+		data, err := yaml.Marshal(export)
+		if err != nil {
+			return nil, fmt.Errorf("渲染节点导出 YAML: %w", err)
+		}
+		return data, nil
+	case "json":
+		data, err := json.MarshalIndent(export, "", "  ")
+		if err != nil {
+			return nil, fmt.Errorf("渲染节点导出 JSON: %w", err)
 		}
 		return append(data, '\n'), nil
 	default:

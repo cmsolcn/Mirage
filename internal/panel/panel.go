@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cmsolcn/mirage/internal/panel/audit"
 	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/profiles"
@@ -37,6 +38,8 @@ type Options struct {
 	Panel server.PanelInfo
 	// Sync 是同步器联动视图（O1：读取 state.json + 可选手动触发）；nil 时同步接口返回不可用/501。
 	Sync *syncview.View
+	// Audit 是写操作审计日志（O4/F5）；nil 时仅内存保留。
+	Audit *audit.Log
 }
 
 // App 是面板进程。
@@ -62,6 +65,7 @@ func New(opts Options) (*App, error) {
 		ProfileStore: opts.ProfileStore,
 		Panel:        opts.Panel,
 		Sync:         opts.Sync,
+		Audit:        opts.Audit,
 	})
 	handler := srv.Handler()
 	if opts.Middleware != nil {

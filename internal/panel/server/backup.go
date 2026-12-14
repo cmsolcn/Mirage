@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -58,9 +59,11 @@ func (s *Server) handleBackupImport(w http.ResponseWriter, r *http.Request) {
 	mode := r.URL.Query().Get("mode")
 	result, err := profiles.ImportBundle(store, &bundle, mode)
 	if err != nil {
+		s.recordAudit(r, "backup.import", "profiles", err, "mode="+mode)
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "backup.import", "profiles", nil, fmt.Sprintf("mode=%s imported=%d skipped=%d", mode, result.Imported, result.Skipped))
 	if result.Skipped > 0 {
 		s.logger.Info("备份导入：跳过同名档案", "skipped", result.Skipped, "names", result.SkippedNames)
 	}

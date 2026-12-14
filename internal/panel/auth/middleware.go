@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"log/slog"
@@ -12,6 +13,20 @@ import (
 
 // CookieName 是会话 Cookie 名。
 const CookieName = "mirage_session"
+
+// userContextKey 是请求上下文里保存已认证用户名的键。
+type userContextKey struct{}
+
+// WithUser 把已认证用户名放入请求上下文（中间件与测试使用）。
+func WithUser(ctx context.Context, username string) context.Context {
+	return context.WithValue(ctx, userContextKey{}, username)
+}
+
+// UserFrom 从请求上下文取已认证用户名；未鉴权（本机直连）时返回 false。
+func UserFrom(ctx context.Context) (string, bool) {
+	name, ok := ctx.Value(userContextKey{}).(string)
+	return name, ok && name != ""
+}
 
 // CSRFHeader 是非 GET 请求必须携带的 CSRF 头。
 const CSRFHeader = "X-CSRF-Token"
@@ -104,7 +119,7 @@ func (g *Guard) Middleware(next http.Handler) http.Handler {
 				return
 			}
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), sess.User)))
 	})
 }
 

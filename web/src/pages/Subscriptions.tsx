@@ -8,7 +8,7 @@ import {
   type ProfileSummary,
   type ProfileUsage,
 } from "../api";
-import { Badge, Button, Dialog, EmptyState, Input, SkeletonRows, toast } from "../components/ui";
+import { Badge, Button, Dialog, EmptyState, Input, Select, SkeletonRows, toast } from "../components/ui";
 import { fmtTotal } from "../format";
 import { t } from "../i18n";
 
@@ -57,6 +57,7 @@ interface DeleteState {
 export default function SubscriptionsPage() {
   const [profiles, setProfiles] = createSignal<ProfileSummary[]>([]);
   const [loading, setLoading] = createSignal(true);
+  const [exportFormat, setExportFormat] = createSignal<"yaml" | "json">("yaml");
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
 
@@ -220,6 +221,32 @@ export default function SubscriptionsPage() {
     }
   };
 
+  const duplicate = async (profile: ProfileSummary) => {
+    setError("");
+    try {
+      const detail = await api.duplicateProfile(profile.id);
+      toast(t("profiles.duplicated", { name: detail.name }), "ok");
+      await load();
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const exportAll = async () => {
+    if (profiles().length === 0) {
+      toast(t("profiles.exportAllEmpty"), "default");
+      return;
+    }
+    setError("");
+    try {
+      const format = exportFormat();
+      await download(api.profilesExportAllURL(format), `profiles-nodes.${format}`);
+      toast(t("profiles.exportAllDone", { n: profiles().length }), "ok");
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
   const download = async (path: string, filename: string) => {
     try {
       const res = await fetch(path, { credentials: "same-origin" });
@@ -260,6 +287,19 @@ export default function SubscriptionsPage() {
           <p class="sub">{t("pages.subscriptionsSub")}</p>
         </div>
         <div class="tools">
+          <Select
+            value={exportFormat()}
+            options={[
+              { value: "yaml", label: t("profiles.exportAllYaml") },
+              { value: "json", label: t("profiles.exportAllJson") },
+            ]}
+            size="sm"
+            ariaLabel={t("profiles.exportAll")}
+            onChange={(next) => setExportFormat(next === "json" ? "json" : "yaml")}
+          />
+          <Button variant="ghost" icon="download" title={t("profiles.exportAllHint")} onClick={() => void exportAll()}>
+            {t("profiles.exportAll")}
+          </Button>
           <Button variant="brand" icon="plus" onClick={openCreate}>
             {t("profiles.new")}
           </Button>
@@ -366,6 +406,7 @@ export default function SubscriptionsPage() {
                   title={t("profiles.exportYaml")}
                   onClick={() => void download(api.profileExportURL(profile.id, "yaml"), `${profile.name}.yaml`)}
                 />
+                <Button size="xs" variant="ghost" icon="copy" title={t("profiles.duplicate")} onClick={() => void duplicate(profile)} />
                 <Button size="xs" variant="ghost" icon="edit" title={t("profiles.edit")} onClick={() => openEdit(profile)} />
                 <Button size="xs" variant="ghost" icon="trash" title={t("profiles.delete")} onClick={() => setRemove({ id: profile.id, name: profile.name })} />
               </div>

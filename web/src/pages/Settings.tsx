@@ -1,7 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { api, authAPI, type DNSResult, type Meta, type PanelInfo } from "../api";
-import { Badge, Button, Dialog, Icon, Input, Select, toast } from "../components/ui";
-import { fmtUptime } from "../format";
+import { api, authAPI, type AuditAction, type DNSResult, type Meta, type PanelInfo } from "../api";
+import { Badge, Button, Dialog, Icon, Input, Select, SkeletonRows, toast } from "../components/ui";
+import { fmtTime, fmtUptime } from "../format";
 import { locale, setLocale, t } from "../i18n";
 import { ACCENT_OPTIONS, accent, setAccent, setThemeMode, themeMode, type ThemeMode } from "../theme";
 
@@ -32,7 +32,23 @@ export default function SettingsPage() {
   const [bundleName, setBundleName] = createSignal("");
   const [importMode, setImportMode] = createSignal<"merge" | "replace">("merge");
   const [importing, setImporting] = createSignal(false);
+  // 操作审计（O4/F5）
+  const [auditActions, setAuditActions] = createSignal<AuditAction[]>([]);
+  const [auditLoading, setAuditLoading] = createSignal(true);
+  const [auditError, setAuditError] = createSignal("");
   let fileInput: HTMLInputElement | undefined;
+
+  const loadAudit = async () => {
+    setAuditLoading(true);
+    setAuditError("");
+    try {
+      setAuditActions(await api.auditActions(30));
+    } catch (err) {
+      setAuditError(String(err));
+    } finally {
+      setAuditLoading(false);
+    }
+  };
 
   onMount(() => {
     void api.panelInfo().then(setPanel).catch(() => undefined);
@@ -41,6 +57,7 @@ export default function SettingsPage() {
       .session()
       .then((s) => setUser(s.user ?? ""))
       .catch(() => undefined);
+    void loadAudit();
     const timer = window.setInterval(() => setNow(Date.now()), 30000);
     onCleanup(() => window.clearInterval(timer));
   });
@@ -316,6 +333,69 @@ export default function SettingsPage() {
           tabindex="-1"
           onChange={(e) => void onBackupFile(e)}
         />
+      </section>
+
+      <section class="panel" aria-labelledby="settings-audit-title">
+        <div class="panel-head">
+          <div class="panel-head-main">
+            <h2 id="settings-audit-title">{t("settings.auditTitle")}</h2>
+            <p class="card-subline">{t("settings.auditHint")}</p>
+          </div>
+          <div class="toolbar-inline">
+            <Button icon="refresh" size="sm" variant="ghost" disabled={auditLoading()} onClick={() => void loadAudit()}>
+              {t("settings.auditRefresh")}
+            </Button>
+          </div>
+        </div>
+        <Show when={auditError()}>
+          <div class="error-banner" role="alert">
+            {auditError()}
+          </div>
+        </Show>
+        <Show when={auditLoading() && auditActions().length === 0}>
+          <SkeletonRows rows={3} />
+        </Show>
+        <Show when={!auditLoading() && auditActions().length === 0}>
+          <p class="empty">{t("settings.auditEmpty")}</p>
+        </Show>
+        <Show when={auditActions().length > 0}>
+          <div class="table-wrap">
+            <table class="data-table audit-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("settings.auditThTime")}</th>
+                  <th scope="col">{t("settings.auditThActor")}</th>
+                  <th scope="col">{t("settings.auditThAction")}</th>
+                  <th scope="col">{t("settings.auditThTarget")}</th>
+                  <th scope="col">{t("settings.auditThResult")}</th>
+                  <th scope="col">{t("settings.auditThDetail")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={auditActions()}>
+                  {(item) => (
+                    <tr>
+                      <td class="mono">{fmtTime(item.time)}</td>
+                      <td>{item.actor}</td>
+                      <td class="mono">{item.action}</td>
+                      <td class="mono cell-ellipsis" title={item.target}>
+                        {item.target || "-"}
+                      </td>
+                      <td>
+                        <Badge tone={item.result === "ok" ? "ok" : "danger"}>
+                          {item.result === "ok" ? t("settings.auditOk") : t("settings.auditError")}
+                        </Badge>
+                      </td>
+                      <td class="cell-ellipsis" title={item.detail ?? ""}>
+                        {item.detail || "-"}
+                      </td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </div>
+        </Show>
       </section>
 
       <section class="panel" aria-labelledby="settings-about-title">

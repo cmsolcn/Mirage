@@ -2594,3 +2594,16 @@ select.input {
 .apply-preview{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .apply-preview p{margin:0}
 .apply-diff{margin:0;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface-recessed);font-size:12px;line-height:1.55}
+
+/* O4：订阅页工具栏与设置页操作审计 */
+.page-head .tools { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
+.panel-head-main { min-width: 0; }
+.panel-head-main h2 { margin: 0; }
+.panel-head-main .card-subline { margin-top: 2px; }
+.audit-table td { font-size: 12px; vertical-align: middle; }
+.audit-table td.mono { font-size: 11.5px; }
+.audit-table .cell-ellipsis { max-width: 320px; }
+@media (max-width: 720px) {
+  .page-head .tools { width: 100%; justify-content: flex-start; }
+  .audit-table .cell-ellipsis { max-width: 160px; }
+}

@@ -385,6 +385,12 @@ export const api = {
   profileExportURL: (id: string, format: "yaml" | "json") =>
     `/api/v1/profiles/${encodeURIComponent(id)}/nodes/export?format=${format}`,
   profileSubscriptionURL: (id: string) => `/api/v1/profiles/${encodeURIComponent(id)}/subscription`,
+  // O4：订阅复制、全局节点导出与写操作审计。
+  duplicateProfile: (id: string) =>
+    request<ProfileDetail>("POST", `/api/v1/profiles/${encodeURIComponent(id)}/duplicate`),
+  profilesExportAllURL: (format: "yaml" | "json") => `/api/v1/profiles/export?format=${format}`,
+  auditActions: async (limit = 50) =>
+    (await getJSON<{ actions: AuditAction[] }>(`/api/v1/audit/actions?limit=${limit}`)).actions,
 
   panelInfo: () => getJSON<PanelInfo>("/api/v1/panel"),
   syncStatus: () => getJSON<SyncReport>("/api/v1/sync"),
@@ -485,6 +491,15 @@ export interface ConfigApplyResult {
   controller_version?: string;
   message: string;
   diff: ConfigDiff;
+}
+
+export interface AuditAction {
+  time: string;
+  actor: string;
+  action: string;
+  target?: string;
+  result: "ok" | "error" | string;
+  detail?: string;
 }
 
 export interface AuditEntry {

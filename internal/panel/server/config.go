@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -117,9 +118,11 @@ func (s *Server) handleConfigApply(w http.ResponseWriter, r *http.Request) {
 	result, err := store.Apply(r.Context(), []byte(req.Content), actor)
 	s.finishApply(err)
 	if err != nil {
+		s.recordAudit(r, "config.apply", "live", err, "")
 		s.writeConfigError(w, err)
 		return
 	}
+	s.recordAudit(r, "config.apply", "live", nil, fmt.Sprintf("applied=%t rolled_back=%t", result.Applied, result.RolledBack))
 	writeJSON(w, http.StatusOK, result)
 }
 

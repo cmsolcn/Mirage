@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cmsolcn/mirage/internal/panel/audit"
 	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/hub"
@@ -38,6 +39,8 @@ type Options struct {
 	Panel PanelInfo
 	// Sync 是同步器联动视图（O1）；nil 时 GET /api/v1/sync 返回 available=false、POST 返回 501。
 	Sync *syncview.View
+	// Audit 是写操作审计日志（O4/F5）；nil 时仅内存保留（不落盘）。
+	Audit *audit.Log
 }
 
 // PanelInfo 描述面板自身的构建与运行信息（设置/关于页展示，不含任何密钥）。
@@ -62,6 +65,7 @@ type Server struct {
 	profiles  profiles.Store
 	panel     PanelInfo
 	sync      *syncview.View
+	audit     *audit.Log
 	startedAt time.Time
 
 	traffic *hub.Hub[core.Traffic]
@@ -91,6 +95,10 @@ func New(opts Options) *Server {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
+	auditLog := opts.Audit
+	if auditLog == nil {
+		auditLog = audit.New("", opts.Logger)
+	}
 	return &Server{
 		core:      opts.Core,
 		title:     opts.Title,
@@ -100,6 +108,7 @@ func New(opts Options) *Server {
 		profiles:  opts.ProfileStore,
 		panel:     opts.Panel,
 		sync:      opts.Sync,
+		audit:     auditLog,
 		startedAt: time.Now(),
 		traffic:   hub.New[core.Traffic](4),
 		memory:    hub.New[core.Memory](4),
@@ -125,6 +134,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/dns/query", s.handleDNSQuery)
 	mux.HandleFunc("GET /api/v1/xray/tags", s.handleXrayTags)
 	mux.HandleFunc("GET /api/v1/events", s.handleEvents)
+
+	// O4：写操作审计（只读列表；记录由各写接口产生）。
+	mux.HandleFunc("GET /api/v1/audit/actions", s.handleAuditActions)
 
 	// O1：同步器状态与手动触发（只读 state.json；触发命令来自 panel.yaml 固定 argv）。
 	mux.HandleFunc("GET /api/v1/sync", s.handleSyncStatus)
@@ -163,6 +175,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/backup/import", s.handleBackupImport)
 	mux.HandleFunc("GET /api/v1/profiles", s.handleProfilesList)
 	mux.HandleFunc("POST /api/v1/profiles", s.handleProfileCreate)
+	mux.HandleFunc("GET /api/v1/profiles/export", s.handleProfilesExportAll)
 	mux.HandleFunc("GET /api/v1/profiles/{id}", s.handleProfileGet)
 	mux.HandleFunc("PATCH /api/v1/profiles/{id}", s.handleProfileUpdate)
 	mux.HandleFunc("DELETE /api/v1/profiles/{id}", s.handleProfileDelete)
@@ -170,6 +183,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/profiles/{id}/nodes", s.handleProfileAddNodes)
 	mux.HandleFunc("DELETE /api/v1/profiles/{id}/nodes/{name}", s.handleProfileRemoveNode)
 	mux.HandleFunc("GET /api/v1/profiles/{id}/nodes/export", s.handleProfileExport)
+	mux.HandleFunc("POST /api/v1/profiles/{id}/duplicate", s.handleProfileDuplicate)
 	mux.HandleFunc("GET /api/v1/profiles/{id}/subscription", s.handleProfileSubscription)
 	mux.HandleFunc("GET /sub/{token}", s.handlePublicSubscription)
 	mux.Handle("/", s.web)

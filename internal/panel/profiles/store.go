@@ -308,6 +308,83 @@ func validateURL(raw string) error {
 	return nil
 }
 
+// Duplicate 复制档案：新 ID、新内置订阅 token、独立快照副本；名称追加「 (副本)」。
+func (b *base) Duplicate(id string) (Detail, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	rec, ok := b.records[id]
+	if !ok {
+		return Detail{}, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	newRecID, err := newID()
+	if err != nil {
+		return Detail{}, fmt.Errorf("生成订阅 ID: %w", err)
+	}
+	token, err := newToken()
+	if err != nil {
+		return Detail{}, fmt.Errorf("生成订阅 token: %w", err)
+	}
+	now := nowUTC()
+	name := strings.TrimSpace(rec.Name) + " (副本)"
+	copyRec := &record{
+		ID:            newRecID,
+		Name:          name,
+		Type:          rec.Type,
+		URL:           rec.URL,
+		UserAgent:     rec.UserAgent,
+		IntervalHours: rec.IntervalHours,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+		Userinfo:      rec.Userinfo,
+		SubToken:      token,
+		Content:       append([]byte(nil), rec.Content...),
+	}
+	b.records[newRecID] = copyRec
+	if b.onSave != nil {
+		if err := b.onSave(copyRec); err != nil {
+			delete(b.records, newRecID)
+			return Detail{}, fmt.Errorf("保存订阅档案: %w", err)
+		}
+	}
+	return copyRec.detail(), nil
+}
+
+// ExportAllNodes 导出全部档案的节点（仅节点，不含订阅 URL/token/用量）。
+func (b *base) ExportAllNodes(format string) ([]byte, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	export := NodesExport{
+		Schema:     1,
+		Kind:       NodesExportKind,
+		ExportedAt: nowUTC(),
+		Profiles:   make([]NodesExportProfile, 0, len(b.records)),
+	}
+	ids := make([]string, 0, len(b.records))
+	for id := range b.records {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		left, right := b.records[ids[i]], b.records[ids[j]]
+		if left.CreatedAt != right.CreatedAt {
+			return left.CreatedAt < right.CreatedAt
+		}
+		return left.Name < right.Name
+	})
+	for _, id := range ids {
+		rec := b.records[id]
+		_, proxies, err := parseContent(rec.Content)
+		if err != nil {
+			return nil, err
+		}
+		export.Profiles = append(export.Profiles, NodesExportProfile{
+			Name:    rec.Name,
+			Type:    rec.Type,
+			Proxies: proxies,
+		})
+	}
+	return renderNodesExport(export, format)
+}
+
 // FileStore 是磁盘仓库（目录 0700、文件 0600）。
 type FileStore struct {
 	*base

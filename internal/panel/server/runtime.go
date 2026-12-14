@@ -199,10 +199,13 @@ func (s *Server) handleRuntimeConfigPatch(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	detail := runtimePatchDetail(cleaned)
 	if err := ctrl.PatchConfig(r.Context(), cleaned); err != nil {
+		s.recordAudit(r, "runtime.patch", "runtime", err, detail)
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "runtime.patch", "runtime", nil, detail)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -262,9 +265,11 @@ func (s *Server) handleRuleProviderUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := ctrl.UpdateRuleProvider(r.Context(), name); err != nil {
+		s.recordAudit(r, "rule_provider.update", name, err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "rule_provider.update", name, nil, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -275,9 +280,11 @@ func (s *Server) handleFlushFakeIP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := ctrl.FlushFakeIP(r.Context()); err != nil {
+		s.recordAudit(r, "cache.flush", "fakeip", err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "cache.flush", "fakeip", nil, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -288,8 +295,10 @@ func (s *Server) handleFlushDNSCache(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := ctrl.FlushDNSCache(r.Context()); err != nil {
+		s.recordAudit(r, "cache.flush", "dns", err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "cache.flush", "dns", nil, "")
 	w.WriteHeader(http.StatusNoContent)
 }

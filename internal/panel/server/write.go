@@ -51,9 +51,11 @@ func (s *Server) handleCloseConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := ctrl.CloseConnection(r.Context(), id); err != nil {
+		s.recordAudit(r, "connection.close", id, err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "connection.close", id, nil, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -64,9 +66,11 @@ func (s *Server) handleCloseAllConnections(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := ctrl.CloseAllConnections(r.Context()); err != nil {
+		s.recordAudit(r, "connection.close_all", "all", err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "connection.close_all", "all", nil, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -83,10 +87,13 @@ func (s *Server) handleSelectProxy(w http.ResponseWriter, r *http.Request) {
 	if !s.decodeBody(w, r, &body) {
 		return
 	}
-	if err := ctrl.SelectProxy(r.Context(), group, strings.TrimSpace(body.Name)); err != nil {
+	node := strings.TrimSpace(body.Name)
+	if err := ctrl.SelectProxy(r.Context(), group, node); err != nil {
+		s.recordAudit(r, "proxy.select", group, err, node)
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "proxy.select", group, nil, node)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -152,10 +159,13 @@ func (s *Server) handleProviderUpdate(w http.ResponseWriter, r *http.Request) {
 	if ctrl == nil {
 		return
 	}
-	if err := ctrl.UpdateProvider(r.Context(), strings.TrimSpace(r.PathValue("name"))); err != nil {
+	name := strings.TrimSpace(r.PathValue("name"))
+	if err := ctrl.UpdateProvider(r.Context(), name); err != nil {
+		s.recordAudit(r, "provider.update", name, err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "provider.update", name, nil, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -165,10 +175,13 @@ func (s *Server) handleProviderHealthcheck(w http.ResponseWriter, r *http.Reques
 	if ctrl == nil {
 		return
 	}
-	if err := ctrl.HealthCheckProvider(r.Context(), strings.TrimSpace(r.PathValue("name"))); err != nil {
+	name := strings.TrimSpace(r.PathValue("name"))
+	if err := ctrl.HealthCheckProvider(r.Context(), name); err != nil {
+		s.recordAudit(r, "provider.healthcheck", name, err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "provider.healthcheck", name, nil, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -195,10 +208,13 @@ func (s *Server) handleRulesDisable(w http.ResponseWriter, r *http.Request) {
 		}
 		disabled[idx] = off
 	}
+	detail := ruleDisabledDetail(disabled)
 	if err := ctrl.SetRulesDisabled(r.Context(), disabled); err != nil {
+		s.recordAudit(r, "rules.disable", "", err, detail)
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "rules.disable", "", nil, detail)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -230,8 +246,10 @@ func (s *Server) handleConfigsPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := ctrl.SetLogLevel(r.Context(), level); err != nil {
+		s.recordAudit(r, "configs.patch", "log-level", err, level)
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "configs.patch", "log-level", nil, level)
 	w.WriteHeader(http.StatusNoContent)
 }

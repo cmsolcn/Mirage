@@ -116,9 +116,11 @@ func (s *Server) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 		Userinfo:      userinfo,
 	})
 	if err != nil {
+		s.recordAudit(r, "profile.create", payload.Name, err, kind)
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "profile.create", detail.ID, nil, kind)
 	writeJSON(w, http.StatusCreated, detail)
 }
 
@@ -153,9 +155,11 @@ func (s *Server) handleProfileUpdate(w http.ResponseWriter, r *http.Request) {
 		IntervalHours: payload.IntervalHours,
 	})
 	if err != nil {
+		s.recordAudit(r, "profile.update", r.PathValue("id"), err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "profile.update", r.PathValue("id"), nil, "")
 	writeJSON(w, http.StatusOK, detail)
 }
 
@@ -166,9 +170,11 @@ func (s *Server) handleProfileDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := store.Delete(r.PathValue("id")); err != nil {
+		s.recordAudit(r, "profile.delete", r.PathValue("id"), err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "profile.delete", r.PathValue("id"), nil, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -180,22 +186,27 @@ func (s *Server) handleProfileRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	detail, err := store.Get(r.PathValue("id"))
 	if err != nil {
+		s.recordAudit(r, "profile.refresh", r.PathValue("id"), err, "")
 		s.writeError(w, err)
 		return
 	}
 	if detail.Type != profiles.TypeRemote || strings.TrimSpace(detail.URL) == "" {
+		s.recordAudit(r, "profile.refresh", detail.ID, fmt.Errorf("仅 remote 类型支持刷新"), "")
 		s.writeError(w, fmt.Errorf("%w: 仅 remote 类型支持刷新", profiles.ErrInvalid))
 		return
 	}
 	fetched, ok := s.fetchProfileContent(w, r, detail.URL, detail.UserAgent)
 	if !ok {
+		s.recordAudit(r, "profile.refresh", detail.ID, fmt.Errorf("拉取订阅失败"), "")
 		return
 	}
 	detail, err = store.ReplaceContent(detail.ID, fetched.Body, fetched.Meta.Userinfo)
 	if err != nil {
+		s.recordAudit(r, "profile.refresh", detail.ID, err, "")
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "profile.refresh", detail.ID, nil, fmt.Sprintf("nodes=%d", detail.NodeCount))
 	writeJSON(w, http.StatusOK, detail)
 }
 
@@ -211,9 +222,12 @@ func (s *Server) handleProfileAddNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := store.AddNodes(r.PathValue("id"), []byte(payload.YAML), payload.Replace)
 	if err != nil {
+		s.recordAudit(r, "profile.import_nodes", r.PathValue("id"), err, "")
 		s.writeError(w, err)
 		return
 	}
+	detail := fmt.Sprintf("added=%d replaced=%d", result.Added, result.Replaced)
+	s.recordAudit(r, "profile.import_nodes", r.PathValue("id"), nil, detail)
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -225,10 +239,54 @@ func (s *Server) handleProfileRemoveNode(w http.ResponseWriter, r *http.Request)
 	}
 	detail, err := store.RemoveNode(r.PathValue("id"), r.PathValue("name"))
 	if err != nil {
+		s.recordAudit(r, "profile.remove_node", r.PathValue("id"), err, r.PathValue("name"))
 		s.writeError(w, err)
 		return
 	}
+	s.recordAudit(r, "profile.remove_node", r.PathValue("id"), nil, r.PathValue("name"))
 	writeJSON(w, http.StatusOK, detail)
+}
+
+// handleProfileDuplicate 复制订阅档案：POST /api/v1/profiles/{id}/duplicate。
+func (s *Server) handleProfileDuplicate(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	sourceID := r.PathValue("id")
+	detail, err := store.Duplicate(sourceID)
+	if err != nil {
+		s.recordAudit(r, "profile.duplicate", sourceID, err, "")
+		s.writeError(w, err)
+		return
+	}
+	s.recordAudit(r, "profile.duplicate", detail.ID, nil, "from="+sourceID)
+	writeJSON(w, http.StatusCreated, detail)
+}
+
+// handleProfilesExportAll 导出全部档案节点：GET /api/v1/profiles/export?format=yaml|json。
+// 仅包含节点（proxies），不包含订阅 URL、内置订阅 token 与用量信息。
+func (s *Server) handleProfilesExportAll(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	format := strings.TrimSpace(r.URL.Query().Get("format"))
+	data, err := store.ExportAllNodes(format)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	if strings.EqualFold(format, "json") {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="profiles-nodes.json"`)
+	} else {
+		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="profiles-nodes.yaml"`)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 // handleProfileExport 导出节点（format=yaml|json）。

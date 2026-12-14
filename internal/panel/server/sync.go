@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/cmsolcn/mirage/internal/panel/audit"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/syncview"
 )
@@ -30,6 +31,7 @@ func (s *Server) handleSyncRun(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.sync.Run(r.Context())
 	if err != nil {
+		s.recordAudit(r, "sync.run", "manual", err, "")
 		switch {
 		case errors.Is(err, syncview.ErrNotConfigured):
 			s.writeError(w, fmt.Errorf("%w: 未配置手动同步（panel.yaml sync.run_command）", core.ErrUnsupported))
@@ -42,6 +44,14 @@ func (s *Server) handleSyncRun(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	auditResult := audit.ResultOK
+	if res.ExitCode != 0 {
+		auditResult = audit.ResultError
+	}
+	s.audit.Record(audit.Entry{
+		Actor: auditActor(r), Action: "sync.run", Target: "manual", Result: auditResult,
+		Detail: fmt.Sprintf("exit=%d duration_ms=%d", res.ExitCode, res.DurationMS),
+	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"result": res,
 		"status": s.sync.Status(),

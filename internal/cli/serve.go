@@ -11,6 +11,7 @@ import (
 	_ "net/http/pprof"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel"
 	"github.com/cmsolcn/mirage/internal/panel/adapters/mihomo"
 	"github.com/cmsolcn/mirage/internal/panel/adapters/xray"
+	"github.com/cmsolcn/mirage/internal/panel/audit"
 	"github.com/cmsolcn/mirage/internal/panel/auth"
 	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
@@ -144,6 +146,12 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		logger.Warn("面板鉴权未启用（auth.enabled=false）：仅建议监听 127.0.0.1")
 	}
 
+	auditPath := ""
+	if cfg.ConfigFile.HistoryDir != "" {
+		auditPath = filepath.Join(cfg.ConfigFile.HistoryDir, "actions.jsonl")
+	}
+	auditLog := audit.New(auditPath, logger)
+
 	syncView := syncview.New(cfg.Sync.StateDir, cfg.Sync.RunCommand, time.Duration(cfg.Sync.Timeout), logger)
 	if len(cfg.Sync.RunCommand) > 0 {
 		logger.Info("手动同步已启用", "state_dir", cfg.Sync.StateDir)
@@ -164,7 +172,8 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			AuthEnabled: cfg.Auth.Enabled,
 			TOTPEnabled: cfg.Auth.TOTP,
 		},
-		Sync: syncView,
+		Sync:  syncView,
+		Audit: auditLog,
 	})
 	if err != nil {
 		logger.Error("初始化面板失败", "error", err)
