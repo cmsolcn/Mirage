@@ -300,6 +300,15 @@ export const api = {
     request<ConfigApplyResult>("POST", "/api/v1/config/apply", { content, actor: "local" }),
 
   // P9 订阅档案与节点导入/导出（内置订阅链接；不直接写 live）。
+  // P12 备份与恢复（订阅档案整包）。
+  exportBackupURL: "/api/v1/backup/export",
+  importBackup: (mode: "merge" | "replace", bundle: unknown) =>
+    request<{ imported: number; skipped: number; skipped_names?: string[] }>(
+      "POST",
+      `/api/v1/backup/import?mode=${mode}`,
+      bundle,
+    ),
+  // P9 订阅档案
   profiles: async () => (await getJSON<{ profiles: ProfileSummary[] }>("/api/v1/profiles")).profiles,
   profile: (id: string) => getJSON<ProfileDetail>(`/api/v1/profiles/${encodeURIComponent(id)}`),
   createProfile: (input: ProfileInput) => request<ProfileDetail>("POST", "/api/v1/profiles", input),
@@ -331,9 +340,27 @@ export interface AuthSession {
 
 export const authAPI = {
   session: async () => {
-    const s = await getJSON<AuthSession>("/api/v1/auth/session");
-    setCSRFToken(s.csrf_token);
-    return s;
+    // 未启用鉴权（mock/无 auth 中间件）时服务端没有 /auth/session 路由，SPA 回退会返回 HTML；
+    // 这里显式识别并视为「匿名、无需登录」，避免页面出现 JSON 解析错误横幅。
+    const response = await fetch("/api/v1/auth/session", {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+    const text = await response.text();
+    let payload: AuthSession | null = null;
+    try {
+      payload = JSON.parse(text) as AuthSession;
+    } catch {
+      payload = null;
+    }
+    if (payload) {
+      setCSRFToken(payload.csrf_token);
+      return payload;
+    }
+    if (response.ok) {
+      return { authenticated: false, user: "", csrf_token: "", expires_at: "" };
+    }
+    throw new ApiError(response.status, text || `HTTP ${response.status}`);
   },
   login: async (username: string, password: string, totp = "") => {
     const s = await request<AuthSession>("POST", "/api/v1/auth/login", { username, password, totp });

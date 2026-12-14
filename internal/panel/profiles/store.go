@@ -95,6 +95,10 @@ func (b *base) Create(in Input) (Detail, error) {
 		Userinfo: strings.TrimSpace(in.Userinfo),
 	}
 	b.mu.Lock()
+	// 备份恢复时尽量保留原内置订阅 token；非法或与他人冲突时回退为新 token。
+	if wanted := strings.ToLower(strings.TrimSpace(in.SubToken)); validSubToken(wanted) && !b.tokenUsedLocked(wanted) {
+		rec.SubToken = wanted
+	}
 	b.records[id] = rec
 	b.mu.Unlock()
 	if b.onSave != nil {
@@ -256,6 +260,30 @@ func (b *base) ByToken(token string) ([]byte, error) {
 		}
 	}
 	return nil, fmt.Errorf("%w: token", ErrNotFound)
+}
+
+// tokenUsedLocked 判断 token 是否已被其他档案占用（调用方需持有锁）。
+func (b *base) tokenUsedLocked(token string) bool {
+	for _, rec := range b.records {
+		if subtleEqual(rec.SubToken, token) {
+			return true
+		}
+	}
+	return false
+}
+
+// validSubToken 校验内置订阅 token 格式（32 位小写十六进制）。
+func validSubToken(token string) bool {
+	if len(token) != 32 {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		ch := token[i]
+		if (ch < '0' || ch > '9') && (ch < 'a' || ch > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func subtleEqual(a, b string) bool {

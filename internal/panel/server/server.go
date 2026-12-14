@@ -131,6 +131,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/config/history", s.handleConfigHistory)
 
 	// P9 订阅档案与节点导入/导出；/sub/{token} 是内置订阅输出（不受鉴权中间件保护）。
+	mux.HandleFunc("GET /api/v1/backup/export", s.handleBackupExport)
+	mux.HandleFunc("POST /api/v1/backup/import", s.handleBackupImport)
 	mux.HandleFunc("GET /api/v1/profiles", s.handleProfilesList)
 	mux.HandleFunc("POST /api/v1/profiles", s.handleProfileCreate)
 	mux.HandleFunc("GET /api/v1/profiles/{id}", s.handleProfileGet)

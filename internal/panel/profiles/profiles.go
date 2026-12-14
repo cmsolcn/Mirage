@@ -75,6 +75,9 @@ type Input struct {
 	Content       []byte
 	// Userinfo 是 Subscription-Userinfo 响应头原始值（仅 remote 拉取时提供）。
 	Userinfo string
+	// SubToken 是可选的内置订阅 token（32 位小写 hex）；备份恢复时用于保留原订阅链接，
+	// 为空/非法/冲突时自动生成新的 token。
+	SubToken string
 }
 
 // Update 是更新订阅档案的参数（nil 表示不变）。

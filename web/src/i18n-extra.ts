@@ -264,6 +264,22 @@ export const EXTRA_ZH: Record<string, string> = {
   "rules.providerThActions": "操作",
 
   "logs.listTitle": "实时日志",
+
+  "config.backupTitle": "备份与恢复",
+  "config.backupHint": "整包导出/导入订阅档案（节点内容、内置订阅链接与流量用量），不包含面板密钥与用户信息；备份文件含节点凭据，请妥善保管。",
+  "config.backupExport": "导出备份",
+  "config.backupImport": "导入备份",
+  "config.backupImportTitle": "导入备份",
+  "config.backupFile": "文件：{name}",
+  "config.backupModeMerge": "合并（同名跳过）",
+  "config.backupModeMergeHint": "保留现有订阅档案；与已有档案同名的条目将被跳过，其余导入。",
+  "config.backupModeReplace": "替换（清空后导入）",
+  "config.backupModeReplaceHint": "先清空现有全部订阅档案，再导入备份中的档案。此操作不可撤销。",
+  "config.backupConfirm": "导入",
+  "config.backupInvalid": "不是有效的 Mirage 备份文件",
+  "config.backupDone": "导入完成：{imported} 个，跳过 {skipped} 个",
+  "config.backupSkipped": "跳过的同名档案：{names}",
+  "config.backupExportHint": "将下载 JSON 备份文件（含节点凭据）",
 };
 
 export const EXTRA_EN: Record<string, string> = {
@@ -532,4 +548,20 @@ export const EXTRA_EN: Record<string, string> = {
   "rules.providerThActions": "Actions",
 
   "logs.listTitle": "Live logs",
+
+  "config.backupTitle": "Backup & restore",
+  "config.backupHint": "Export or import all subscription profiles (nodes, built-in subscription links and usage). Secrets and user accounts are not included; the backup contains node credentials, keep it safe.",
+  "config.backupExport": "Export backup",
+  "config.backupImport": "Import backup",
+  "config.backupImportTitle": "Import backup",
+  "config.backupFile": "File: {name}",
+  "config.backupModeMerge": "Merge (skip same-name)",
+  "config.backupModeMergeHint": "Keep existing profiles; entries with the same name are skipped, the rest are imported.",
+  "config.backupModeReplace": "Replace (clear then import)",
+  "config.backupModeReplaceHint": "Delete all existing profiles first, then import the backup. This cannot be undone.",
+  "config.backupConfirm": "Import",
+  "config.backupInvalid": "Not a valid Mirage backup file",
+  "config.backupDone": "Imported {imported}, skipped {skipped}",
+  "config.backupSkipped": "Skipped same-name profiles: {names}",
+  "config.backupExportHint": "Downloads a JSON backup containing node credentials",
 };
