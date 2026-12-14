@@ -1104,3 +1104,32 @@ P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
 - **端点**：`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/auth/session`（返回 `authenticated/user/csrf_token`，未登录 401）；中间件保护全部 `/api/v1/*`（login/session 除外），未认证返回 401 JSON；静态资源不保护（登录页需要加载）。
 - **systemd 与安装**：新增 `deploy/mirage-panel.service`（`Type=simple`、`ExecStart=/opt/mirage/mirage serve --listen 127.0.0.1:8081`、加固项同 mirage-sync、读写 `/etc/mirage /var/lib/mirage /etc/mihomo`）；`scripts/install.sh --panel` 安装/启用该 unit，`--panel-user` 创建 `/etc/mirage/panel-users.yaml` 占位（0600）并提示 `--hash-password` 用法；`systemd-analyze verify` 纳入验收。
 - **安全清单（P6 验收）**：默认仅 127.0.0.1 监听；开启 auth 后未登录 API 全部 401；CSRF 缺失的非 GET 请求 403；登录暴力尝试触发限流/锁定；日志不含密码/token/secret；面板配置下发仍走 D15；`mirage-panel.service` 沙盒下可启动。
+
+### 16.11 性能验证（P7 落地）
+
+- **环境**：Debian 13（kernel 6.12, 6 vCPU / i7-12700H）、Go 1.24.4；mock 内核（`--mock-core --mock-connections N`），前端资源同一 commit 构建。
+- **基准测试**（`go test ./internal/panel/server -run '^$' -bench . -benchmem`，5k 连接、单次 10 迭代）：
+
+  | 基准 | 耗时/op | 分配/op |
+  |---|---|---|
+  | `BenchmarkListConnections5000`（完整快照 HTTP） | 5.37 ms | 5.51 MB |
+  | `BenchmarkListConnections5000Filtered`（search+limit） | 3.61 ms | 4.20 MB |
+  | `BenchmarkOverview5000` | 0.97 ms | 1.80 MB |
+  | `BenchmarkEncodeConnections5000`（纯序列化） | 3.92 ms | 2.45 MB |
+
+- **端到端压测**（`scripts/perf.sh`：10 个 SSE 客户端 + ~10 rps REST 轮询）：
+
+  | 场景 | 完整连接接口 p50/p95 | overview p50/p95 | 进程 RSS（负载） | goroutine | CPU |
+  |---|---|---|---|---|---|
+  | 500 连接 | 0.86 / 1.22 ms | 0.28 / 0.50 ms | 16.4 MB | 15 | 2.0% |
+  | 5000 连接 | 6.09 / 8.71 ms | 1.58 / 2.77 ms | 22.7–38.6 MB | 15 | 8.4% |
+
+- **发现并修复的通道放大**：`connections` SSE 快照（5k 连接约 1.78 MB）原先由每个订阅者各自 `json.Marshal`，10 客户端下 RSS 峰值 99–114 MB。改为**发布端只序列化一次、订阅者共享同一份字节**，`connections` 通道缓冲降为 1（慢客户端丢旧帧），并分块写响应避免整块拷贝；修复后同场景 RSS 稳定在 23–39 MB。协议不变（仍为 `{"connections":[...]}`，由 `TestConnectionsEventPayload` 守护）。
+- **soak**：`perf.sh --soak SEC` 保持 10 个 SSE 客户端并每 5s 采样 RSS/goroutine；120–300s 数据显示 RSS 不随采样点单调增长（波动受 GC 目标影响）、goroutine 回落至 15、inuse heap ≈ 3.6–4.1 MB，无泄漏迹象。**24h 长跑由 `scripts/perf.sh --soak 86400` 在目标机执行，列入 P8 发布清单**（本轮受会话时长限制未跑满）。
+- **预算对照**：首屏 JS gzip 41.1 KB（≤120 KB）、CSS 3.5 KB（≤15 KB）；后端 RSS@5k ≈ 23–39 MB（≤80 MB）。**浏览器 JS 堆 ≤25 MB@500 连接**需真实浏览器测量（Chrome DevTools/Performance monitor），列入 P8 发布清单；当前前端 500 行连接列表使用固定行高虚拟化（仅渲染可视窗口约 20 行），理论驻留远低于预算。
+- **复现**：
+
+  ```bash
+  make build && bash scripts/perf.sh --connections 5000 --duration 10 --soak 300
+  go test ./internal/panel/server -run '^$' -bench . -benchmem
+  ```

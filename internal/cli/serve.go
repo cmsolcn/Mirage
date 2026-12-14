@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"strings"
@@ -39,6 +40,7 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	mockCore := fs.Bool("mock-core", false, "使用假内核（开发/演示，不连接真实 mihomo）")
 	mockConns := fs.Int("mock-connections", 2, "假内核连接数（配合 --mock-core，用于压力/预算验证）")
 	hashPassword := fs.Bool("hash-password", false, "从 stdin 读取密码并输出 argon2id PHC 哈希后退出")
+	pprofEnabled := fs.Bool("pprof", false, "在 127.0.0.1:6060 暴露 net/http/pprof（仅本机，压测/soak 用）")
 	verbose := fs.Bool("verbose", false, "输出调试日志")
 	if code, ok := parseFlags(fs, args, stderr); !ok {
 		return code
@@ -59,6 +61,14 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	logger := log.New(stderr, *verbose)
+	if *pprofEnabled {
+		go func() {
+			logger.Info("pprof 已启用", "listen", "127.0.0.1:6060")
+			if err := http.ListenAndServe("127.0.0.1:6060", nil); err != nil {
+				logger.Warn("pprof 服务退出", "error", err)
+			}
+		}()
+	}
 	cfg, err := panelcfg.Load(*cfgPath)
 	if err != nil {
 		logger.Error("加载面板配置失败", "error", err)

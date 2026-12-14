@@ -52,5 +52,9 @@ web-build:
 	find internal/panel/webui/dist -mindepth 1 ! -name .keep -exec rm -rf {} +
 	cp -a web/dist/. internal/panel/webui/dist/
 
+# 性能/内存预算验证（P7）：mock 内核 5k 连接 + 10s 负载；加 SOAK=秒数 可跑 soak
+perf: build
+	bash scripts/perf.sh --connections 5000 --duration 10 $(if $(SOAK),--soak $(SOAK))
+
 web-check: web-build
 	node web/scripts/check-budgets.mjs

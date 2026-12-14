@@ -335,3 +335,52 @@ func TestXrayTags(t *testing.T) {
 		t.Fatalf("响应内容异常: %+v", body.Tags)
 	}
 }
+
+// TestConnectionsEventPayload 校验 connections SSE 事件使用共享序列化负载，
+// 且负载仍是 {"connections":[...]} 契约（P7 预算优化不得改变协议）。
+func TestConnectionsEventPayload(t *testing.T) {
+	mk := mock.NewWithOptions(mock.Options{Connections: 3, Tick: 50 * time.Millisecond})
+	s := New(Options{Core: mk, Title: "test", Logger: discardLogger()})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.Start(ctx)
+	defer s.Close()
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/v1/events", nil)
+	if err != nil {
+		t.Fatalf("构造 SSE 请求: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("连接 SSE: %v", err)
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	seen := false
+	for sc.Scan() {
+		if strings.TrimSpace(sc.Text()) != "event: connections" {
+			continue
+		}
+		if !sc.Scan() {
+			break
+		}
+		data := strings.TrimPrefix(sc.Text(), "data: ")
+		var payload struct {
+			Connections []core.Connection `json:"connections"`
+		}
+		if err := json.Unmarshal([]byte(data), &payload); err != nil {
+			t.Fatalf("connections 事件数据不是合法 JSON: %v", err)
+		}
+		if len(payload.Connections) != 3 {
+			t.Fatalf("connections 事件应含 3 条，实际 %d", len(payload.Connections))
+		}
+		seen = true
+		break
+	}
+	if !seen {
+		t.Fatal("未收到 connections SSE 事件")
+	}
+}

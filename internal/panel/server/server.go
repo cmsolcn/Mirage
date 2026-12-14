@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -44,7 +45,7 @@ type Server struct {
 
 	traffic *hub.Hub[core.Traffic]
 	memory  *hub.Hub[core.Memory]
-	conns   *hub.Hub[[]core.Connection]
+	conns   *hub.Hub[[]byte]
 	logs    *hub.Hub[core.LogEntry]
 
 	logMu   sync.RWMutex
@@ -71,7 +72,7 @@ func New(opts Options) *Server {
 		config:  opts.ConfigStore,
 		traffic: hub.New[core.Traffic](4),
 		memory:  hub.New[core.Memory](4),
-		conns:   hub.New[[]core.Connection](4),
+		conns:   hub.New[[]byte](1),
 		logs:    hub.New[core.LogEntry](16),
 		logRing: make([]core.LogEntry, 0, LogRingSize),
 	}
@@ -186,7 +187,16 @@ func (s *Server) pumpConnections() {
 			if !ok {
 				return
 			}
-			s.conns.Publish(v)
+			// 连接快照较大（5k 连接约 1.8MB）：在发布端只序列化一次，
+			// 所有 SSE 订阅者共享同一份字节，避免每客户端重复分配（P7 预算）。
+			payload, err := json.Marshal(struct {
+				Connections []core.Connection `json:"connections"`
+			}{Connections: v})
+			if err != nil {
+				s.logger.Debug("连接快照序列化失败", "error", err)
+				continue
+			}
+			s.conns.Publish(payload)
 		}
 	}
 }
@@ -356,7 +366,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case v := <-conns.C():
-			if !sse(w, flusher, "connections", map[string]any{"connections": v}) {
+			if !sseRaw(w, flusher, "connections", v) {
 				return
 			}
 		case v := <-logs.C():
@@ -378,6 +388,22 @@ func sse(w http.ResponseWriter, f http.Flusher, event string, data any) bool {
 		return false
 	}
 	if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b); err != nil {
+		return false
+	}
+	f.Flush()
+	return true
+}
+
+// sseRaw 发送已序列化的 JSON 负载（共享字节避免重复 marshal；
+// 分块写入避免 fmt 对 1.8MB 级快照做整块拷贝）。
+func sseRaw(w http.ResponseWriter, f http.Flusher, event string, payload []byte) bool {
+	if _, err := io.WriteString(w, "event: "+event+"\ndata: "); err != nil {
+		return false
+	}
+	if _, err := w.Write(payload); err != nil {
+		return false
+	}
+	if _, err := io.WriteString(w, "\n\n"); err != nil {
 		return false
 	}
 	f.Flush()
