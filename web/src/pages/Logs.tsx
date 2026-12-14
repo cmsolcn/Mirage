@@ -1,18 +1,48 @@
-import { createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { api, type LogEntry } from "../api";
 import { t } from "../i18n";
 import { fmtTime } from "../format";
-import { EmptyState, Select } from "../components/ui";
+import { Button, EmptyState, Input, Select } from "../components/ui";
 
 const KERNEL_LEVELS = ["silent", "error", "warning", "info", "debug"];
 
-// 日志页：内核日志（SSE 推送）+ 级别过滤与热更新。
+// 日志页：内核日志（SSE 推送）+ 级别过滤、搜索、暂停/继续、清空与自动滚动。
 export default function LogsPage(props: { logs: LogEntry[] }) {
   const [level, setLevel] = createSignal("");
   const [kernelLevel, setKernelLevel] = createSignal("info");
+  const [query, setQuery] = createSignal("");
+  const [paused, setPaused] = createSignal(false);
+  const [frozen, setFrozen] = createSignal<LogEntry[]>([]);
+  const [clearedAt, setClearedAt] = createSignal(0);
   const [error, setError] = createSignal("");
+  let listEl: HTMLDivElement | undefined;
 
-  const filtered = createMemo(() => (level() ? props.logs.filter((log) => log.level === level()) : props.logs));
+  const source = createMemo(() => (paused() ? frozen() : props.logs));
+  const filtered = createMemo(() => {
+    const q = query().trim().toLowerCase();
+    const since = clearedAt();
+    return source().filter((log) => {
+      if (level() && log.level !== level()) return false;
+      if (since && Date.parse(log.time) <= since) return false;
+      if (q && !log.message.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  });
+
+  const togglePause = () => {
+    if (!paused()) {
+      setFrozen(props.logs.slice());
+      setPaused(true);
+    } else {
+      setPaused(false);
+      setFrozen([]);
+    }
+  };
+
+  const clear = () => {
+    setClearedAt(Date.now());
+    if (paused()) setFrozen([]);
+  };
 
   const applyLevel = async (value: string) => {
     setError("");
@@ -23,6 +53,11 @@ export default function LogsPage(props: { logs: LogEntry[] }) {
       setError(String(err));
     }
   };
+
+  createEffect(() => {
+    filtered().length;
+    if (!paused() && listEl) listEl.scrollTop = listEl.scrollHeight;
+  });
 
   const kernelOptions = KERNEL_LEVELS.map((item) => ({ value: item, label: item }));
   const filterOptions = [{ value: "", label: t("logs.all") }, ...KERNEL_LEVELS.map((item) => ({ value: item, label: item }))];
@@ -40,23 +75,30 @@ export default function LogsPage(props: { logs: LogEntry[] }) {
               {t("logs.kernelLevel")}
               <Select value={kernelLevel()} options={kernelOptions} size="sm" ariaLabel={t("logs.kernelLevel")} onChange={(value) => void applyLevel(value)} />
             </label>
-            <label class="field-label">
-              {t("logs.filter")}
-              <Select value={level()} options={filterOptions} size="sm" ariaLabel={t("logs.filter")} onChange={setLevel} />
-            </label>
+            <Select value={level()} options={filterOptions} size="sm" ariaLabel={t("logs.filter")} onChange={setLevel} />
+            <Input size="sm" value={query()} placeholder={t("logs.searchPlaceholder")} ariaLabel={t("logs.searchPlaceholder")} onInput={setQuery} />
+            <Button size="xs" variant={paused() ? "brand" : "ghost"} onClick={togglePause}>
+              {paused() ? t("logs.resume") : t("logs.pause")}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={clear}>
+              {t("logs.clear")}
+            </Button>
             <span class="muted">{t("logs.count", { n: filtered().length })}</span>
+            <Show when={paused()}>
+              <span class="badge warn">{t("logs.paused")}</span>
+            </Show>
           </div>
         </div>
         <Show when={filtered().length === 0}>
           <EmptyState icon="logs" title={t("logs.empty")} hint={t("logs.emptyHint")} />
         </Show>
-        <div class="log-list" role="log" aria-live="polite">
+        <div ref={listEl} class="log-list" role="log" aria-live="polite">
           {filtered()
             .slice()
             .reverse()
             .map((log) => (
               <div class="log-row">
-                <span class="muted">{fmtTime(log.time)}</span>
+                <span class="muted">{fmtTime(Date.parse(log.time))}</span>
                 <span class={`log-level level-${log.level}`}>{log.level}</span>
                 <span class="log-msg">{log.message}</span>
               </div>

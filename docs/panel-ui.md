@@ -224,3 +224,18 @@
 - **回归**：`make check` 全绿；vitest 4 文件/16 用例通过；`make web-check` JS **51.3KB gzip** / CSS **8.5KB gzip**（预算 120/15）；移动端 390×844 截图 7 张（`docs/screenshots/sprint-c/mobile-*.png`），浏览器 JS 堆 2.7–3.1 MiB。
 - 已知边界：亮/暗两套桌面截图仍以 Sprint B 证据为准（本次未改桌面视觉）；生产实例未更新，部署需替换 `/home/Mirage/bin/mirage` 并重启 `mirage-panel.service`。
 
+
+## 12. P8.6 页面能力增强（2026-12-14）
+
+| 页面 | 新增内容 |
+|---|---|
+| 总览 | 规则命中 Top5 widget（按 hit_count，空态） |
+| 连接 | 排序（默认/流量/建立时间）、筛选结果流量合计、关闭筛选结果、搜索保留 |
+| 代理 | 全组测速（`GET /groups/{name}/delay`）、节点搜索、按延迟排序、可用数、分组头测试按钮 |
+| 规则 | 搜索、启用/禁用过滤、按命中排序、命中数/最近命中、规则 Provider 面板（更新按钮） |
+| 日志 | 内核级别、过滤、搜索、暂停/继续（冻结快照）、清空、自动滚动 |
+| 配置 | 运行时设置面板（mode/log-level/端口/监听地址/allow-lan/ipv6/TCP 并发/统一延迟，即改即生效）、FakeIP/DNS 缓存清理、原文编辑与审计保留 |
+
+- 组件复用：`Input/Select/Switch/Badge/Button/EmptyState/Dialog/Toast`；无新运行时依赖。
+- 预算：JS gzip 56.7KB、CSS gzip 8.98KB；浏览器堆 3.4MiB@mock（登录后 95MB 属 argon2id 正常开销）。
+- 截图：`docs/screenshots/p8-6/p86b-*.png`（7 页，1440×1000，暗色）。

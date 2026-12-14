@@ -865,3 +865,9 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 - Sprint C（2026-12-14）：移动端断点（≤720px 头部单行 + tab 横滚、指标卡 2 列、widget/代理单列、连接表降为 4 列并保留操作列、配置编辑器自适应、data-table 横滚、日志三列）；Dialog 焦点管理（打开聚焦确认、Tab 循环、Esc 关闭、关闭后焦点回触发元素）；对比度抽检（`.muted` 5.10 / tab 4.68 / 副文本 5.95 / 页脚 5.44 / 按钮 7.39，均 ≥4.5）；移动端 390×844 截图 7 张（`docs/screenshots/sprint-c/mobile-*.png`）；`make check`/vitest 16/`make web-check`（JS 51.3KB、CSS 8.5KB gzip）全绿。
 - 已知边界：桌面亮/暗截图以 Sprint B 为准（Sprint C 未改桌面视觉）；本次未改动生产实例，部署需替换 `/home/Mirage/bin/mirage` 并重启 `mirage-panel.service`。
 
+
+#### P8.6 页面能力增强（2026-12-14）
+
+- 交付：运行时设置（PATCH /configs 白名单，不落盘）、缓存清理、规则命中统计与 Provider 更新、分组测速、连接排序/合计/批量关闭筛选结果、日志暂停/搜索/清空、总览规则命中 Top5；新增后端 7 条路由与 `internal/panel/server/runtime.go`、adapter `control2`、mock 状态机与 12 个测试。
+- 验证：`make check` 全绿；`make web-check` JS 56.7KB gzip（≤120KB）、CSS 8.98KB gzip（≤15KB）；vitest 16 passed；生产实例（`/home/Mirage`，mirage 0.2.1-dev，commit 5fbd314）实测：`/api/v1/configs/runtime` 200、`PATCH log-level` 204、`/cache/dns/flush` 204、`/rule-providers` 200、`/rules` 含 hit 字段；页面截图见 `docs/screenshots/p8-6/`。
+- 边界：运行时设置/规则临时禁用只影响运行态，重启内核恢复文件配置；配置下发仍走 P3 安全流水线。

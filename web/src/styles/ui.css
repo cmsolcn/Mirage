@@ -1354,3 +1354,117 @@ select.input {
     display: block;
   }
 }
+
+/* ---- P8.6 页面交互增强 ---- */
+.rule-head-5,
+.rule-row-5 {
+  grid-template-columns: 44px 48px minmax(0, 1fr) 120px 90px;
+}
+
+.rule-row-5 > .badge {
+  justify-self: start;
+}
+
+.rule-head-5 > span:last-child,
+.rule-row-5 > span:last-child {
+  text-align: right;
+}
+
+.group-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px 16px;
+  margin: 10px 0 6px;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.switch-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toolbar-inline .input-sm,
+.toolbar-inline .input {
+  width: auto;
+  min-width: 118px;
+}
+
+.toolbar-inline .field-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .rule-head-5,
+  .rule-row-5 {
+    grid-template-columns: 40px 36px minmax(0, 1fr) 84px;
+  }
+
+  .rule-head-5 > span:last-child,
+  .rule-row-5 > span:last-child {
+    display: none;
+  }
+
+  .runtime-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar-inline .input-sm,
+  .toolbar-inline .input {
+    min-width: 90px;
+  }
+}
+
+/* P8.6 运行时设置网格与开关行 */
+.runtime-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 16px;
+  padding: 4px 0 8px;
+}
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.field-label.switch-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-recessed);
+}
+.switch-row .switch { margin: 0; }
+.rule-head-5, .rule-row-5 {
+  grid-template-columns: 48px 44px minmax(0, 1fr) 110px 72px;
+}
+.rule-head-5 > :nth-child(5), .rule-row-5 > :nth-child(5) { text-align: right; }
+.group-actions { display: inline-flex; align-items: center; gap: 8px; }
+.num { font-variant-numeric: tabular-nums; }
+@media (max-width: 1080px) {
+  .runtime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .runtime-grid { grid-template-columns: minmax(0, 1fr); }
+}

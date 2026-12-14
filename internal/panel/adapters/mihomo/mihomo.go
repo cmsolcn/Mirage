@@ -257,7 +257,11 @@ func (a *Adapter) Rules(ctx context.Context) ([]core.Rule, error) {
 			Payload string `json:"payload"`
 			Proxy   string `json:"proxy"`
 			Extra   struct {
-				Disabled bool `json:"disabled"`
+				Disabled  bool   `json:"disabled"`
+				HitCount  int64  `json:"hitCount"`
+				HitAt     string `json:"hitAt"`
+				MissCount int64  `json:"missCount"`
+				MissAt    string `json:"missAt"`
 			} `json:"extra"`
 		} `json:"rules"`
 	}
@@ -271,11 +275,15 @@ func (a *Adapter) Rules(ctx context.Context) ([]core.Rule, error) {
 			idx = i // 兼容个别版本不返回 index 的情况
 		}
 		out = append(out, core.Rule{
-			Index:    idx,
-			Type:     rule.Type,
-			Payload:  rule.Payload,
-			Proxy:    rule.Proxy,
-			Disabled: rule.Extra.Disabled,
+			Index:     idx,
+			Type:      rule.Type,
+			Payload:   rule.Payload,
+			Proxy:     rule.Proxy,
+			Disabled:  rule.Extra.Disabled,
+			HitCount:  rule.Extra.HitCount,
+			HitAt:     rule.Extra.HitAt,
+			MissCount: rule.Extra.MissCount,
+			MissAt:    rule.Extra.MissAt,
 		})
 	}
 	return out, nil

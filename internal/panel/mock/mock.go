@@ -26,13 +26,17 @@ type Core struct {
 	tick  time.Duration
 	conns int
 
-	closed       map[string]bool
-	closedAll    bool
-	selected     map[string]string // 分组 -> 当前选择
-	disabled     map[int]bool      // 规则禁用
-	logLevel     string
-	providerUpd  map[string]time.Time
-	delayResults map[string]int
+	closed          map[string]bool
+	closedAll       bool
+	selected        map[string]string // 分组 -> 当前选择
+	disabled        map[int]bool      // 规则禁用
+	logLevel        string
+	providerUpd     map[string]time.Time
+	delayResults    map[string]int
+	runtime         map[string]any // PATCH /configs 的运行配置覆盖
+	ruleProviderUpd time.Time
+	fakeipFlushes   int
+	dnsFlushes      int
 }
 
 // New 创建默认假内核（2 条连接）。
@@ -56,6 +60,20 @@ func NewWithOptions(opts Options) *Core {
 		logLevel:     "info",
 		providerUpd:  make(map[string]time.Time),
 		delayResults: make(map[string]int),
+		runtime: map[string]any{
+			"mode":              "rule",
+			"log-level":         "info",
+			"allow-lan":         false,
+			"mixed-port":        17890,
+			"ipv6":              false,
+			"bind-address":      "*",
+			"interface-name":    "",
+			"routing-mark":      0,
+			"tcp-concurrent":    false,
+			"unified-delay":     true,
+			"find-process-mode": "off",
+		},
+		ruleProviderUpd: time.Now().Add(-time.Hour),
 	}
 }
 
@@ -151,8 +169,8 @@ func (c *Core) Rules(context.Context) ([]core.Rule, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return []core.Rule{
-		{Index: 0, Type: "GeoIP", Payload: "CN", Proxy: "DIRECT", Disabled: c.disabled[0]},
-		{Index: 1, Type: "Match", Proxy: "PROXY", Disabled: c.disabled[1]},
+		{Index: 0, Type: "GeoIP", Payload: "CN", Proxy: "DIRECT", Disabled: c.disabled[0], HitCount: 42, HitAt: "2026-12-14T16:00:00+08:00", MissCount: 3, MissAt: "2026-12-14T16:01:00+08:00"},
+		{Index: 1, Type: "Match", Proxy: "PROXY", Disabled: c.disabled[1], HitCount: 7, HitAt: "2026-12-14T16:02:00+08:00"},
 	}, nil
 }
 
@@ -160,13 +178,19 @@ func (c *Core) Rules(context.Context) ([]core.Rule, error) {
 func (c *Core) RawConfig(context.Context) (map[string]any, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return map[string]any{
-		"mixed-port":          17890,
-		"mode":                "rule",
-		"log-level":           c.logLevel,
+	out := map[string]any{
 		"external-controller": "127.0.0.1:19090",
 		"secret":              "mock-secret-should-be-masked",
-	}, nil
+		"tun": map[string]any{
+			"enable": false,
+			"stack":  "System",
+		},
+	}
+	for k, v := range c.runtime {
+		out[k] = v
+	}
+	out["log-level"] = c.logLevel
+	return out, nil
 }
 
 // CloseConnection 实现 core.Controller。
@@ -386,14 +410,86 @@ func (c *Core) LogsStream(ctx context.Context, _ string) (<-chan core.LogEntry, 
 	return ch, nil
 }
 
+// TestGroupDelay 实现 core.Controller。
+func (c *Core) TestGroupDelay(_ context.Context, group, _ string, _ time.Duration) (map[string]int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch group {
+	case "PROXY", "自动":
+	default:
+		return nil, fmt.Errorf("分组 %q 不存在", group)
+	}
+	return map[string]int{"DIRECT": 12, "自动": 42, "node-a": 42, "node-b": 77}, nil
+}
+
+// PatchConfig 实现 core.Controller：只接受运行配置白名单（与 server 校验一致）。
+func (c *Core) PatchConfig(_ context.Context, patch map[string]any) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, v := range patch {
+		switch k {
+		case "mode", "log-level", "allow-lan", "mixed-port", "ipv6", "bind-address",
+			"interface-name", "routing-mark", "tcp-concurrent", "unified-delay",
+			"find-process-mode", "tun":
+			c.runtime[k] = v
+			if k == "log-level" {
+				if lv, ok := v.(string); ok {
+					c.logLevel = lv
+				}
+			}
+		default:
+			return fmt.Errorf("不支持修改运行配置项 %q", k)
+		}
+	}
+	return nil
+}
+
+// FlushFakeIP 实现 core.Controller。
+func (c *Core) FlushFakeIP(context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.fakeipFlushes++
+	return nil
+}
+
+// FlushDNSCache 实现 core.Controller。
+func (c *Core) FlushDNSCache(context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dnsFlushes++
+	return nil
+}
+
+// RuleProviders 实现 core.RuleProviderReader。
+func (c *Core) RuleProviders(context.Context) ([]core.RuleProvider, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return []core.RuleProvider{
+		{Name: "geosite-cn", Type: "Rule", VehicleType: "HTTP", Behavior: "domain", Format: "yaml", RuleCount: 1200, UpdatedAt: c.ruleProviderUpd.Format(time.RFC3339)},
+		{Name: "geoip-cn", Type: "Rule", VehicleType: "File", Behavior: "ipcidr", Format: "yaml", RuleCount: 300, UpdatedAt: c.ruleProviderUpd.Format(time.RFC3339)},
+	}, nil
+}
+
+// UpdateRuleProvider 实现 core.Controller。
+func (c *Core) UpdateRuleProvider(_ context.Context, name string) error {
+	if name != "geosite-cn" && name != "geoip-cn" {
+		return fmt.Errorf("规则 provider %q 不存在", name)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ruleProviderUpd = time.Now()
+	return nil
+}
+
 // Close 实现 core.Core。
 func (c *Core) Close() error { return nil }
 
 // 编译期断言：mock 实现完整 Core + P2 控制能力。
 var (
-	_ core.Core           = (*Core)(nil)
-	_ core.Controller     = (*Core)(nil)
-	_ core.ProviderReader = (*Core)(nil)
+	_ core.Core               = (*Core)(nil)
+	_ core.Controller         = (*Core)(nil)
+	_ core.ProviderReader     = (*Core)(nil)
+	_ core.RuleProviderReader = (*Core)(nil)
 )
 
 // sortedKeys 便于确定性输出（当前未使用，保留给后续扩展）。

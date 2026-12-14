@@ -1,13 +1,21 @@
-import { createSignal, For, onMount, Show } from "solid-js";
-import { api, type Rule } from "../api";
+import { createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { api, type Rule, type RuleProvider } from "../api";
 import { t } from "../i18n";
-import { ruleZh } from "../format";
-import { Badge, EmptyState, Switch, toast } from "../components/ui";
+import { fmtTime, ruleZh } from "../format";
+import { Badge, Button, EmptyState, Input, Select, Switch, toast } from "../components/ui";
 
-// 规则页：展示规则列表并支持临时启停（P2 交互，重启后由内核复位）。
+type RuleFilter = "all" | "enabled" | "disabled";
+type RuleSort = "index" | "hits";
+
+// 规则页：搜索/过滤/排序 + 临时启停 + 规则 Provider 更新（P2/P8.6 交互，重启后内核复位）。
 export default function RulesPage() {
   const [rules, setRules] = createSignal<Rule[]>([]);
+  const [providers, setProviders] = createSignal<RuleProvider[]>([]);
   const [busy, setBusy] = createSignal<number | null>(null);
+  const [providerBusy, setProviderBusy] = createSignal("");
+  const [query, setQuery] = createSignal("");
+  const [filter, setFilter] = createSignal<RuleFilter>("all");
+  const [sortMode, setSortMode] = createSignal<RuleSort>("index");
   const [error, setError] = createSignal("");
 
   const load = async () => {
@@ -18,7 +26,34 @@ export default function RulesPage() {
       setError(String(err));
     }
   };
-  onMount(load);
+  const loadProviders = async () => {
+    try {
+      setProviders(await api.ruleProviders());
+    } catch {
+      /* 规则 Provider 不可用不影响规则列表 */
+    }
+  };
+  onMount(() => {
+    void load();
+    void loadProviders();
+  });
+
+  const filtered = createMemo(() => {
+    const q = query().trim().toLowerCase();
+    const mode = filter();
+    const list = rules().filter((rule) => {
+      if (mode === "enabled" && rule.disabled) return false;
+      if (mode === "disabled" && !rule.disabled) return false;
+      if (!q) return true;
+      return `${rule.type} ${rule.payload} ${rule.proxy}`.toLowerCase().includes(q);
+    });
+    if (sortMode() === "hits") {
+      return list.slice().sort((a, b) => b.hit_count - a.hit_count || a.index - b.index);
+    }
+    return list;
+  });
+
+  const totalHits = createMemo(() => rules().reduce((sum, rule) => sum + rule.hit_count, 0));
 
   const toggle = async (rule: Rule) => {
     setBusy(rule.index);
@@ -34,6 +69,29 @@ export default function RulesPage() {
     }
   };
 
+  const updateProvider = async (name: string) => {
+    setProviderBusy(name);
+    try {
+      await api.updateRuleProvider(name);
+      toast(t("rules.providerUpdated"), "ok");
+      await loadProviders();
+    } catch (err) {
+      toast(String(err), "danger");
+    } finally {
+      setProviderBusy("");
+    }
+  };
+
+  const filterOptions = [
+    { value: "all", label: t("rules.filterAll") },
+    { value: "enabled", label: t("rules.filterEnabled") },
+    { value: "disabled", label: t("rules.filterDisabled") },
+  ];
+  const sortOptions = [
+    { value: "index", label: t("rules.sortIndex") },
+    { value: "hits", label: t("rules.sortHits") },
+  ];
+
   return (
     <div class="page">
       <Show when={error()}>
@@ -42,21 +100,36 @@ export default function RulesPage() {
       <section class="panel" aria-labelledby="rules-title">
         <div class="panel-head">
           <h2 id="rules-title">{t("rules.title")}</h2>
-          <span class="muted">{t("rules.count", { n: rules().length })}</span>
+          <div class="toolbar-inline">
+            <Input
+              size="sm"
+              value={query()}
+              placeholder={t("rules.searchPlaceholder")}
+              ariaLabel={t("rules.searchPlaceholder")}
+              onInput={setQuery}
+            />
+            <Select value={filter()} options={filterOptions} size="sm" ariaLabel={t("rules.filterAll")} onChange={(v) => setFilter(v as RuleFilter)} />
+            <Select value={sortMode()} options={sortOptions} size="sm" ariaLabel={t("rules.sortIndex")} onChange={(v) => setSortMode(v as RuleSort)} />
+            <span class="muted">{t("rules.count", { n: filtered().length })}</span>
+            <span class="muted" title={t("rules.hits")}>
+              {t("rules.hits")}: {totalHits()}
+            </span>
+          </div>
         </div>
-        <div class="rule-head">
+        <Show when={filtered().length === 0}>
+          <EmptyState icon="filter" title={t("rules.empty")} hint={t("rules.emptyHint")} />
+        </Show>
+        <div class="rule-head rule-head-5">
           <span>{t("rules.enable")}</span>
           <span>{t("rules.index")}</span>
           <span>{t("rules.type")}</span>
           <span>{t("rules.policy")}</span>
+          <span>{t("rules.hits")}</span>
         </div>
-        <Show when={rules().length === 0}>
-          <EmptyState icon="filter" title={t("rules.empty")} hint={t("rules.emptyHint")} />
-        </Show>
         <div class="rule-list">
-          <For each={rules()}>
+          <For each={filtered()}>
             {(rule) => (
-              <div class="rule-row" classList={{ disabled: rule.disabled }}>
+              <div class="rule-row rule-row-5" classList={{ disabled: rule.disabled }}>
                 <span>
                   <Switch
                     checked={!rule.disabled}
@@ -72,6 +145,37 @@ export default function RulesPage() {
                 >
                   {rule.proxy}
                 </Badge>
+                <span class="muted num" title={rule.hit_count > 0 && rule.hit_at && Date.parse(rule.hit_at) > 0 ? `${t("rules.hitAt")}: ${fmtTime(Date.parse(rule.hit_at))}` : ""}>
+                  {rule.hit_count}
+                </span>
+              </div>
+            )}
+          </For>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="rule-providers-title">
+        <div class="panel-head">
+          <h2 id="rule-providers-title">{t("rules.providers")}</h2>
+          <span class="muted">{providers().length}</span>
+        </div>
+        <Show when={providers().length === 0}>
+          <EmptyState icon="filter" title={t("rules.emptyProviders")} hint={t("rules.emptyHint")} />
+        </Show>
+        <div class="provider-list">
+          <For each={providers()}>
+            {(provider) => (
+              <div class="provider-row">
+                <span class="ellipsis">
+                  <b>{provider.name}</b> <Badge>{provider.behavior || provider.type}</Badge>
+                </span>
+                <span class="muted">{provider.rule_count} rules</span>
+                <span class="muted">{provider.updated_at ? fmtTime(Date.parse(provider.updated_at)) : "-"}</span>
+                <span class="provider-actions">
+                  <Button size="xs" disabled={providerBusy() === provider.name} onClick={() => void updateProvider(provider.name)}>
+                    {t("rules.providerUpdate")}
+                  </Button>
+                </span>
               </div>
             )}
           </For>

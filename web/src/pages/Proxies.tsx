@@ -1,8 +1,8 @@
-import { createSignal, onMount, Show } from "solid-js";
+import { createMemo, createSignal, onMount, Show } from "solid-js";
 import { api, type Provider, type Proxy } from "../api";
 import { t } from "../i18n";
 import { fmtTime } from "../format";
-import { Badge, Button, EmptyState, Select, toast } from "../components/ui";
+import { Badge, Button, EmptyState, Input, Select, toast } from "../components/ui";
 
 // 代理页：分组切换、节点测速、provider 更新/健康检查（P2 交互）。
 export default function ProxiesPage() {
@@ -11,6 +11,9 @@ export default function ProxiesPage() {
   const [delays, setDelays] = createSignal<Record<string, string>>({});
   const [busy, setBusy] = createSignal("");
   const [error, setError] = createSignal("");
+  const [query, setQuery] = createSignal("");
+  const [sortMode, setSortMode] = createSignal("default");
+  const [groupTesting, setGroupTesting] = createSignal("");
 
   const load = async () => {
     try {
@@ -24,7 +27,18 @@ export default function ProxiesPage() {
   onMount(load);
 
   const groups = () => proxies().filter((p) => p.group);
-  const nodes = () => proxies().filter((p) => !p.group);
+  const allNodes = () => proxies().filter((p) => !p.group);
+  const nodes = createMemo(() => {
+    const q = query().trim().toLowerCase();
+    const list = q ? allNodes().filter((n) => n.name.toLowerCase().includes(q)) : allNodes().slice();
+    if (sortMode() === "delay") {
+      list.sort((a, b) => (a.alive ? a.delay : 1 << 30) - (b.alive ? b.delay : 1 << 30) || a.name.localeCompare(b.name));
+    } else if (sortMode() === "name") {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return list;
+  });
+  const aliveCount = createMemo(() => allNodes().filter((n) => n.alive).length);
 
   const select = async (group: string, name: string) => {
     setBusy(group);
@@ -79,6 +93,31 @@ export default function ProxiesPage() {
     }
   };
 
+  const testGroup = async (name: string) => {
+    setGroupTesting(name);
+    setError("");
+    try {
+      const result = await api.groupDelay(name);
+      const next = { ...delays() };
+      Object.entries(result).forEach(([node, delay]) => {
+        next[node] = delay > 0 ? `${delay} ms` : t("proxies.unavailable");
+      });
+      setDelays(next);
+      toast(t("proxies.groupTestDone"), "ok");
+      await load();
+    } catch (e: unknown) {
+      setError(String(e));
+      toast(t("proxies.groupTestFailed"), "danger");
+    } finally {
+      setGroupTesting("");
+    }
+  };
+
+  const sortOptions = [
+    { value: "default", label: t("proxies.sortName") },
+    { value: "delay", label: t("proxies.sortDelay") },
+  ];
+
   return (
     <div class="page">
       <Show when={error()}>
@@ -94,7 +133,12 @@ export default function ProxiesPage() {
             <div class="proxy-group">
               <div class="proxy-group-head">
                 <b>{g.name}</b>
-                <Badge>{g.type}</Badge>
+                <span class="group-actions">
+                  <Badge>{g.type}</Badge>
+                  <Button size="xs" variant="ghost" disabled={groupTesting() === g.name} onClick={() => void testGroup(g.name)}>
+                    {groupTesting() === g.name ? t("proxies.testingGroup") : t("proxies.testGroup")}
+                  </Button>
+                </span>
               </div>
               <div class="muted">{t("proxies.current", { name: g.now ?? "-" })}</div>
               <Show when={g.type === "select"}>
@@ -113,7 +157,11 @@ export default function ProxiesPage() {
       <section class="panel">
         <div class="panel-head">
           <h2>{t("proxies.nodes")}</h2>
-          <span class="muted">{t("proxies.nodesCount", { n: nodes().length })}</span>
+          <div class="toolbar-inline">
+            <Input size="sm" value={query()} placeholder={t("proxies.filterPlaceholder")} ariaLabel={t("proxies.filterPlaceholder")} onInput={setQuery} />
+            <Select value={sortMode()} options={sortOptions} size="sm" ariaLabel={t("proxies.sortName")} onChange={setSortMode} />
+            <span class="muted">{t("proxies.alive", { alive: aliveCount(), total: allNodes().length })}</span>
+          </div>
         </div>
         <Show when={nodes().length === 0}>
           <EmptyState icon="info" title={t("proxies.empty")} hint={t("proxies.emptyHint")} />

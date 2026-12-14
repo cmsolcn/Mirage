@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { api, type Connection, type MemoryPoint, type Meta, type Overview, type Proxy, type TagStat, type TrafficPoint } from "../api";
-import { fmtRate, fmtTotal, fmtUptime } from "../format";
+import { api, type Connection, type MemoryPoint, type Meta, type Overview, type Proxy, type Rule, type TagStat, type TrafficPoint } from "../api";
+import { fmtRate, fmtTotal, fmtUptime, ruleZh } from "../format";
 import { t } from "../i18n";
 import { Badge, Button, EmptyState, MiniList, StatCard, Widget } from "../components/ui";
 import { MemoryChart, TrafficChart } from "../components/charts";
@@ -19,6 +19,7 @@ export default function OverviewPage(props: {
   connPeaks: ConnPeak[];
   connections: Connection[];
   proxies: Proxy[];
+  rules: Rule[];
   tags: TagStat[];
   onRefresh: () => void;
 }) {
@@ -28,6 +29,14 @@ export default function OverviewPage(props: {
   const isXray = () => props.meta?.kind === "xray";
   const mode = () => props.overview?.mode ?? "";
   const modeLabel = () => (mode() ? t(`overview.mode.${mode()}`, undefined) !== `overview.mode.${mode()}` ? t(`overview.mode.${mode()}`) : mode() : "-");
+
+  const topRules = createMemo(() =>
+    props.rules
+      .slice()
+      .sort((a, b) => b.hit_count - a.hit_count)
+      .slice(0, 5)
+      .filter((rule) => rule.hit_count > 0),
+  );
 
   const egress = createMemo(() => {
     const group = props.proxies.find((proxy) => proxy.name === "PROXY" && proxy.group);
@@ -307,7 +316,23 @@ export default function OverviewPage(props: {
         </Show>
 
         <Show when={!isXray()}>
-          <Widget title={t("overview.latency.title")} hint={egress() || "-"} span={4}>
+          <Widget title={t("overview.topRules")} hint={t("overview.topRulesHint")} span={4}>
+          <Show when={topRules().length > 0} fallback={<EmptyState icon="rules" title={t("overview.topRulesEmpty")} />}>
+            <MiniList>
+              <For each={topRules()}>
+                {(rule) => (
+                  <div class="mini-row">
+                    <span class="ellipsis" title={rule.payload}>{ruleZh(rule.type, rule.payload)}</span>
+                    <Badge>{rule.proxy}</Badge>
+                    <span class="num muted">{rule.hit_count}</span>
+                  </div>
+                )}
+              </For>
+            </MiniList>
+          </Show>
+        </Widget>
+
+        <Widget title={t("overview.latency.title")} hint={egress() || "-"} span={4}>
             <div class="latency" classList={{ good: latencyTone() === "good", mid: latencyTone() === "mid", bad: latencyTone() === "bad" }}>
               <span style={`font-size:${delay() > 0 ? "26px" : "14px"};font-weight:${delay() > 0 ? 650 : 500};opacity:${delay() > 0 ? 1 : 0.8}`}>
                 {delay() > 0 ? `${delay()} ms` : t("overview.latency.none")}

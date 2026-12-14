@@ -1,8 +1,8 @@
 import { createSignal, For, onMount, Show } from "solid-js";
-import { api, type AuditEntry, type ConfigDiff } from "../api";
+import { api, type AuditEntry, type ConfigDiff, type RuntimeConfig } from "../api";
 import { fmtTime } from "../format";
 import { t } from "../i18n";
-import { Badge, Button, Dialog, EmptyState, toast } from "../components/ui";
+import { Badge, Button, Dialog, EmptyState, Select, Switch, toast } from "../components/ui";
 
 /** 配置页：双模式编辑（原文）+ 校验 + diff + 安全下发 + 审计（P3）。 */
 export default function ConfigPage() {
@@ -15,6 +15,9 @@ export default function ConfigPage() {
   const [diff, setDiff] = createSignal<ConfigDiff | null>(null);
   const [history, setHistory] = createSignal<AuditEntry[]>([]);
   const [busy, setBusy] = createSignal(false);
+  const [runtime, setRuntime] = createSignal<RuntimeConfig | null>(null);
+  const [runtimeBusy, setRuntimeBusy] = createSignal(false);
+  const [cacheBusy, setCacheBusy] = createSignal("");
   const [confirming, setConfirming] = createSignal(false);
 
   const load = async () => {
@@ -36,10 +39,48 @@ export default function ConfigPage() {
       /* 历史读取失败不阻塞编辑 */
     }
   };
+  const loadRuntime = async () => {
+    try {
+      setRuntime(await api.runtimeConfig());
+    } catch {
+      /* Xray 模式或未实现时忽略 */
+    }
+  };
   onMount(() => {
     void load();
     void loadHistory();
+    void loadRuntime();
   });
+
+  const patchRuntime = async (patch: Partial<RuntimeConfig>) => {
+    const current = runtime();
+    if (!current) return;
+    setRuntimeBusy(true);
+    setError("");
+    try {
+      await api.patchRuntime(patch);
+      setRuntime({ ...current, ...patch });
+      toast(t("config.runtimeSaved"), "ok");
+    } catch (err) {
+      setError(String(err));
+      toast(String(err), "danger");
+    } finally {
+      setRuntimeBusy(false);
+    }
+  };
+
+  const flush = async (kind: "fakeip" | "dns") => {
+    setCacheBusy(kind);
+    try {
+      if (kind === "fakeip") await api.flushFakeIP();
+      else await api.flushDNSCache();
+      toast(t(kind === "fakeip" ? "config.flushFakeIPDone" : "config.flushDNSDone"), "ok");
+    } catch (err) {
+      toast(String(err), "danger");
+    } finally {
+      setCacheBusy("");
+    }
+  };
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -108,6 +149,97 @@ export default function ConfigPage() {
       </Show>
       <Show when={notice()}>
         <div class="notice-banner">{notice()}</div>
+      </Show>
+
+      <Show when={runtime()}>
+        {(rt) => (
+          <section class="panel">
+            <div class="panel-head">
+              <h2>{t("config.runtimeTitle")}</h2>
+              <div class="toolbar-inline">
+                <Badge>{t("config.runtimeLive")}</Badge>
+                <Button size="xs" disabled={cacheBusy() === "fakeip"} onClick={() => void flush("fakeip")}>
+                  {t("config.flushFakeIP")}
+                </Button>
+                <Button size="xs" variant="ghost" disabled={cacheBusy() === "dns"} onClick={() => void flush("dns")}>
+                  {t("config.flushDNSCache")}
+                </Button>
+              </div>
+            </div>
+            <div class="runtime-grid">
+              <label class="field-label">
+                {t("config.mode")}
+                <Select
+                  value={rt().mode ?? "rule"}
+                  disabled={runtimeBusy()}
+                  ariaLabel={t("config.mode")}
+                  onChange={(value) => void patchRuntime({ mode: value })}
+                  options={[
+                    { value: "rule", label: "rule" },
+                    { value: "global", label: "global" },
+                    { value: "direct", label: "direct" },
+                  ]}
+                />
+              </label>
+              <label class="field-label">
+                {t("config.logLevel")}
+                <Select
+                  value={rt()["log-level"] ?? "info"}
+                  disabled={runtimeBusy()}
+                  ariaLabel={t("config.logLevel")}
+                  onChange={(value) => void patchRuntime({ "log-level": value })}
+                  options={["silent", "error", "warning", "info", "debug"].map((item) => ({ value: item, label: item }))}
+                />
+              </label>
+              <label class="field-label">
+                {t("config.mixedPort")}
+                <input
+                  class="input input-sm"
+                  type="number"
+                  value={rt()["mixed-port"] ?? 7890}
+                  disabled={runtimeBusy()}
+                  aria-label={t("config.mixedPort")}
+                  onChange={(e) => void patchRuntime({ "mixed-port": Number(e.currentTarget.value) })}
+                />
+              </label>
+              <label class="field-label">
+                {t("config.bindAddress")}
+                <input
+                  class="input input-sm"
+                  value={rt()["bind-address"] ?? "*"}
+                  disabled={runtimeBusy()}
+                  aria-label={t("config.bindAddress")}
+                  onChange={(e) => void patchRuntime({ "bind-address": e.currentTarget.value })}
+                />
+              </label>
+              <div class="field-label switch-row">
+                {t("config.allowLan")}
+                <Switch checked={rt()["allow-lan"] ?? false} disabled={runtimeBusy()} onChange={(checked) => void patchRuntime({ "allow-lan": checked })} />
+              </div>
+              <div class="field-label switch-row">
+                {t("config.ipv6")}
+                <Switch checked={rt().ipv6 ?? false} disabled={runtimeBusy()} onChange={(checked) => void patchRuntime({ ipv6: checked })} />
+              </div>
+              <div class="field-label switch-row">
+                {t("config.tcpConcurrent")}
+                <Switch
+                  checked={rt()["tcp-concurrent"] ?? false}
+                  disabled={runtimeBusy()}
+                  onChange={(checked) => void patchRuntime({ "tcp-concurrent": checked })}
+                />
+              </div>
+              <div class="field-label switch-row">
+                {t("config.unifiedDelay")}
+                <Switch
+                  checked={rt()["unified-delay"] ?? false}
+                  disabled={runtimeBusy()}
+                  onChange={(checked) => void patchRuntime({ "unified-delay": checked })}
+                />
+              </div>
+            </div>
+            <p class="muted">{t("config.runtimeHint")}</p>
+          </section>
+        )}
       </Show>
 
       <div class="config-toolbar">

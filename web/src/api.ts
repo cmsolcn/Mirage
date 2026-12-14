@@ -67,6 +67,37 @@ export interface Rule {
   payload: string;
   proxy: string;
   disabled?: boolean;
+  hit_count: number;
+  hit_at?: string;
+  miss_count: number;
+  miss_at?: string;
+}
+
+/** 规则 provider（rule-set 集合）。 */
+export interface RuleProvider {
+  name: string;
+  type: string;
+  vehicle_type?: string;
+  behavior?: string;
+  format?: string;
+  rule_count: number;
+  updated_at?: string;
+}
+
+/** 可在线修改的内核运行配置（PATCH /configs，不落盘）。 */
+export interface RuntimeConfig {
+  mode?: string;
+  "log-level"?: string;
+  "mixed-port"?: number;
+  "allow-lan"?: boolean;
+  ipv6?: boolean;
+  "bind-address"?: string;
+  "interface-name"?: string;
+  "tcp-concurrent"?: boolean;
+  "unified-delay"?: boolean;
+  "find-process-mode"?: string;
+  "routing-mark"?: number;
+  tun?: { enable: boolean };
 }
 
 export interface LogEntry {
@@ -169,6 +200,20 @@ export const api = {
   setRuleDisabled: (index: number, disabled: boolean) =>
     request<void>("PATCH", "/api/v1/rules/disable", { [String(index)]: disabled }),
   setLogLevel: (level: string) => request<void>("PATCH", "/api/v1/configs", { "log-level": level }),
+
+  // P8.6 运行配置、分组测速、规则 provider 与缓存运维（运行态，不写 live）。
+  runtimeConfig: async () => (await getJSON<{ config: RuntimeConfig }>("/api/v1/configs/runtime")).config,
+  patchRuntime: (patch: Partial<RuntimeConfig>) => request<void>("PATCH", "/api/v1/configs/runtime", patch),
+  groupDelay: async (group: string, timeoutMs = 5000) =>
+    (await getJSON<{ delays: Record<string, number> }>(
+      `/api/v1/groups/${encodeURIComponent(group)}/delay?timeout=${timeoutMs}`,
+    )).delays,
+  ruleProviders: async () =>
+    (await getJSON<{ providers: RuleProvider[] }>("/api/v1/rule-providers")).providers,
+  updateRuleProvider: (name: string) =>
+    request<void>("PUT", `/api/v1/rule-providers/${encodeURIComponent(name)}`),
+  flushFakeIP: () => request<void>("POST", "/api/v1/cache/fakeip/flush"),
+  flushDNSCache: () => request<void>("POST", "/api/v1/cache/dns/flush"),
 
   // P3 配置编辑：校验/差异/安全下发/审计（design D15）。
   editConfig: () => getJSON<ConfigSnapshot>("/api/v1/config/edit"),

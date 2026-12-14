@@ -90,11 +90,15 @@ type Proxy struct {
 
 // Rule 是内核规则。
 type Rule struct {
-	Index    int    `json:"index"`
-	Type     string `json:"type"`
-	Payload  string `json:"payload"`
-	Proxy    string `json:"proxy"`
-	Disabled bool   `json:"disabled,omitempty"`
+	Index     int    `json:"index"`
+	Type      string `json:"type"`
+	Payload   string `json:"payload"`
+	Proxy     string `json:"proxy"`
+	Disabled  bool   `json:"disabled,omitempty"`
+	HitCount  int64  `json:"hit_count"`
+	HitAt     string `json:"hit_at,omitempty"`
+	MissCount int64  `json:"miss_count"`
+	MissAt    string `json:"miss_at,omitempty"`
 }
 
 // Provider 是代理 provider（订阅集合）的概要信息。
@@ -104,6 +108,17 @@ type Provider struct {
 	VehicleType string `json:"vehicle_type,omitempty"`
 	UpdatedAt   string `json:"updated_at,omitempty"`
 	ProxyCount  int    `json:"proxy_count"`
+}
+
+// RuleProvider 是规则 provider（rule-set 集合）的概要信息。
+type RuleProvider struct {
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	VehicleType string `json:"vehicle_type,omitempty"`
+	Behavior    string `json:"behavior,omitempty"`
+	Format      string `json:"format,omitempty"`
+	RuleCount   int    `json:"rule_count"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
 }
 
 // LogEntry 是内核日志的一行。
@@ -132,11 +147,26 @@ type Controller interface {
 	SetRulesDisabled(ctx context.Context, disabled map[int]bool) error
 	// SetLogLevel 修改内核日志级别。
 	SetLogLevel(ctx context.Context, level string) error
+	// TestGroupDelay 测试分组内所有节点延迟（毫秒）。
+	TestGroupDelay(ctx context.Context, group, url string, timeout time.Duration) (map[string]int, error)
+	// PatchConfig 修改内核运行配置（不落盘，重启后恢复）。
+	PatchConfig(ctx context.Context, patch map[string]any) error
+	// FlushFakeIP 清空 fake-ip 缓存。
+	FlushFakeIP(ctx context.Context) error
+	// FlushDNSCache 清空 DNS 缓存。
+	FlushDNSCache(ctx context.Context) error
+	// UpdateRuleProvider 触发规则 provider 更新。
+	UpdateRuleProvider(ctx context.Context, name string) error
 }
 
 // ProviderReader 是代理 provider 列表的可选读取能力。
 type ProviderReader interface {
 	Providers(ctx context.Context) ([]Provider, error)
+}
+
+// RuleProviderReader 是规则 provider 列表的可选读取能力。
+type RuleProviderReader interface {
+	RuleProviders(ctx context.Context) ([]RuleProvider, error)
 }
 
 // Core 是面板依赖的内核接口。只读数据为请求-响应；高频数据为流。

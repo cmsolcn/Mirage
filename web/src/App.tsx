@@ -11,6 +11,7 @@ import {
   type Meta,
   type Overview,
   type Proxy,
+  type Rule,
   type TagStat,
   type Traffic,
   type TrafficPoint,
@@ -58,6 +59,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
   const [connPeaks, setConnPeaks] = createSignal<ConnPeak[]>([]);
   const [connections, setConnections] = createSignal<Connection[]>([]);
   const [proxies, setProxies] = createSignal<Proxy[]>([]);
+  const [rules, setRules] = createSignal<Rule[]>([]);
   const [logs, setLogs] = createSignal<LogEntry[]>([]);
   const [tags, setTags] = createSignal<TagStat[]>([]);
   const [error, setError] = createSignal("");
@@ -81,6 +83,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
         setError("");
         if (!isXray()) {
           api.proxies().then(setProxies).catch(() => undefined);
+          api.rules().then(setRules).catch(() => undefined);
         }
       })
       .catch((e: unknown) => setError(String(e)));
@@ -269,6 +272,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
             connPeaks={connPeaks()}
             connections={connections()}
             proxies={proxies()}
+            rules={rules()}
             tags={tags()}
             onRefresh={refreshOverview}
           />

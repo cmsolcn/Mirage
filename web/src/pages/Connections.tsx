@@ -3,7 +3,7 @@ import { api } from "../api";
 import { t } from "../i18n";
 import { fmtAge, fmtClock, ruleZh } from "../format";
 import { virtualRange } from "../virtual";
-import { Button, Dialog, EmptyState, Input, toast } from "../components/ui";
+import { Button, Dialog, EmptyState, Input, Select, toast } from "../components/ui";
 import type { Connection } from "../api";
 
 const ROW_HEIGHT = 40;
@@ -29,6 +29,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
   const [hideAll, setHideAll] = createSignal(false);
   const [error, setError] = createSignal("");
   const [confirming, setConfirming] = createSignal(false);
+  const [sortMode, setSortMode] = createSignal("default");
 
   const visible = createMemo(() => {
     if (hideAll()) return [];
@@ -37,22 +38,32 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
   });
   const filtered = createMemo(() => {
     const q = search().trim().toLowerCase();
-    if (!q) return visible();
-    return visible().filter((c) =>
-      [
-        c.host,
-        c.rule,
-        c.rule_payload,
-        c.source_ip,
-        c.destination_ip,
-        c.process,
-        (c.chains ?? []).join(" "),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(q),
-    );
+    const list = q
+      ? visible().filter((c) =>
+          [
+            c.host,
+            c.rule,
+            c.rule_payload,
+            c.source_ip,
+            c.destination_ip,
+            c.process,
+            (c.chains ?? []).join(" "),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(q),
+        )
+      : visible().slice();
+    if (sortMode() === "traffic") {
+      list.sort((a, b) => b.upload + b.download - (a.upload + a.download));
+    } else if (sortMode() === "duration") {
+      list.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    }
+    return list;
   });
+  const totals = createMemo(() =>
+    filtered().reduce((acc, c) => ({ up: acc.up + c.upload, down: acc.down + c.download }), { up: 0, down: 0 }),
+  );
   const range = createMemo(() => virtualRange(filtered().length, scrollTop(), VIEWPORT, ROW_HEIGHT));
   const rows = createMemo(() => filtered().slice(range().start, range().end));
 
@@ -67,6 +78,25 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
     } catch (e: unknown) {
       setError(String(e));
     }
+  };
+
+  const closeFiltered = async () => {
+    setError("");
+    const ids = filtered().map((c) => c.id);
+    let closed = 0;
+    for (const id of ids) {
+      try {
+        await api.closeConnection(id);
+        const next = new Set(hidden());
+        next.add(id);
+        setHidden(next);
+        closed += 1;
+      } catch (e: unknown) {
+        setError(String(e));
+        break;
+      }
+    }
+    toast(t("connections.closedFiltered", { n: closed }), "ok");
   };
 
   const closeAll = async () => {
@@ -92,6 +122,25 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
           <h2>{t("connections.title")}</h2>
           <div class="toolbar-inline">
             <span class="muted">{t("connections.count", { n: filtered().length })}</span>
+            <span class="muted">
+              {t("connections.totalTraffic", { up: fmtTotalShort(totals().up), down: fmtTotalShort(totals().down) })}
+            </span>
+            <Select
+              value={sortMode()}
+              size="sm"
+              ariaLabel={t("connections.sort")}
+              onChange={setSortMode}
+              options={[
+                { value: "default", label: t("connections.sortDefault") },
+                { value: "traffic", label: t("connections.sortTraffic") },
+                { value: "duration", label: t("connections.sortDuration") },
+              ]}
+            />
+            <Show when={search().trim()}>
+              <Button variant="ghost" size="xs" onClick={() => void closeFiltered()}>
+                {t("connections.closeFiltered")}
+              </Button>
+            </Show>
             <Button variant="danger" size="xs" onClick={() => setConfirming(true)}>
               {t("connections.closeAll")}
             </Button>

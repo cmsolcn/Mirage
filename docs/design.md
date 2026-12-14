@@ -1089,6 +1089,19 @@ P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
 
 > 按 `@cloudflare/kumo@2.20.0`（MIT）取证，重做语义 token（canvas/base/elevated/recessed/tint、line/hairline、focus、阴影档位、圆角 4/6/8/10/12）与组件配方（按钮/输入/徽章/表格/segmented tabs/dialog/switch/tooltip/toast/empty），登记差异（保留 Mirage 橙品牌、SolidJS+CSS 变量替代 Tailwind/React、内联 SVG 图标）。取证记录见 `docs/kumo-reference.md`，落地与截图见 `docs/panel-ui.md §9`，页面在 `web/src/styles/{tokens,ui}.css` 与 `web/src/components/ui/`。
 
+### 16.9.2 P8.6 页面能力增强（2026-12-14）
+
+在不改变 D15 安全下发边界的前提下，把面板从"只读 + 少量操作"扩展为"可运维"：
+
+- **运行时设置（不落盘）**：`GET/PATCH /api/v1/configs/runtime`，白名单字段 `mode`、`log-level`、`mixed-port`、`allow-lan`、`ipv6`、`bind-address`、`tcp-concurrent`、`unified-delay`、`find-process-mode`、`interface-name`、`routing-mark`、`tun.enable`；PATCH 经 `PATCH /configs` 立即生效，**不写 live 配置文件**，内核重启后恢复文件配置；非法字段/取值 400，未知能力 501。
+- **缓存运维**：`POST /api/v1/cache/fakeip/flush`、`POST /api/v1/cache/dns/flush`。
+- **规则可观测/可操作**：`/rules` 透出 `hit_count/hit_at/miss_count/miss_at`；页面支持搜索、启用/禁用过滤、按命中排序、规则 Provider 更新（`GET /api/v1/rule-providers`、`PUT /api/v1/rule-providers/{name}`）。
+- **代理运维**：`GET /api/v1/groups/{name}/delay` 全组测速；代理页支持节点搜索、按延迟排序、可用数统计。
+- **连接运维**：按流量/建立时间排序、筛选结果流量合计、"关闭筛选结果"批量操作。
+- **日志运维**：级别过滤、关键字搜索、暂停/继续、清空、自动滚动。
+- **总览**：新增「规则命中 Top5」。
+- 所有写操作沿用 P6 鉴权 + CSRF；运行时设置与规则临时禁用均属"内核运行态"，**不是**配置下发，不进入 last-good/审计；配置下发仍走 §16.5/D15。
+
 ### 16.10 安全运维（P6 落地）
 
 目标：面板具备可上线的最小安全能力；默认保持"仅本机、无需登录"的开发体验，开启鉴权后 API/SSE/静态资源行为明确。

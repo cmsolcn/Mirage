@@ -213,8 +213,105 @@ func (a *Adapter) Providers(ctx context.Context) ([]core.Provider, error) {
 	return out, nil
 }
 
+// TestGroupDelay 实现 core.Controller：测试分组内全部节点延迟。
+func (a *Adapter) TestGroupDelay(ctx context.Context, group, urlStr string, timeout time.Duration) (map[string]int, error) {
+	if strings.TrimSpace(group) == "" {
+		return nil, fmt.Errorf("分组名称为空")
+	}
+	if strings.TrimSpace(urlStr) == "" {
+		urlStr = delayProbeURL
+	}
+	ms := int(timeout / time.Millisecond)
+	if ms < minDelayTimeoutMS {
+		ms = minDelayTimeoutMS
+	}
+	if ms > maxDelayTimeoutMS {
+		ms = maxDelayTimeoutMS
+	}
+	path := "/group/" + url.PathEscape(group) + "/delay?url=" + url.QueryEscape(urlStr) + "&timeout=" + strconv.Itoa(ms)
+	var resp map[string]int
+	if err := a.doJSON(ctx, path, timeout+2*time.Second, &resp); err != nil {
+		return nil, err
+	}
+	if resp == nil {
+		resp = map[string]int{}
+	}
+	return resp, nil
+}
+
+// PatchConfig 实现 core.Controller：修改内核运行配置（不落盘，重启后恢复）。
+func (a *Adapter) PatchConfig(ctx context.Context, patch map[string]any) error {
+	if len(patch) == 0 {
+		return fmt.Errorf("运行配置为空")
+	}
+	_, err := a.doControl(ctx, http.MethodPatch, "/configs", patch, controlTimeout)
+	return err
+}
+
+// FlushFakeIP 实现 core.Controller：清空 fake-ip 缓存。
+func (a *Adapter) FlushFakeIP(ctx context.Context) error {
+	_, err := a.doControl(ctx, http.MethodPost, "/cache/fakeip/flush", nil, controlTimeout)
+	return err
+}
+
+// FlushDNSCache 实现 core.Controller：清空 DNS 缓存。
+func (a *Adapter) FlushDNSCache(ctx context.Context) error {
+	_, err := a.doControl(ctx, http.MethodPost, "/cache/dns/flush", nil, controlTimeout)
+	return err
+}
+
+// RuleProviders 实现 core.RuleProviderReader：列出规则 provider。
+func (a *Adapter) RuleProviders(ctx context.Context) ([]core.RuleProvider, error) {
+	var resp struct {
+		Providers map[string]struct {
+			Name        string `json:"name"`
+			Type        string `json:"type"`
+			VehicleType string `json:"vehicleType"`
+			Behavior    string `json:"behavior"`
+			Format      string `json:"format"`
+			RuleCount   int    `json:"ruleCount"`
+			UpdatedAt   string `json:"updatedAt"`
+		} `json:"providers"`
+	}
+	if err := a.doJSON(ctx, "/providers/rules", controlTimeout, &resp); err != nil {
+		return nil, err
+	}
+	out := make([]core.RuleProvider, 0, len(resp.Providers))
+	for key, p := range resp.Providers {
+		name := p.Name
+		if name == "" {
+			name = key
+		}
+		out = append(out, core.RuleProvider{
+			Name:        name,
+			Type:        p.Type,
+			VehicleType: p.VehicleType,
+			Behavior:    p.Behavior,
+			Format:      p.Format,
+			RuleCount:   p.RuleCount,
+			UpdatedAt:   p.UpdatedAt,
+		})
+	}
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j].Name < out[j-1].Name; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out, nil
+}
+
+// UpdateRuleProvider 实现 core.Controller：触发规则 provider 更新。
+func (a *Adapter) UpdateRuleProvider(ctx context.Context, name string) error {
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("规则 provider 名称为空")
+	}
+	_, err := a.doControl(ctx, http.MethodPut, "/providers/rules/"+url.PathEscape(name), nil, controlTimeout)
+	return err
+}
+
 // 编译期断言：mihomo 适配器实现 P2 控制能力。
 var (
-	_ core.Controller     = (*Adapter)(nil)
-	_ core.ProviderReader = (*Adapter)(nil)
+	_ core.Controller         = (*Adapter)(nil)
+	_ core.ProviderReader     = (*Adapter)(nil)
+	_ core.RuleProviderReader = (*Adapter)(nil)
 )

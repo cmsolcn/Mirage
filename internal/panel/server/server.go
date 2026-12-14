@@ -101,6 +101,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/providers/{name}/healthcheck", s.handleProviderHealthcheck)
 	mux.HandleFunc("PATCH /api/v1/rules/disable", s.handleRulesDisable)
 	mux.HandleFunc("PATCH /api/v1/configs", s.handleConfigsPatch)
+	// 运行配置、分组测速、规则 provider 与缓存运维（P8.6：更多可修改能力）。
+	mux.HandleFunc("GET /api/v1/configs/runtime", s.handleRuntimeConfig)
+	mux.HandleFunc("PATCH /api/v1/configs/runtime", s.handleRuntimeConfigPatch)
+	mux.HandleFunc("GET /api/v1/groups/{name}/delay", s.handleGroupDelay)
+	mux.HandleFunc("GET /api/v1/rule-providers", s.handleRuleProviders)
+	mux.HandleFunc("PUT /api/v1/rule-providers/{name}", s.handleRuleProviderUpdate)
+	mux.HandleFunc("POST /api/v1/cache/fakeip/flush", s.handleFlushFakeIP)
+	mux.HandleFunc("POST /api/v1/cache/dns/flush", s.handleFlushDNSCache)
 
 	// P3 配置编辑与安全下发（design D15/§16.5）。
 	mux.HandleFunc("GET /api/v1/config/edit", s.handleConfigEdit)
