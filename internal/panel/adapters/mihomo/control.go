@@ -1,0 +1,220 @@
+package mihomo
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cmsolcn/mirage/internal/panel/core"
+)
+
+// 控制操作默认超时与探测参数（P2）；与 mihomo API 文档一致。
+const (
+	controlTimeout     = 10 * time.Second
+	delayTimeout       = 5 * time.Second
+	delayProbeURL      = "http://www.gstatic.com/generate_204"
+	minDelayTimeoutMS  = 1000
+	maxDelayTimeoutMS  = 10000
+	maxControlRespSize = 1 << 20
+)
+
+// logLevels 是 mihomo 支持的日志级别。
+var logLevels = map[string]bool{
+	"silent":  true,
+	"error":   true,
+	"warning": true,
+	"info":    true,
+	"debug":   true,
+}
+
+// doControl 执行一次写操作或需要精确状态码的控制请求。
+func (a *Adapter) doControl(ctx context.Context, method, path string, body any, timeout time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("编码 mihomo 请求体: %w", err)
+		}
+		reader = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, a.base+path, reader)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if a.secret != "" {
+		req.Header.Set("Authorization", "Bearer "+a.secret)
+	}
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("请求 mihomo %s %s: %w", method, path, err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxControlRespSize))
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return nil, fmt.Errorf("mihomo %s %s 返回 HTTP %d: %s", method, path, resp.StatusCode, strings.TrimSpace(string(data)))
+	}
+	return data, nil
+}
+
+// CloseConnection 实现 core.Controller。
+func (a *Adapter) CloseConnection(ctx context.Context, id string) error {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Errorf("连接 id 为空")
+	}
+	_, err := a.doControl(ctx, http.MethodDelete, "/connections/"+url.PathEscape(id), nil, controlTimeout)
+	return err
+}
+
+// CloseAllConnections 实现 core.Controller。
+func (a *Adapter) CloseAllConnections(ctx context.Context) error {
+	_, err := a.doControl(ctx, http.MethodDelete, "/connections", nil, controlTimeout)
+	return err
+}
+
+// SelectProxy 实现 core.Controller。
+func (a *Adapter) SelectProxy(ctx context.Context, group, name string) error {
+	if strings.TrimSpace(group) == "" || strings.TrimSpace(name) == "" {
+		return fmt.Errorf("分组名与节点名不能为空")
+	}
+	body := map[string]string{"name": name}
+	_, err := a.doControl(ctx, http.MethodPut, "/proxies/"+url.PathEscape(group), body, controlTimeout)
+	return err
+}
+
+// TestDelay 实现 core.Controller。
+func (a *Adapter) TestDelay(ctx context.Context, proxy, probeURL string, timeout time.Duration) (int, error) {
+	if strings.TrimSpace(proxy) == "" {
+		return 0, fmt.Errorf("节点名不能为空")
+	}
+	if probeURL == "" {
+		probeURL = delayProbeURL
+	}
+	timeoutMS := int(timeout / time.Millisecond)
+	if timeoutMS <= 0 {
+		timeoutMS = int(delayTimeout / time.Millisecond)
+	}
+	if timeoutMS < minDelayTimeoutMS {
+		timeoutMS = minDelayTimeoutMS
+	}
+	if timeoutMS > maxDelayTimeoutMS {
+		timeoutMS = maxDelayTimeoutMS
+	}
+	query := url.Values{}
+	query.Set("url", probeURL)
+	query.Set("timeout", strconv.Itoa(timeoutMS))
+	data, err := a.doControl(ctx, http.MethodGet,
+		"/proxies/"+url.PathEscape(proxy)+"/delay?"+query.Encode(), nil, delayTimeout+time.Duration(timeoutMS)*time.Millisecond)
+	if err != nil {
+		return 0, err
+	}
+	var resp struct {
+		Delay int `json:"delay"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return 0, fmt.Errorf("解析 mihomo 延迟响应: %w", err)
+	}
+	return resp.Delay, nil
+}
+
+// UpdateProvider 实现 core.Controller。
+func (a *Adapter) UpdateProvider(ctx context.Context, name string) error {
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("provider 名不能为空")
+	}
+	_, err := a.doControl(ctx, http.MethodPut, "/providers/proxies/"+url.PathEscape(name), nil, controlTimeout)
+	return err
+}
+
+// HealthCheckProvider 实现 core.Controller。
+func (a *Adapter) HealthCheckProvider(ctx context.Context, name string) error {
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("provider 名不能为空")
+	}
+	_, err := a.doControl(ctx, http.MethodGet, "/providers/proxies/"+url.PathEscape(name)+"/healthcheck", nil, controlTimeout)
+	return err
+}
+
+// SetRulesDisabled 实现 core.Controller。
+func (a *Adapter) SetRulesDisabled(ctx context.Context, disabled map[int]bool) error {
+	if len(disabled) == 0 {
+		return fmt.Errorf("禁用规则集合为空")
+	}
+	body := make(map[string]bool, len(disabled))
+	for idx, off := range disabled {
+		if idx < 0 {
+			return fmt.Errorf("规则下标不能为负: %d", idx)
+		}
+		body[strconv.Itoa(idx)] = off
+	}
+	_, err := a.doControl(ctx, http.MethodPatch, "/rules/disable", body, controlTimeout)
+	return err
+}
+
+// SetLogLevel 实现 core.Controller。
+func (a *Adapter) SetLogLevel(ctx context.Context, level string) error {
+	level = strings.ToLower(strings.TrimSpace(level))
+	if !logLevels[level] {
+		return fmt.Errorf("不支持的日志级别 %q（可选 silent/error/warning/info/debug）", level)
+	}
+	_, err := a.doControl(ctx, http.MethodPatch, "/configs", map[string]string{"log-level": level}, controlTimeout)
+	return err
+}
+
+// Providers 实现 core.ProviderReader。
+func (a *Adapter) Providers(ctx context.Context) ([]core.Provider, error) {
+	var resp struct {
+		Providers map[string]struct {
+			Name        string `json:"name"`
+			Type        string `json:"type"`
+			VehicleType string `json:"vehicleType"`
+			UpdatedAt   string `json:"updatedAt"`
+			Proxies     []struct {
+				Name string `json:"name"`
+			} `json:"proxies"`
+		} `json:"providers"`
+	}
+	if err := a.doJSON(ctx, "/providers/proxies", controlTimeout, &resp); err != nil {
+		return nil, err
+	}
+	out := make([]core.Provider, 0, len(resp.Providers))
+	for key, p := range resp.Providers {
+		name := p.Name
+		if name == "" {
+			name = key
+		}
+		out = append(out, core.Provider{
+			Name:        name,
+			Type:        p.Type,
+			VehicleType: p.VehicleType,
+			UpdatedAt:   p.UpdatedAt,
+			ProxyCount:  len(p.Proxies),
+		})
+	}
+	// 稳定输出：按名称排序。
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j].Name < out[j-1].Name; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out, nil
+}
+
+// 编译期断言：mihomo 适配器实现 P2 控制能力。
+var (
+	_ core.Controller     = (*Adapter)(nil)
+	_ core.ProviderReader = (*Adapter)(nil)
+)

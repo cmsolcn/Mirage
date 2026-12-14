@@ -1,18 +1,79 @@
 import { createSignal, onMount, Show } from "solid-js";
-import { api, type Proxy } from "../api";
+import { api, type Provider, type Proxy } from "../api";
 
-// 代理页：分组当前选择 + 节点延迟（P1 只读，P2 加切换/测速）。
+// 代理页：分组切换、节点测速、provider 更新/健康检查（P2 交互）。
 export default function ProxiesPage() {
   const [proxies, setProxies] = createSignal<Proxy[]>([]);
+  const [providers, setProviders] = createSignal<Provider[]>([]);
+  const [delays, setDelays] = createSignal<Record<string, string>>({});
+  const [busy, setBusy] = createSignal("");
   const [error, setError] = createSignal("");
-  onMount(() => {
-    api
-      .proxies()
-      .then(setProxies)
-      .catch((e: unknown) => setError(String(e)));
-  });
+
+  const load = async () => {
+    try {
+      const [p, prov] = await Promise.all([api.proxies(), api.providers().catch(() => [])]);
+      setProxies(p);
+      setProviders(prov);
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  };
+  onMount(load);
+
   const groups = () => proxies().filter((p) => p.group);
   const nodes = () => proxies().filter((p) => !p.group);
+
+  const select = async (group: string, name: string) => {
+    setBusy(group);
+    setError("");
+    try {
+      await api.selectProxy(group, name);
+      await load();
+    } catch (e: unknown) {
+      setError(String(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const testDelay = async (name: string) => {
+    setBusy(`delay:${name}`);
+    try {
+      const result = await api.testDelay(name);
+      setDelays({ ...delays(), [name]: result.error ? `失败：${result.error}` : `${result.delay} ms` });
+    } catch (e: unknown) {
+      setDelays({ ...delays(), [name]: String(e) });
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const updateProvider = async (name: string) => {
+    setBusy(`provider:${name}`);
+    setError("");
+    try {
+      await api.updateProvider(name);
+      await load();
+    } catch (e: unknown) {
+      setError(String(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const healthcheckProvider = async (name: string) => {
+    setBusy(`health:${name}`);
+    setError("");
+    try {
+      await api.healthcheckProvider(name);
+      await load();
+    } catch (e: unknown) {
+      setError(String(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
   return (
     <div class="page">
       <Show when={error()}>
@@ -31,6 +92,19 @@ export default function ProxiesPage() {
                 <span class="tag">{g.type}</span>
               </div>
               <div class="muted">当前：{g.now ?? "-"}</div>
+              <Show when={g.type === "select"}>
+                <select
+                  class="input"
+                  disabled={busy() === g.name}
+                  value={g.now ?? ""}
+                  onChange={(e) => select(g.name, e.currentTarget.value)}
+                >
+                  {nodes().map((n) => (
+                    <option value={n.name}>{n.name}</option>
+                  ))}
+                  <option value="DIRECT">DIRECT</option>
+                </select>
+              </Show>
             </div>
           ))}
         </div>
@@ -47,10 +121,54 @@ export default function ProxiesPage() {
               <div class="muted">
                 {n.type} · {n.alive ? `${n.delay} ms` : "不可用"}
               </div>
+              <div class="node-actions">
+                <button
+                  class="btn btn-xs"
+                  disabled={busy() === `delay:${n.name}`}
+                  onClick={() => testDelay(n.name)}
+                >
+                  {delays()[n.name] ?? "测速"}
+                </button>
+              </div>
             </div>
           ))}
         </div>
       </section>
+      <Show when={providers().length > 0}>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Provider</h2>
+            <span class="muted">{providers().length} 个</span>
+          </div>
+          <div class="provider-list">
+            {providers().map((p) => (
+              <div class="provider-row">
+                <span class="ellipsis">
+                  <b>{p.name}</b> <span class="tag">{p.vehicle_type || p.type}</span>
+                </span>
+                <span class="muted">{p.proxy_count} 个节点</span>
+                <span class="muted">{p.updated_at ? `更新于 ${p.updated_at}` : "-"}</span>
+                <span class="provider-actions">
+                  <button
+                    class="btn btn-xs"
+                    disabled={busy() === `provider:${p.name}`}
+                    onClick={() => updateProvider(p.name)}
+                  >
+                    更新
+                  </button>
+                  <button
+                    class="btn btn-xs btn-ghost"
+                    disabled={busy() === `health:${p.name}`}
+                    onClick={() => healthcheckProvider(p.name)}
+                  >
+                    健康检查
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </Show>
     </div>
   );
 }

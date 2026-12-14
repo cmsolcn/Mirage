@@ -92,6 +92,120 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+  /logs:
+    get:
+      summary: 最近日志（环形缓冲，默认 100 条，最多 500）
+      parameters:
+        - { name: level, in: query, schema: { type: string, enum: [debug, info, warning, error] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  logs:
+                    type: array
+                    items: { type: object, additionalProperties: true }
+  /connections/{id}:
+    delete:
+      summary: 关闭单条连接（mihomo 运行态，不改 live 配置）
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: 已关闭 }
+        "400": { description: id 为空 }
+        "501": { description: 内核不支持 }
+  /providers:
+    get:
+      summary: 代理 provider 列表
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  providers:
+                    type: array
+                    items: { $ref: "#/components/schemas/Provider" }
+  /providers/{name}:
+    put:
+      summary: 更新 provider（触发订阅拉取）
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: 已触发更新 }
+        "501": { description: 内核不支持 }
+  /providers/{name}/healthcheck:
+    get:
+      summary: 触发 provider 健康检查
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: 已触发 }
+  /proxies/{name}:
+    put:
+      summary: 切换分组选中节点（仅 select 类分组）
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "204": { description: 已切换 }
+        "400": { description: 请求体非法 }
+        "501": { description: 内核不支持 }
+  /proxies/{name}/delay:
+    get:
+      summary: 节点延迟测试
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: url, in: query, schema: { type: string } }
+        - { name: timeout, in: query, schema: { type: integer, minimum: 1000, maximum: 10000, default: 5000 } }
+      responses:
+        "200":
+          description: 探测结果（失败时 delay=0 且带 error）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DelayResponse" }
+  /rules/disable:
+    patch:
+      summary: 临时禁用/启用规则（按 index，重启复位，mihomo 运行态）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: { type: boolean }
+              example: { "0": false, "1": true }
+      responses:
+        "204": { description: 已应用 }
+        "400": { description: 下标非法 }
+  /configs:
+    patch:
+      summary: 运行配置热更新（P2 仅支持 log-level）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                log-level: { type: string, enum: [silent, error, warning, info, debug] }
+      responses:
+        "204": { description: 已应用 }
+        "400": { description: 不支持的键或值 }
 components:
   schemas:
     Meta:
@@ -148,6 +262,19 @@ components:
             properties:
               time: { type: string, format: date-time }
               delay: { type: integer }
+    Provider:
+      type: object
+      properties:
+        name: { type: string }
+        type: { type: string }
+        vehicle_type: { type: string }
+        updated_at: { type: string }
+        proxy_count: { type: integer }
+    DelayResponse:
+      type: object
+      properties:
+        delay: { type: integer, description: 毫秒；0 表示失败 }
+        error: { type: string }
     Rule:
       type: object
       properties:

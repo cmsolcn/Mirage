@@ -82,6 +82,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/config", s.handleConfig)
 	mux.HandleFunc("GET /api/v1/logs", s.handleLogs)
 	mux.HandleFunc("GET /api/v1/events", s.handleEvents)
+
+	// P2 交互写操作（D15 约束：只操作运行态，不写 live 配置文件）。
+	mux.HandleFunc("DELETE /api/v1/connections", s.handleCloseAllConnections)
+	mux.HandleFunc("DELETE /api/v1/connections/{id}", s.handleCloseConnection)
+	mux.HandleFunc("PUT /api/v1/proxies/{name}", s.handleSelectProxy)
+	mux.HandleFunc("GET /api/v1/proxies/{name}/delay", s.handleProxyDelay)
+	mux.HandleFunc("GET /api/v1/providers", s.handleProviders)
+	mux.HandleFunc("PUT /api/v1/providers/{name}", s.handleProviderUpdate)
+	mux.HandleFunc("GET /api/v1/providers/{name}/healthcheck", s.handleProviderHealthcheck)
+	mux.HandleFunc("PATCH /api/v1/rules/disable", s.handleRulesDisable)
+	mux.HandleFunc("PATCH /api/v1/configs", s.handleConfigsPatch)
 	mux.Handle("/", s.web)
 	return mux
 }

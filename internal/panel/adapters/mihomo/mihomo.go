@@ -252,17 +252,31 @@ func (a *Adapter) Proxies(ctx context.Context) ([]core.Proxy, error) {
 func (a *Adapter) Rules(ctx context.Context) ([]core.Rule, error) {
 	var r struct {
 		Rules []struct {
+			Index   int    `json:"index"`
 			Type    string `json:"type"`
 			Payload string `json:"payload"`
 			Proxy   string `json:"proxy"`
+			Extra   struct {
+				Disabled bool `json:"disabled"`
+			} `json:"extra"`
 		} `json:"rules"`
 	}
 	if err := a.doJSON(ctx, "/rules", 10*time.Second, &r); err != nil {
 		return nil, err
 	}
 	out := make([]core.Rule, 0, len(r.Rules))
-	for _, rule := range r.Rules {
-		out = append(out, core.Rule{Type: rule.Type, Payload: rule.Payload, Proxy: rule.Proxy})
+	for i, rule := range r.Rules {
+		idx := rule.Index
+		if idx == 0 && i > 0 {
+			idx = i // 兼容个别版本不返回 index 的情况
+		}
+		out = append(out, core.Rule{
+			Index:    idx,
+			Type:     rule.Type,
+			Payload:  rule.Payload,
+			Proxy:    rule.Proxy,
+			Disabled: rule.Extra.Disabled,
+		})
 	}
 	return out, nil
 }

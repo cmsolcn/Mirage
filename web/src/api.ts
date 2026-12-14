@@ -1,4 +1,4 @@
-// 面板只读 API 客户端（P1：meta/overview/connections/proxies/rules/logs + SSE）。
+// 面板 API 客户端（P1 只读 + P2 交互；P3 配置下发后续扩展）。
 export interface Meta {
   kind: string;
   version: string;
@@ -56,9 +56,11 @@ export interface Proxy {
 }
 
 export interface Rule {
+  index: number;
   type: string;
   payload: string;
   proxy: string;
+  disabled?: boolean;
 }
 
 export interface LogEntry {
@@ -67,20 +69,45 @@ export interface LogEntry {
   message: string;
 }
 
-async function getJSON<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: { accept: "application/json" } });
+export interface Provider {
+  name: string;
+  type: string;
+  vehicle_type: string;
+  updated_at?: string;
+  proxy_count: number;
+}
+
+export interface DelayResult {
+  delay: number;
+  error?: string;
+}
+
+/** 通用请求：非 2xx 抛出带后端 error 信息的异常。 */
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const init: RequestInit = {
+    method,
+    headers: { accept: "application/json" },
+  };
+  if (body !== undefined) {
+    init.headers = { ...init.headers, "content-type": "application/json" };
+    init.body = JSON.stringify(body);
+  }
+  const res = await fetch(path, init);
   if (!res.ok) {
     let detail = "";
     try {
-      const body = (await res.json()) as { error?: string };
-      detail = body.error ?? "";
+      const payload = (await res.json()) as { error?: string };
+      detail = payload.error ?? "";
     } catch {
       /* 忽略非 JSON 错误体 */
     }
     throw new Error(`HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+const getJSON = <T>(path: string) => request<T>("GET", path);
 
 export const api = {
   meta: () => getJSON<Meta>("/api/v1/meta"),
@@ -94,6 +121,21 @@ export const api = {
     q.set("limit", String(limit));
     return (await getJSON<{ logs: LogEntry[] }>(`/api/v1/logs?${q.toString()}`)).logs;
   },
+  providers: async () => (await getJSON<{ providers: Provider[] }>("/api/v1/providers")).providers,
+
+  // P2 交互操作（均为内核运行态，不改动 live 配置）。
+  closeConnection: (id: string) => request<void>("DELETE", `/api/v1/connections/${encodeURIComponent(id)}`),
+  closeAllConnections: () => request<void>("DELETE", "/api/v1/connections"),
+  selectProxy: (group: string, name: string) =>
+    request<void>("PUT", `/api/v1/proxies/${encodeURIComponent(group)}`, { name }),
+  testDelay: (name: string, timeoutMs = 5000) =>
+    getJSON<DelayResult>(`/api/v1/proxies/${encodeURIComponent(name)}/delay?timeout=${timeoutMs}`),
+  updateProvider: (name: string) => request<void>("PUT", `/api/v1/providers/${encodeURIComponent(name)}`),
+  healthcheckProvider: (name: string) =>
+    request<void>("GET", `/api/v1/providers/${encodeURIComponent(name)}/healthcheck`),
+  setRuleDisabled: (index: number, disabled: boolean) =>
+    request<void>("PATCH", "/api/v1/rules/disable", { [String(index)]: disabled }),
+  setLogLevel: (level: string) => request<void>("PATCH", "/api/v1/configs", { "log-level": level }),
 };
 
 export type EventName = "traffic" | "memory" | "connections" | "log";

@@ -1,4 +1,5 @@
-import { createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
+import { api } from "../api";
 import { fmtAge, fmtTime, ruleZh } from "../format";
 import { virtualRange } from "../virtual";
 import type { Connection } from "../api";
@@ -18,15 +19,23 @@ function source(c: Connection): string {
   return port ? `${ip}:${port}` : ip || "-";
 }
 
-// 连接页：搜索 + 虚拟表格（只渲染可视窗口，500+ 行仍保持流畅）。
+// 连接页：搜索 + 虚拟表格 + 关闭单条/全部（P2 交互）。
 export default function ConnectionsPage(props: { connections: Connection[] }) {
   const [search, setSearch] = createSignal("");
   const [scrollTop, setScrollTop] = createSignal(0);
+  const [hidden, setHidden] = createSignal<Set<string>>(new Set());
+  const [hideAll, setHideAll] = createSignal(false);
+  const [error, setError] = createSignal("");
 
+  const visible = createMemo(() => {
+    if (hideAll()) return [];
+    const closed = hidden();
+    return props.connections.filter((c) => !closed.has(c.id));
+  });
   const filtered = createMemo(() => {
     const q = search().trim().toLowerCase();
-    if (!q) return props.connections;
-    return props.connections.filter((c) =>
+    if (!q) return visible();
+    return visible().filter((c) =>
       [
         c.host,
         c.rule,
@@ -44,12 +53,43 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
   const range = createMemo(() => virtualRange(filtered().length, scrollTop(), VIEWPORT, ROW_HEIGHT));
   const rows = createMemo(() => filtered().slice(range().start, range().end));
 
+  const closeOne = async (id: string) => {
+    setError("");
+    try {
+      await api.closeConnection(id);
+      const next = new Set(hidden());
+      next.add(id);
+      setHidden(next);
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  };
+
+  const closeAll = async () => {
+    if (!window.confirm("确定关闭全部连接？已建立的代理会话会中断。")) return;
+    setError("");
+    try {
+      await api.closeAllConnections();
+      setHideAll(true);
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  };
+
   return (
     <div class="page">
+      <Show when={error()}>
+        <div class="error-banner">{error()}</div>
+      </Show>
       <section class="panel">
         <div class="panel-head">
           <h2>连接</h2>
-          <span class="muted">{filtered().length} 条</span>
+          <div class="toolbar-inline">
+            <span class="muted">{filtered().length} 条</span>
+            <button class="btn btn-xs btn-danger" onClick={closeAll}>
+              关闭全部
+            </button>
+          </div>
         </div>
         <div class="toolbar">
           <input
@@ -69,6 +109,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
           <span>链路</span>
           <span>来源 → 目标</span>
           <span class="num">↑ / ↓</span>
+          <span>操作</span>
         </div>
         <div
           class="vt-scroll"
@@ -92,6 +133,11 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
                   <span class="num">
                     {fmtTotalShort(c.upload)} / {fmtTotalShort(c.download)}
                   </span>
+                  <span>
+                    <button class="btn btn-xs btn-ghost" onClick={() => closeOne(c.id)}>
+                      关闭
+                    </button>
+                  </span>
                 </div>
               ))}
             </div>
@@ -102,11 +148,11 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
   );
 }
 
-function fmtTotalShort(bytes: number): string {
-  if (!bytes) return "0";
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(0)}K`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)}M`;
-  return `${(mb / 1024).toFixed(2)}G`;
+// fmtTotalShort 连接表内的紧凑流量格式。
+function fmtTotalShort(n: number): string {
+  if (!n) return "0";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
 }

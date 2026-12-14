@@ -4,6 +4,8 @@ package mock
 import (
 	"context"
 	"fmt"
+	"sort"
+	"sync"
 	"time"
 
 	"github.com/cmsolcn/mirage/internal/panel/core"
@@ -17,11 +19,20 @@ type Options struct {
 	Tick time.Duration
 }
 
-// Core 是确定性的假内核：数据固定，流按 tick 推送。
+// Core 是确定性的假内核：数据固定，流按 tick 推送；P2 起支持交互式状态变更。
 type Core struct {
+	mu    sync.Mutex
 	start time.Time
 	tick  time.Duration
 	conns int
+
+	closed       map[string]bool
+	closedAll    bool
+	selected     map[string]string // 分组 -> 当前选择
+	disabled     map[int]bool      // 规则禁用
+	logLevel     string
+	providerUpd  map[string]time.Time
+	delayResults map[string]int
 }
 
 // New 创建默认假内核（2 条连接）。
@@ -35,7 +46,17 @@ func NewWithOptions(opts Options) *Core {
 	if opts.Tick <= 0 {
 		opts.Tick = time.Second
 	}
-	return &Core{start: time.Now().Add(-3 * time.Hour), tick: opts.Tick, conns: opts.Connections}
+	return &Core{
+		start:        time.Now().Add(-3 * time.Hour),
+		tick:         opts.Tick,
+		conns:        opts.Connections,
+		closed:       make(map[string]bool),
+		selected:     map[string]string{"PROXY": "自动", "自动": "node-a"},
+		disabled:     make(map[int]bool),
+		logLevel:     "info",
+		providerUpd:  make(map[string]time.Time),
+		delayResults: make(map[string]int),
+	}
 }
 
 // Kind 实现 core.Core。
@@ -48,6 +69,7 @@ func (c *Core) Meta(context.Context) (core.Meta, error) {
 
 // Overview 实现 core.Core。
 func (c *Core) Overview(context.Context) (core.Overview, error) {
+	conns, _ := c.Connections(context.Background())
 	return core.Overview{
 		Kind:        "mock",
 		Version:     "mock-1.0.0",
@@ -56,14 +78,19 @@ func (c *Core) Overview(context.Context) (core.Overview, error) {
 		Down:        8192,
 		UpTotal:     1024 * 1024,
 		DownTotal:   64 * 1024 * 1024,
-		Connections: c.conns,
+		Connections: len(conns),
 		MemoryInuse: 32 * 1024 * 1024,
 		MemoryLimit: 128 * 1024 * 1024,
 	}, nil
 }
 
-// Connections 实现 core.Core：按 Options.Connections 生成确定性连接。
+// Connections 实现 core.Core：按 Options.Connections 生成确定性连接（跳过已关闭）。
 func (c *Core) Connections(context.Context) ([]core.Connection, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closedAll {
+		return []core.Connection{}, nil
+	}
 	now := time.Now()
 	type tmpl struct {
 		host, rule, payload, destIP, typ string
@@ -77,9 +104,13 @@ func (c *Core) Connections(context.Context) ([]core.Connection, error) {
 	}
 	out := make([]core.Connection, 0, c.conns)
 	for i := 0; i < c.conns; i++ {
+		id := fmt.Sprintf("mock-%d", i+1)
+		if c.closed[id] {
+			continue
+		}
 		t := templates[i%len(templates)]
 		out = append(out, core.Connection{
-			ID:              fmt.Sprintf("mock-%d", i+1),
+			ID:              id,
 			Start:           now.Add(-time.Duration(30+i*7) * time.Second),
 			Host:            t.host,
 			Network:         "tcp",
@@ -100,10 +131,13 @@ func (c *Core) Connections(context.Context) ([]core.Connection, error) {
 
 // Proxies 实现 core.Core。
 func (c *Core) Proxies(context.Context) ([]core.Proxy, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	now := time.Now()
 	return []core.Proxy{
-		{Name: "PROXY", Type: "select", Now: "自动", Group: true},
-		{Name: "自动", Type: "url-test", Group: true,
+		{Name: "PROXY", Type: "select", Now: c.selected["PROXY"], Group: true,
+			History: []core.DelayPoint{{Time: now.Add(-time.Minute), Delay: 120}}},
+		{Name: "自动", Type: "url-test", Group: true, Now: c.selected["自动"],
 			History: []core.DelayPoint{{Time: now.Add(-time.Minute), Delay: 120}}},
 		{Name: "node-a", Type: "vless", Alive: true, Delay: 120,
 			History: []core.DelayPoint{{Time: now.Add(-time.Minute), Delay: 120}}},
@@ -114,20 +148,140 @@ func (c *Core) Proxies(context.Context) ([]core.Proxy, error) {
 
 // Rules 实现 core.Core。
 func (c *Core) Rules(context.Context) ([]core.Rule, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return []core.Rule{
-		{Type: "GeoIP", Payload: "CN", Proxy: "DIRECT"},
-		{Type: "Match", Proxy: "PROXY"},
+		{Index: 0, Type: "GeoIP", Payload: "CN", Proxy: "DIRECT", Disabled: c.disabled[0]},
+		{Index: 1, Type: "Match", Proxy: "PROXY", Disabled: c.disabled[1]},
 	}, nil
 }
 
 // RawConfig 实现 core.Core（secret 会被 serve 脱敏后再返回）。
 func (c *Core) RawConfig(context.Context) (map[string]any, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return map[string]any{
 		"mixed-port":          17890,
 		"mode":                "rule",
+		"log-level":           c.logLevel,
 		"external-controller": "127.0.0.1:19090",
 		"secret":              "mock-secret-should-be-masked",
 	}, nil
+}
+
+// CloseConnection 实现 core.Controller。
+func (c *Core) CloseConnection(_ context.Context, id string) error {
+	if id == "" {
+		return fmt.Errorf("连接 id 为空")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed[id] = true
+	return nil
+}
+
+// CloseAllConnections 实现 core.Controller。
+func (c *Core) CloseAllConnections(context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closedAll = true
+	return nil
+}
+
+// SelectProxy 实现 core.Controller。
+func (c *Core) SelectProxy(_ context.Context, group, name string) error {
+	valid := map[string]map[string]bool{
+		"PROXY": {"自动": true, "DIRECT": true, "node-a": true, "node-b": true},
+		"自动":    {"node-a": true, "node-b": true},
+	}
+	nodes, ok := valid[group]
+	if !ok {
+		return fmt.Errorf("分组 %q 不存在", group)
+	}
+	if !nodes[name] {
+		return fmt.Errorf("节点 %q 不在分组 %q 中", name, group)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.selected[group] = name
+	return nil
+}
+
+// TestDelay 实现 core.Controller。
+func (c *Core) TestDelay(_ context.Context, proxy, _ string, _ time.Duration) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch proxy {
+	case "node-a", "node-b", "自动", "PROXY":
+	default:
+		return 0, fmt.Errorf("节点 %q 不存在", proxy)
+	}
+	if d, ok := c.delayResults[proxy]; ok {
+		return d, nil
+	}
+	return 42 + len(proxy)*7, nil
+}
+
+// UpdateProvider 实现 core.Controller。
+func (c *Core) UpdateProvider(_ context.Context, name string) error {
+	if name != "mock-sub" {
+		return fmt.Errorf("provider %q 不存在", name)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.providerUpd[name] = time.Now()
+	return nil
+}
+
+// HealthCheckProvider 实现 core.Controller。
+func (c *Core) HealthCheckProvider(_ context.Context, name string) error {
+	if name != "mock-sub" {
+		return fmt.Errorf("provider %q 不存在", name)
+	}
+	return nil
+}
+
+// SetRulesDisabled 实现 core.Controller。
+func (c *Core) SetRulesDisabled(_ context.Context, disabled map[int]bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for idx, off := range disabled {
+		if idx < 0 || idx > 1 {
+			return fmt.Errorf("规则下标 %d 越界", idx)
+		}
+		c.disabled[idx] = off
+	}
+	return nil
+}
+
+// SetLogLevel 实现 core.Controller。
+func (c *Core) SetLogLevel(_ context.Context, level string) error {
+	switch level {
+	case "silent", "error", "warning", "info", "debug":
+	default:
+		return fmt.Errorf("不支持的日志级别 %q", level)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.logLevel = level
+	return nil
+}
+
+// Providers 实现 core.ProviderReader。
+func (c *Core) Providers(context.Context) ([]core.Provider, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	updated := time.Now().Add(-time.Hour)
+	if t, ok := c.providerUpd["mock-sub"]; ok {
+		updated = t
+	}
+	return []core.Provider{{
+		Name:        "mock-sub",
+		Type:        "Proxy",
+		VehicleType: "HTTP",
+		UpdatedAt:   updated.Format(time.RFC3339),
+		ProxyCount:  2,
+	}}, nil
 }
 
 // TrafficStream 实现 core.Core。
@@ -207,7 +361,7 @@ func (c *Core) ConnectionsStream(ctx context.Context, interval time.Duration) (<
 }
 
 // LogsStream 实现 core.Core。
-func (c *Core) LogsStream(ctx context.Context, level string) (<-chan core.LogEntry, error) {
+func (c *Core) LogsStream(ctx context.Context, _ string) (<-chan core.LogEntry, error) {
 	ch := make(chan core.LogEntry, 8)
 	go func() {
 		defer close(ch)
@@ -218,6 +372,9 @@ func (c *Core) LogsStream(ctx context.Context, level string) (<-chan core.LogEnt
 			case <-ctx.Done():
 				return
 			case now := <-t.C:
+				c.mu.Lock()
+				level := c.logLevel
+				c.mu.Unlock()
 				select {
 				case ch <- core.LogEntry{Time: now, Level: level, Message: "mock 日志：内核事件"}:
 				case <-ctx.Done():
@@ -231,3 +388,20 @@ func (c *Core) LogsStream(ctx context.Context, level string) (<-chan core.LogEnt
 
 // Close 实现 core.Core。
 func (c *Core) Close() error { return nil }
+
+// 编译期断言：mock 实现完整 Core + P2 控制能力。
+var (
+	_ core.Core           = (*Core)(nil)
+	_ core.Controller     = (*Core)(nil)
+	_ core.ProviderReader = (*Core)(nil)
+)
+
+// sortedKeys 便于确定性输出（当前未使用，保留给后续扩展）。
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}

@@ -90,9 +90,20 @@ type Proxy struct {
 
 // Rule 是内核规则。
 type Rule struct {
-	Type    string `json:"type"`
-	Payload string `json:"payload"`
-	Proxy   string `json:"proxy"`
+	Index    int    `json:"index"`
+	Type     string `json:"type"`
+	Payload  string `json:"payload"`
+	Proxy    string `json:"proxy"`
+	Disabled bool   `json:"disabled,omitempty"`
+}
+
+// Provider 是代理 provider（订阅集合）的概要信息。
+type Provider struct {
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	VehicleType string `json:"vehicle_type,omitempty"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
+	ProxyCount  int    `json:"proxy_count"`
 }
 
 // LogEntry 是内核日志的一行。
@@ -100,6 +111,32 @@ type LogEntry struct {
 	Time    time.Time `json:"time"`
 	Level   string    `json:"level"`
 	Message string    `json:"message"`
+}
+
+// Controller 是面板 P2 交互操作对应的内核控制接口。
+// 内核不支持某项能力时返回 ErrUnsupported（服务端映射 HTTP 501）。
+type Controller interface {
+	// CloseConnection 关闭指定连接。
+	CloseConnection(ctx context.Context, id string) error
+	// CloseAllConnections 关闭全部连接。
+	CloseAllConnections(ctx context.Context) error
+	// SelectProxy 在分组内选择节点。
+	SelectProxy(ctx context.Context, group, name string) error
+	// TestDelay 测试节点延迟（毫秒）。
+	TestDelay(ctx context.Context, proxy, url string, timeout time.Duration) (int, error)
+	// UpdateProvider 触发 provider 更新。
+	UpdateProvider(ctx context.Context, name string) error
+	// HealthCheckProvider 触发 provider 健康检查。
+	HealthCheckProvider(ctx context.Context, name string) error
+	// SetRulesDisabled 按规则下标设置禁用状态（临时，重启复位）。
+	SetRulesDisabled(ctx context.Context, disabled map[int]bool) error
+	// SetLogLevel 修改内核日志级别。
+	SetLogLevel(ctx context.Context, level string) error
+}
+
+// ProviderReader 是代理 provider 列表的可选读取能力。
+type ProviderReader interface {
+	Providers(ctx context.Context) ([]Provider, error)
 }
 
 // Core 是面板依赖的内核接口。只读数据为请求-响应；高频数据为流。

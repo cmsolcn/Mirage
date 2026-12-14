@@ -347,7 +347,7 @@ a {
 .rule-head,
 .rule-row {
   display: grid;
-  grid-template-columns: 48px 1fr 140px;
+  grid-template-columns: 56px 48px 1fr 140px;
   gap: 10px;
   align-items: center;
   padding: 0 16px;
@@ -440,5 +440,75 @@ a {
 
   .vt-scroll {
     height: 420px;
+  }
+}
+
+/* P2 交互控件 */
+.btn {
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--fg);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn-xs {
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.btn-ghost {
+  background: transparent;
+}
+.btn-danger {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.4);
+}
+.input-sm {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.node-actions {
+  margin-top: 6px;
+}
+.provider-list {
+  display: flex;
+  flex-direction: column;
+}
+.provider-row {
+  display: grid;
+  grid-template-columns: 1fr 120px 220px 180px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(34, 48, 70, 0.5);
+  font-size: 13px;
+}
+.provider-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.rule-row.disabled {
+  opacity: 0.55;
+}
+.rule-row input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+@media (max-width: 900px) {
+  .provider-row {
+    grid-template-columns: 1fr 90px;
+    row-gap: 4px;
+  }
+  .provider-actions {
+    justify-content: flex-start;
   }
 }
