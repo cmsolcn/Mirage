@@ -14,6 +14,7 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/profiles"
 	"github.com/cmsolcn/mirage/internal/panel/server"
+	"github.com/cmsolcn/mirage/internal/panel/syncview"
 )
 
 // Options 是 panel 构造参数。
@@ -34,6 +35,8 @@ type Options struct {
 	Middleware func(http.Handler) http.Handler
 	// Panel 是面板自身构建/运行信息（设置页展示）。
 	Panel server.PanelInfo
+	// Sync 是同步器联动视图（O1：读取 state.json + 可选手动触发）；nil 时同步接口返回不可用/501。
+	Sync *syncview.View
 }
 
 // App 是面板进程。
@@ -58,6 +61,7 @@ func New(opts Options) (*App, error) {
 		ConfigStore:  opts.ConfigStore,
 		ProfileStore: opts.ProfileStore,
 		Panel:        opts.Panel,
+		Sync:         opts.Sync,
 	})
 	handler := srv.Handler()
 	if opts.Middleware != nil {

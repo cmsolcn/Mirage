@@ -936,3 +936,14 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 ### 11.13 MetaCubeXD 功能对照
 
 详见 [`docs/panel-parity.md`](panel-parity.md)：托管面板能力逐项对照（流量/代理/连接/规则/日志/主题/语言/移动端）、Profile/配置编辑器、DNS、内核管理、备份与 Xray 独有能力的实现状态与取舍说明。
+
+### 11.14 O1 同步器状态与手动触发（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | `panel.yaml` `sync.*`；`internal/panel/syncview`；`GET /healthz`、`GET /api/v1/sync`、`POST /api/v1/sync/run`；总览「同步器状态」卡片（结果/时间/节点/SHA/待重载/错误/最近触发 + 刷新/立即同步） |
+| 验收 | `go test ./internal/panel/...` 全绿（panelcfg/syncview/server 新增用例）；`make check`；`make web-check` 预算内（JS 72.3KB/CSS 12.8KB gzip）；mock 截图 `docs/screenshots/o1/overview-sync.png`；生产 `/healthz` 200、`/api/v1/sync` 返回真实 state、`POST /api/v1/sync/run` 触发成功 |
+| 风险 | 手动同步是独立 `mirage sync` 进程（非内嵌），可能与本机 timer 并发 → 依赖 sync 自身 state 文件锁（`ErrLocked` → 退出 75，面板按临时失败提示）；面板用户需具备同步写权限；超时 120s 后可重试 |
+| 边界 | 只读状态 + 固定 argv 触发，不接受请求参数、不经 shell、不暴露 `subscription_userinfo_raw`；`/healthz` 免鉴权但仅版本/时间 |
+
+O1 属于 [`docs/optimization-roadmap.md`](optimization-roadmap.md) 的排期项，后续 O2–O5 见该文档。

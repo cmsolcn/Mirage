@@ -6,6 +6,7 @@
 
 ### Added
 
+- 同步器状态与手动触发（O1）：总览新增「同步器状态」卡片（只读 `state.json`：结果/最近成功/节点数/SHA/待重载/错误），`panel.yaml` 新增 `sync.state_dir`/`sync.run_command`/`sync.timeout`；新增 `GET /healthz`（免鉴权探活）、`GET /api/v1/sync`、`POST /api/v1/sync/run`（固定 argv，不经 shell）。
 - 面板交互增强（P8.7）：代理 provider 详情 Dialog（`GET /api/v1/providers/{name}`）与连接详情 Dialog；Xray 模式开放「配置」tab，复用安全下发流水线（`xray run -test` → 原子写 → 重启 → 探测 → 失败回滚 → 审计）。
 
 ## [0.2.1] - 2026-12-14

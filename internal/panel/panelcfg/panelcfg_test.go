@@ -192,3 +192,70 @@ func TestAuthValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncDefaults(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "listen: 127.0.0.1:18081\ncore:\n  kind: mock\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Sync.StateDir != DefaultSyncStateDir {
+		t.Errorf("sync.state_dir 默认 = %q，期望 %q", cfg.Sync.StateDir, DefaultSyncStateDir)
+	}
+	if cfg.Sync.Timeout != model.Duration(120*time.Second) {
+		t.Errorf("sync.timeout 默认 = %v，期望 120s", time.Duration(cfg.Sync.Timeout))
+	}
+	if len(cfg.Sync.RunCommand) != 0 {
+		t.Errorf("默认不应配置 run_command: %v", cfg.Sync.RunCommand)
+	}
+}
+
+func TestSyncCustom(t *testing.T) {
+	cfg, err := Load(writeConfig(t, `listen: 127.0.0.1:18081
+core:
+  kind: mock
+sync:
+  state_dir: /tmp/sync-state
+  run_command: ["/usr/local/bin/mirage", "sync", "--dir", "/etc/mirage"]
+  timeout: 45s
+`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Sync.StateDir != "/tmp/sync-state" {
+		t.Errorf("state_dir = %q", cfg.Sync.StateDir)
+	}
+	if len(cfg.Sync.RunCommand) != 4 || cfg.Sync.RunCommand[0] != "/usr/local/bin/mirage" {
+		t.Errorf("run_command = %v", cfg.Sync.RunCommand)
+	}
+	if cfg.Sync.Timeout != model.Duration(45*time.Second) {
+		t.Errorf("timeout = %v", time.Duration(cfg.Sync.Timeout))
+	}
+}
+
+func TestSyncValidationErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{"relative state dir", "core:\n  kind: mock\nsync:\n  state_dir: state\n", "sync.state_dir"},
+		{"relative run command", "core:\n  kind: mock\nsync:\n  run_command: [\"mirage\", \"sync\"]\n", "绝对路径"},
+		{"empty run arg", "core:\n  kind: mock\nsync:\n  run_command: [\"/usr/bin/mirage\", \"\"]\n", "空参数"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Load(writeConfig(t, tc.yaml)); err == nil || !contains(err.Error(), tc.want) {
+				t.Fatalf("Load error = %v，期望包含 %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}

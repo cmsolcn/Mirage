@@ -364,3 +364,11 @@
 - **数据来源**：`GET /api/v1/dns/query?name=&type=` → 经内核 DNS 模块（mihomo `/dns/query`）解析，返回 `{name,type,rcode,status,answers:[{name,type,ttl,data}]}`；参数非法 400、不支持 501、上游失败 500（设计见 design §16.14）。
 - **预算/验证**：`make web-check` JS 68.6KB / CSS 12.1KB gzip（上限 120/15）；`make check` 全绿；vitest 16 passed；mock 面板实测 `example.com A` 返回 2 条记录、`nxdomain.invalid` 返回 NXDOMAIN、非法类型/域名 400。
 - **截图**：`docs/screenshots/p14/dns-card.png`（DNS 卡片，含结果）、`docs/screenshots/p14/settings-dns.png`（设置页全貌）。
+
+## 19. 总览 · 同步器状态卡片（O1，2026-12-14）
+
+- **位置**：总览页指标卡下方、图表区上方（span=12 Widget）。
+- **字段**：结果 Badge（成功/无变更/已写入未重载/已回滚/校验拒绝/订阅源不可用/读写失败/环境错误/配置错误/失败）、最近尝试、最近成功、节点数、配置 SHA、last-good SHA、待重载、状态目录；有 `last_error` 时以错误条展示；最近一次手动触发显示退出码与耗时。
+- **动作**：标题栏右侧「刷新」（重新 GET /api/v1/sync）与「立即同步」（POST /api/v1/sync/run，busy 显示"同步中…"，完成后按退出码 Toast：0 成功、75 临时失败、其他失败）；未配置 `run_command` 显示提示文案；`available=false` 显示空态（state.json 不存在/不可读）。
+- **刷新策略**：进入总览拉取一次 + 15s 轮询（手动触发运行期间不轮询；`?offline=1` 跳过轮询）。
+- **i18n**：`overview.sync.*` 全部 zh/en；**截图**：`docs/screenshots/o1/overview-sync.png`（mock 状态：成功/3 节点/12 位 SHA）。

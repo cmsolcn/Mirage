@@ -269,6 +269,44 @@ export interface DNSResult {
   answers: DNSAnswer[];
 }
 
+/** O1：同步器状态快照（state.json 安全子集）。 */
+export interface SyncSnapshot {
+  last_attempt_at?: string;
+  last_success_at?: string;
+  last_result?: string;
+  last_error?: string;
+  last_config_sha256?: string;
+  last_good_sha256?: string;
+  reload_pending: boolean;
+  proxy_count: number;
+  http_status?: number;
+  profile_update_interval_hours?: number;
+  controller_address?: string;
+  controller_version?: string;
+  mihomo_binary?: string;
+  validate_ok: boolean;
+}
+
+/** O1：面板内手动触发一次同步的结果（退出码语义与 CLI 一致）。 */
+export interface SyncLastRun {
+  exit_code: number;
+  output?: string;
+  duration_ms: number;
+  at: string;
+  error?: string;
+}
+
+/** O1：GET /api/v1/sync 响应。 */
+export interface SyncReport {
+  available: boolean;
+  state_dir?: string;
+  can_run: boolean;
+  running: boolean;
+  state?: SyncSnapshot;
+  last_run?: SyncLastRun;
+  error?: string;
+}
+
 export const api = {
   meta: () => getJSON<Meta>("/api/v1/meta"),
   overview: () => getJSON<Overview>("/api/v1/overview"),
@@ -349,6 +387,8 @@ export const api = {
   profileSubscriptionURL: (id: string) => `/api/v1/profiles/${encodeURIComponent(id)}/subscription`,
 
   panelInfo: () => getJSON<PanelInfo>("/api/v1/panel"),
+  syncStatus: () => getJSON<SyncReport>("/api/v1/sync"),
+  runSync: () => request<{ result: SyncLastRun; status: SyncReport }>("POST", "/api/v1/sync/run"),
   dnsQuery: (name: string, type: string) =>
     getJSON<DNSResult>(`/api/v1/dns/query?name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`),
   configHistory: (limit = 20) =>

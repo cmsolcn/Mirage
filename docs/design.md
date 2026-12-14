@@ -1221,3 +1221,17 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 - **前端**：设置页新增「网络工具」卡片（DNS 查询测试）：域名输入 + 类型 Select + 查询按钮；结果区展示 RCode 徽标（NOERROR=ok、NXDOMAIN=neutral、其余=danger）与答案表格（类型/名称/TTL/值），空结果显示提示；Xray 模式显示「当前内核不支持 DNS 查询测试」并隐藏表单；回车即查询，按钮带 search 图标与忙碌态。
 - **边界**：只读；不提供自定义 DNS 服务器/代理参数；不经面板自身解析（必须经内核）；鉴权沿用 P6；不改变预算（JS 增量 < 3KB gzip）。
 - **测试**：adapter（fake mihomo `/dns/query`、类型/状态映射、非 200、坏响应）；mock；server（200/400 非法 name/非法 type/501/上游错误）；i18n key 对齐由既有测试保证。
+
+### 16.15 同步器状态与手动触发（O1，2026-12-14）
+
+- **定位**：统一项目里 sync 与面板是两个进程（D12），面板此前不感知同步器状态。O1 让面板只读 `state.json` 并在总览展示同步状态；配置 `sync.run_command` 后可在面板手动触发一次 `mirage sync`（仍是独立进程，不由面板 daemon 内嵌执行）。
+- **配置**（`panel.yaml`，0600）：`sync.state_dir`（默认 `/var/lib/mirage`，必须绝对路径）、`sync.run_command`（可选，固定 argv 数组、首元素绝对路径、不经 shell）、`sync.timeout`（默认 120s）。`state_dir` 不存在时 `GET /api/v1/sync` 返回 `available=false` 且不报错。
+- **状态快照**：`internal/panel/syncview` 读取 state.json 并投影为安全子集：`last_attempt_at/last_success_at/last_result/last_error/last_config_sha256/last_good_sha256/reload_pending/proxy_count/http_status/profile_update_interval_hours/controller_address/controller_version/mihomo_binary/validate_ok`；**不返回** `subscription_userinfo_raw` 等原文；state 缺失/损坏/格式不符时降级为 `available=false` 或空 `state`。
+- **API**：
+  - `GET /healthz`（**免鉴权**）：`{status:"ok",version,commit,time}`，供反代/监控探活；不含路径、节点、凭据。
+  - `GET /api/v1/sync`（鉴权）：`{available,state_dir,can_run,running,state?,last_run?,error?}`；`last_run` 为当前面板进程内最近一次手动触发（`exit_code/output/duration_ms/at/error`）。
+  - `POST /api/v1/sync/run`（鉴权 + CSRF；请求体忽略）：未启用/未配置 501、并发执行 409、超时 504、正常执行（含非零退出码）200 + `{result,status}`。`exit_code` 与 CLI 语义一致（0 成功、75 临时失败、69 源不可用、78 配置拒绝等），前端按码提示；`run_command` 为服务端固定 argv，不接受任何请求参数、不经 shell。
+- **总览卡片**：`overview.sync.*`（zh/en）；展示结果 Badge（成功/无变更/已写入未重载/已回滚/校验拒绝/订阅源不可用/读写失败/环境错误/配置错误/失败）、最近尝试/成功、节点数、配置 SHA、last-good SHA、待重载、状态目录、`last_error`、`last_run`；动作：刷新、立即同步（未配置或不可用时显示提示）；15s 轮询（`?offline=1` 跳过，手动触发运行期间不轮询）。
+- **安全/边界**：手动同步不改变面板的安全下发路径（仍由 `mirage sync` 自己校验/回滚）；不提供任意命令；`run_command` 以面板进程用户运行（生产为 `www`，需对 `--dir/--state-dir/--config` 有写权限，与 `mirage-sync.service` 一致）；与 timer 并发时依赖 sync 自身 state 文件锁（`ErrLocked` → 退出 75，面板按临时失败提示）。
+- **测试**：panelcfg（默认/自定义/校验）、syncview（无 state/快照/坏 JSON/未配置/成功/非零退出/超时/并发忙/输出截断）、server（healthz、未启用 501、状态投影、执行、语义退出码）。
+- **部署**：生产 `panel.yaml` 配 `sync.state_dir: /home/Mirage/state` 与 `run_command: ["/home/Mirage/bin/mirage","sync","--dir","/home/Mirage/config","--config","/home/Mirage/mihomo/config.yaml","--state-dir","/home/Mirage/state","--mihomo","/home/Mirage/bin/mihomo"]`。

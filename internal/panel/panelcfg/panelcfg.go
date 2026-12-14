@@ -31,6 +31,48 @@ type Config struct {
 	Auth Auth `yaml:"auth"`
 	// Profiles 是 P9 订阅档案（订阅管理/节点导入导出）配置。
 	Profiles Profiles `yaml:"profiles"`
+	// Sync 是 O1 面板↔同步器联动配置（只读 state.json + 可选手动触发命令）。
+	Sync Sync `yaml:"sync"`
+}
+
+// Sync 是面板↔同步器联动配置（design §16.15 / O1）。
+type Sync struct {
+	// StateDir 是同步器 state.json 所在目录（默认 /var/lib/mirage，与 sources.yaml state.dir 一致）。
+	StateDir string `yaml:"state_dir"`
+	// RunCommand 是面板手动触发同步的固定 argv（如 ["/home/Mirage/bin/mirage","sync","--dir",...]）；
+	// 为空表示不提供手动触发（接口 501、按钮隐藏）。不接受请求参数、不经 shell。
+	RunCommand []string `yaml:"run_command"`
+	// Timeout 是手动同步超时（默认 120s）。
+	Timeout model.Duration `yaml:"timeout"`
+}
+
+// DefaultSyncStateDir 是同步器状态目录默认值（与 sources.yaml state.dir 默认一致）。
+const DefaultSyncStateDir = "/var/lib/mirage"
+
+// Validate 校验并补全同步器联动配置。
+func (s *Sync) Validate() error {
+	s.StateDir = strings.TrimSpace(s.StateDir)
+	if s.StateDir == "" {
+		s.StateDir = DefaultSyncStateDir
+	}
+	if !filepath.IsAbs(s.StateDir) {
+		return fmt.Errorf("sync.state_dir 必须是绝对路径")
+	}
+	if s.Timeout <= 0 {
+		s.Timeout = model.Duration(120 * time.Second)
+	}
+	if len(s.RunCommand) > 0 {
+		for i, arg := range s.RunCommand {
+			s.RunCommand[i] = strings.TrimSpace(arg)
+			if s.RunCommand[i] == "" {
+				return fmt.Errorf("sync.run_command 不能包含空参数")
+			}
+			if i == 0 && !filepath.IsAbs(s.RunCommand[i]) {
+				return fmt.Errorf("sync.run_command 第一个元素必须是可执行文件的绝对路径")
+			}
+		}
+	}
+	return nil
 }
 
 // Profiles 是订阅档案配置（design §16.12）。
@@ -168,6 +210,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.Profiles.Validate(); err != nil {
+		return err
+	}
+	if err := c.Sync.Validate(); err != nil {
 		return err
 	}
 	switch c.Core.Kind {

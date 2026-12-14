@@ -26,3 +26,10 @@ auth:
   session_ttl: 12h
   cookie_secure: false         # 走 HTTPS 反代时改为 true
   totp: false
+
+# 同步器状态与手动触发（O1）：只读 state.json；run_command 必须是绝对路径 argv 数组（不经 shell）。
+# 生产示例见 docs/ops-runbook.md；不配置 state_dir 时默认 /var/lib/mirage。
+sync:
+  state_dir: /var/lib/mirage
+  run_command: ["/opt/mirage/mirage", "sync"]   # 可选；留空则仅展示状态、不可手动触发
+  timeout: 120s

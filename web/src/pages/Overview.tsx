@@ -1,8 +1,8 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
-import { api, type Connection, type MemoryPoint, type Meta, type Overview, type Proxy, type Rule, type TagStat, type TrafficPoint } from "../api";
-import { fmtRate, fmtTotal, fmtUptime, ruleZh } from "../format";
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { api, type Connection, type MemoryPoint, type Meta, type Overview, type Proxy, type Rule, type SyncReport, type TagStat, type TrafficPoint } from "../api";
+import { fmtRate, fmtTime, fmtTotal, fmtUptime, ruleZh } from "../format";
 import { t } from "../i18n";
-import { Badge, Button, EmptyState, MiniList, StatCard, Widget } from "../components/ui";
+import { Badge, Button, EmptyState, MiniList, StatCard, Widget, toast } from "../components/ui";
 import { MemoryChart, TrafficChart } from "../components/charts";
 import Donut from "../components/Donut";
 
@@ -25,6 +25,64 @@ export default function OverviewPage(props: {
 }) {
   const [delayOverride, setDelayOverride] = createSignal<Record<string, number>>({});
   const [testing, setTesting] = createSignal(false);
+  const [syncReport, setSyncReport] = createSignal<SyncReport | null>(null);
+  const [syncBusy, setSyncBusy] = createSignal(false);
+  const [syncError, setSyncError] = createSignal("");
+
+  const syncState = () => syncReport()?.state;
+  const syncTone = (): "neutral" | "ok" | "warn" | "danger" => {
+    const result = syncState()?.last_result ?? "";
+    if (result === "ok" || result === "no-op") return "ok";
+    if (result === "no-reload") return "warn";
+    if (["rolled-back", "invalid", "source-unavailable", "io-error", "env-error", "config-error", "error"].includes(result)) {
+      return "danger";
+    }
+    return "neutral";
+  };
+  const syncResultLabel = () => {
+    const result = syncState()?.last_result;
+    if (!result) return t("overview.sync.result.unknown");
+    const key = `overview.sync.result.${result}`;
+    const label = t(key, undefined);
+    return label === key ? result : label;
+  };
+  const loadSync = () => {
+    api
+      .syncStatus()
+      .then((rep) => {
+        setSyncReport(rep);
+        setSyncError("");
+      })
+      .catch((err: unknown) => setSyncError(String(err)));
+  };
+  const runSync = async () => {
+    setSyncBusy(true);
+    setSyncError("");
+    try {
+      const out = await api.runSync();
+      setSyncReport(out.status);
+      const code = out.result.exit_code;
+      if (code === 0) toast(t("overview.sync.runOk"), "ok");
+      else if (code === 75) toast(t("overview.sync.runWarn", { code }), "default");
+      else toast(t("overview.sync.runFail", { code }), "danger");
+    } catch (err) {
+      setSyncError(String(err));
+      toast(t("overview.sync.runError"), "danger");
+    } finally {
+      setSyncBusy(false);
+      loadSync();
+    }
+  };
+  onMount(() => {
+    loadSync();
+    const offline = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("offline");
+    const timer = offline ? undefined : window.setInterval(() => {
+      if (!syncBusy()) loadSync();
+    }, 15000);
+    onCleanup(() => {
+      if (timer) window.clearInterval(timer);
+    });
+  });
 
   const isXray = () => props.meta?.kind === "xray";
   const mode = () => props.overview?.mode ?? "";
@@ -224,6 +282,95 @@ export default function OverviewPage(props: {
       </div>
 
       <div class="widget-grid">
+        <Widget
+          title={t("overview.sync.title")}
+          hint={t("overview.sync.hint")}
+          span={12}
+          actions={
+            <>
+              <Button size="sm" variant="ghost" icon="refresh" disabled={syncBusy()} onClick={() => loadSync()}>
+                {t("overview.sync.refresh")}
+              </Button>
+              <Show
+                when={syncReport()?.can_run}
+                fallback={<span class="muted small">{t("overview.sync.notConfigured")}</span>}
+              >
+                <Button
+                  size="sm"
+                  variant="brand"
+                  icon="play"
+                  disabled={syncBusy() || !!syncReport()?.running}
+                  onClick={() => void runSync()}
+                >
+                  {syncBusy() || syncReport()?.running ? t("overview.sync.running") : t("overview.sync.run")}
+                </Button>
+              </Show>
+            </>
+          }
+        >
+          <Show when={syncError()}>
+            <div class="error-banner" role="alert">{syncError()}</div>
+          </Show>
+          <Show
+            when={syncReport()?.available && syncState()}
+            fallback={
+              <EmptyState
+                icon="refresh"
+                title={syncReport()?.error || t("overview.sync.unavailable")}
+                hint={t("overview.sync.unavailableHint")}
+              />
+            }
+          >
+            <div class="sync-grid">
+              <div class="kv">
+                <span class="k">{t("overview.sync.result")}</span>
+                <span class="v"><Badge tone={syncTone()}>{syncResultLabel()}</Badge></span>
+              </div>
+              <div class="kv">
+                <span class="k">{t("overview.sync.lastAttempt")}</span>
+                <span class="v mono">{syncState()?.last_attempt_at ? fmtTime(syncState()!.last_attempt_at!) : t("overview.sync.never")}</span>
+              </div>
+              <div class="kv">
+                <span class="k">{t("overview.sync.lastSuccess")}</span>
+                <span class="v mono">{syncState()?.last_success_at ? fmtTime(syncState()!.last_success_at!) : t("overview.sync.never")}</span>
+              </div>
+              <div class="kv">
+                <span class="k">{t("overview.sync.nodes")}</span>
+                <span class="v">{syncState()?.proxy_count ?? 0}</span>
+              </div>
+              <div class="kv">
+                <span class="k">{t("overview.sync.configSha")}</span>
+                <span class="v mono">{syncState()?.last_config_sha256 ? syncState()!.last_config_sha256!.slice(0, 12) : "-"}</span>
+              </div>
+              <div class="kv">
+                <span class="k">{t("overview.sync.lastGood")}</span>
+                <span class="v mono">{syncState()?.last_good_sha256 ? syncState()!.last_good_sha256!.slice(0, 12) : "-"}</span>
+              </div>
+              <div class="kv">
+                <span class="k">{t("overview.sync.pending")}</span>
+                <span class="v">
+                  <Badge tone={syncState()?.reload_pending ? "warn" : "neutral"}>
+                    {syncState()?.reload_pending ? t("overview.sync.pendingYes") : t("overview.sync.pendingNo")}
+                  </Badge>
+                </span>
+              </div>
+              <div class="kv">
+                <span class="k">{t("overview.sync.stateDir")}</span>
+                <span class="v mono ellipsis" title={syncReport()?.state_dir}>{syncReport()?.state_dir || "-"}</span>
+              </div>
+            </div>
+            <Show when={syncState()?.last_error}>
+              <div class="sync-error" role="status">{syncState()!.last_error}</div>
+            </Show>
+            <Show when={syncReport()?.last_run}>
+              <div class="muted small sync-last-run">
+                {t("overview.sync.lastRun", { code: syncReport()!.last_run!.exit_code, ms: syncReport()!.last_run!.duration_ms })}
+                <Show when={syncReport()!.last_run!.error}> · {syncReport()!.last_run!.error}</Show>
+              </div>
+            </Show>
+          </Show>
+        </Widget>
+
         <Widget
           title={t("overview.chart.flow")}
           hint={t("overview.chart.flowHint", { sec: 120 })}

@@ -20,6 +20,7 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/hub"
 	"github.com/cmsolcn/mirage/internal/panel/profiles"
+	"github.com/cmsolcn/mirage/internal/panel/syncview"
 	"github.com/cmsolcn/mirage/internal/panel/webui"
 )
 
@@ -35,6 +36,8 @@ type Options struct {
 	ProfileStore profiles.Store
 	// Panel 是面板自身构建/运行信息（设置页展示）；零值也可用。
 	Panel PanelInfo
+	// Sync 是同步器联动视图（O1）；nil 时 GET /api/v1/sync 返回 available=false、POST 返回 501。
+	Sync *syncview.View
 }
 
 // PanelInfo 描述面板自身的构建与运行信息（设置/关于页展示，不含任何密钥）。
@@ -58,6 +61,7 @@ type Server struct {
 	config    configstore.Store
 	profiles  profiles.Store
 	panel     PanelInfo
+	sync      *syncview.View
 	startedAt time.Time
 
 	traffic *hub.Hub[core.Traffic]
@@ -95,6 +99,7 @@ func New(opts Options) *Server {
 		config:    opts.ConfigStore,
 		profiles:  opts.ProfileStore,
 		panel:     opts.Panel,
+		sync:      opts.Sync,
 		startedAt: time.Now(),
 		traffic:   hub.New[core.Traffic](4),
 		memory:    hub.New[core.Memory](4),
@@ -107,6 +112,8 @@ func New(opts Options) *Server {
 // Handler 返回路由。
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	// O1：免鉴权探活（不经过 /api/v1/ 鉴权前缀，仅返回状态与版本）。
+	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.HandleFunc("GET /api/v1/panel", s.handlePanel)
 	mux.HandleFunc("GET /api/v1/meta", s.handleMeta)
 	mux.HandleFunc("GET /api/v1/overview", s.handleOverview)
@@ -118,6 +125,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/dns/query", s.handleDNSQuery)
 	mux.HandleFunc("GET /api/v1/xray/tags", s.handleXrayTags)
 	mux.HandleFunc("GET /api/v1/events", s.handleEvents)
+
+	// O1：同步器状态与手动触发（只读 state.json；触发命令来自 panel.yaml 固定 argv）。
+	mux.HandleFunc("GET /api/v1/sync", s.handleSyncStatus)
+	mux.HandleFunc("POST /api/v1/sync/run", s.handleSyncRun)
 
 	// P2 交互写操作（D15 约束：只操作运行态，不写 live 配置文件）。
 	mux.HandleFunc("DELETE /api/v1/connections", s.handleCloseAllConnections)

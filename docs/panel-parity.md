@@ -56,6 +56,7 @@
 | 安全下发与审计 | 配置备份/回滚/`history_dir`/`audit.jsonl`、last-good 语义（D15） |
 | 内置订阅输出 | `/sub/{token}` 可供 `mirage sync` 或第三方客户端使用（P9） |
 | 鉴权与安全 | argon2id + session + CSRF/Origin + TOTP + 登录限流（P6）；默认仅本机监听 |
+| 同步器状态与手动同步 | 总览只读 `state.json` 展示最近同步结果/SHA/待重载/错误；配置固定 argv 后可在面板手动触发 `mirage sync`（O1）；`GET /healthz` 探活 |
 | 低预算 | 首屏 JS gzip ≈68KB（预算 120KB）、CSS ≈12KB（预算 15KB）、浏览器堆 2.4–5.2MiB@500–5000、后端 RSS ≤80MB@5k（P7） |
 
 ## 6. 后续可选（未做，按需排期）

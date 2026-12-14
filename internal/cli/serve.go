@@ -30,6 +30,7 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel/panelcfg"
 	"github.com/cmsolcn/mirage/internal/panel/profiles"
 	"github.com/cmsolcn/mirage/internal/panel/server"
+	"github.com/cmsolcn/mirage/internal/panel/syncview"
 	"github.com/cmsolcn/mirage/internal/version"
 )
 
@@ -143,6 +144,11 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		logger.Warn("面板鉴权未启用（auth.enabled=false）：仅建议监听 127.0.0.1")
 	}
 
+	syncView := syncview.New(cfg.Sync.StateDir, cfg.Sync.RunCommand, time.Duration(cfg.Sync.Timeout), logger)
+	if len(cfg.Sync.RunCommand) > 0 {
+		logger.Info("手动同步已启用", "state_dir", cfg.Sync.StateDir)
+	}
+
 	app, err := panel.New(panel.Options{
 		Listen:       cfg.Listen,
 		Title:        cfg.Title,
@@ -158,6 +164,7 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			AuthEnabled: cfg.Auth.Enabled,
 			TOTPEnabled: cfg.Auth.TOTP,
 		},
+		Sync: syncView,
 	})
 	if err != nil {
 		logger.Error("初始化面板失败", "error", err)
