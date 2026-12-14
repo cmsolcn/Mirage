@@ -329,3 +329,12 @@
 - `total=0` 只显示已用；`expire=0` 显示长期有效；无 `userinfo` 的档案不渲染该区域。
 
 ![订阅用量条](screenshots/p11/subscriptions.png)
+
+### 16.2 配置页「备份与恢复」（P12）
+
+- **入口**：配置页底部新增「备份与恢复」卡片，与「下发审计」同卡体系；卡头右侧主操作「导出备份」（download 图标）+ 次操作「导入备份」（upload 图标，ghost）。说明行提示备份含节点凭据、不含面板密钥与用户信息。
+- **导出**：`GET /api/v1/backup/export` 返回 JSON 附件（`mirage-backup-YYYYMMDD-HHMMSS.json`，`Content-Disposition: attachment`），含全部订阅档案（名称/类型/URL/UA/同步间隔/内置 token/原始 userinfo/内容快照）。前端通过临时 `<a download>` 触发下载，并 Toast 提示。
+- **导入**：隐藏 `<input type="file" accept=".json">` → 解析并为非备份文件给出「不是有效的 Mirage 备份文件」Toast → 打开导入 Dialog（upload 图标标题、文件名、两种模式单选：合并（同名跳过）/替换（清空后导入，红色危险确认按钮））→ 确认后 `POST /api/v1/backup/import?mode=`，结果 Toast「导入完成：N 个，跳过 M 个」+ 跳过名单，关闭 Dialog。
+- **行为**：合并模式保留已有档案、同名跳过；替换模式先清空再导入；整个导入先完整预校验（schema/kind/名称唯一/URL/内容）再变更，非法输入不产生任何改动；内置订阅 token 尽量保留，冲突或非法时重新生成。导入后 `/sub/{token}` 保持可用、用量信息随档案恢复。
+- **校验**：`go test ./internal/panel/...`；`make check` 全绿；`make web-check` JS 65.3KB / CSS 11.7KB（gzip，上限 120/15）；截图 `docs/screenshots/p12/{config-backup,import-dialog}.png`。
+- **顺带修复**：未启用鉴权（mock / auth.enabled=false）时 `/api/v1/auth/session` 不存在（SPA 回退 HTML）导致全局错误横幅 → `authAPI.session` 识别非 JSON 200 并视为匿名无需登录，不再出现 `Unexpected token '<'` 横幅。

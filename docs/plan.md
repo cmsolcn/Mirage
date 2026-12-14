@@ -904,3 +904,12 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 | 验收 | `go test ./internal/panel/profiles/ ./internal/panel/server/`（解析表驱动、响应头元数据、持久化/刷新/清空、mock 与手动档案）；`tsc`/`npm run build`；`make check`；`make web-check`；mock 截图 |
 | 边界 | 仅展示；manual 无 usage；缺失头不报错；不参与 sync/下发 |
 | 后续 | P12 全局导入/导出（设置/订阅/规则 Provider 整包备份恢复） |
+
+### 11.10 P12 全局备份/恢复（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | 订阅档案整包导出/导入（merge 同名跳过 / replace 清空后导入）、token 与用量保留、非法输入零变更；配置页「备份与恢复」卡片与导入 Dialog |
+| 验收 | `profiles/bundle_test.go`、`server/backup_test.go` 全绿；`make check`、`make web-check`（JS 65.3KB/CSS 11.7KB gzip）；mock 冒烟（导出→merge 跳过→导入→/sub token 200→replace→旧 token 404→非法 400）；截图 `docs/screenshots/p12/` |
+| 风险 | 备份含节点凭据（提示+不入库）；replace 为不可撤销操作（红色确认 + 二次确认 Dialog）；大档案受 64MiB 与单档案 5MiB 限制 |
+| 边界 | 不备份面板密钥/用户/审计；不影响 sync/live 配置；不替代配置页 apply 的安全下发流程 |

@@ -1186,3 +1186,12 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 - **持久化**：原始头值存入档案记录 `userinfo`（0600 文件内）；刷新（`ReplaceContent`）时随正文一起替换，无头则清空；读取时解析为 `Summary.usage`（`upload/download/total/expire`）。
 - **前端**：订阅卡片展示用量条（已用%/进度、已用/总量、剩余天数或已过期、上传/下载），≥80% 橙色、≥95% 或已过期红色；`total=0` 仅显示已用；`expire=0` 显示"长期有效"。
 - **安全/边界**：只读取与展示，不参与 sync/配置下发；用量值仅来自订阅端声明，不做计费/配额判断。
+
+#### 16.12.2 全局备份与恢复（P12，2026-12-14）
+
+- **范围**：备份/恢复「订阅档案」整包（`profiles` 仓库）：名称、类型、URL、User-Agent、同步间隔、内置订阅 token、原始 `Subscription-Userinfo`、内容快照。**不包含**面板密钥、用户账户/哈希、controller secret、live 配置与审计日志。
+- **格式**：`Bundle{Schema:1, Kind:"mirage-panel-backup", ExportedAt, Profiles[]}`；JSON 文件，含节点凭据，按敏感文件保管（0600，不入库）。
+- **API**：`GET /api/v1/backup/export`（`Content-Disposition: attachment`，文件名 `mirage-backup-YYYYMMDD-HHMMSS.json`）；`POST /api/v1/backup/import?mode=merge|replace`（默认 merge；请求体上限 64MiB）。
+- **语义**：merge=保留已有、同名跳过（结果含 `skipped_names`）；replace=先清空再导入；导入前整包预校验（schema/kind/名称唯一/类型/URL/内容），任何非法则不产生变更；档案 token 视为偏好值，非法/冲突时回退为新生成（`Create` 内校验 32 位小写 hex 与占用）；`/sub/{token}` 与用量随档案恢复。
+- **安全**：导出/导入均要求已鉴权会话（P6 middleware）；未启用鉴权时按其余 API 同等对待（仅本机监听建议）；错误信息不包含档案内容；审计走服务端日志（imported/skipped/mode）。
+- **测试**：`profiles/bundle_test.go`（导出、merge/replace、非法零变更、token 冲突回退、SubToken 校验）；`server/backup_test.go`（导出头/内容不含敏感字段、merge/replace、公开订阅 token、非法请求 400、未启用档案 501）。
