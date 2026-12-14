@@ -291,23 +291,16 @@ export default function SubscriptionsPage() {
                 <Button size="xs" variant="ghost" icon="server" onClick={() => void openNodes(profile)}>
                   {t("profiles.nodesBtn")}
                 </Button>
-                <Button size="xs" variant="ghost" icon="link" onClick={() => void copyLink(profile)}>
-                  {t("profiles.copyLink")}
-                </Button>
+                <Button size="xs" variant="ghost" icon="link" title={t("profiles.copyLink")} onClick={() => void copyLink(profile)} />
                 <Button
                   size="xs"
                   variant="ghost"
                   icon="download"
+                  title={t("profiles.exportYaml")}
                   onClick={() => void download(api.profileExportURL(profile.id, "yaml"), `${profile.name}.yaml`)}
-                >
-                  {t("profiles.exportYaml")}
-                </Button>
-                <Button size="xs" variant="ghost" icon="config" onClick={() => openEdit(profile)}>
-                  {t("profiles.edit")}
-                </Button>
-                <Button size="xs" variant="ghost" icon="trash" onClick={() => setRemove({ id: profile.id, name: profile.name })}>
-                  {t("profiles.delete")}
-                </Button>
+                />
+                <Button size="xs" variant="ghost" icon="edit" title={t("profiles.edit")} onClick={() => openEdit(profile)} />
+                <Button size="xs" variant="ghost" icon="trash" title={t("profiles.delete")} onClick={() => setRemove({ id: profile.id, name: profile.name })} />
               </div>
             </section>
           )}

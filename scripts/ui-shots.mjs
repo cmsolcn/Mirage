@@ -94,7 +94,7 @@ const img = await evalValue(
   "JSON.stringify([...document.querySelectorAll('[role=tab]')].map(b => b.textContent.trim()))"
 );
 console.log("tabs:", img);
-const tabs = ["connections", "traffic", "proxies", "rules", "logs", "config"];
+const tabs = ["connections", "traffic", "proxies", "subscriptions", "rules", "logs", "config"];
 for (const id of tabs) {
   const ok = await evalValue(`(() => {
     const b = document.querySelector('#tab-${id}');

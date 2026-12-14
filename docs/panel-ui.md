@@ -302,3 +302,9 @@
 - 节点管理 Dialog：内置订阅地址提示；节点列表（名称/类型/删除）；导入区（YAML/JSON 文本框 + 覆盖同名开关 + 导入 + 导出 YAML/JSON）。
 - 交互：所有异步操作有 busy/错误提示与 Toast；复制链接优先 `navigator.clipboard`，失败回退 `prompt`；导出通过 `fetch` 带会话 Cookie 下载。
 - 预算：JS gzip 62.5KB / CSS gzip 10.9KB（上限 120/15）。
+
+### 15.1 截图
+
+![订阅档案：卡片列表与图标化操作](screenshots/p9/subscriptions-light.png)
+
+- 卡片操作分级：主操作（刷新/节点管理）保留文字，次操作（复制链接/导出/编辑/删除）使用图标按钮 + title 提示，保证 570px 卡片内不换行。
