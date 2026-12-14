@@ -294,3 +294,11 @@
 **验证与证据**
 - `make check` 全绿；`npm test` 16 passed；`make web-check` JS gzip 58.8KB（≤120KB）、CSS gzip 9.9KB（≤15KB）。
 - 截图：`docs/screenshots/p8-9/{overview-light,overview-dark,connections-light,proxies-light,overview-mobile,connection-dialog}.png`。
+
+## 15. 订阅页（P9）
+
+- 信息架构：页头（标题 + 说明 + 新建）→ 空态/订阅卡片网格 → 表单 Dialog（新建/编辑）→ 节点管理 Dialog → 删除确认 Dialog。
+- 订阅卡片：名称 + 类型 Badge（远程/手动）+ 节点数 Badge；元信息（URL、同步间隔、更新时间、上次错误）；操作：刷新（remote）、节点管理、复制订阅链接、导出 YAML、编辑、删除。
+- 节点管理 Dialog：内置订阅地址提示；节点列表（名称/类型/删除）；导入区（YAML/JSON 文本框 + 覆盖同名开关 + 导入 + 导出 YAML/JSON）。
+- 交互：所有异步操作有 busy/错误提示与 Toast；复制链接优先 `navigator.clipboard`，失败回退 `prompt`；导出通过 `fetch` 带会话 Cookie 下载。
+- 预算：JS gzip 62.5KB / CSS gzip 10.9KB（上限 120/15）。

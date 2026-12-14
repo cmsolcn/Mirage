@@ -29,6 +29,37 @@ type Config struct {
 	ConfigFile ConfigFile `yaml:"config"`
 	// Auth 是 P6 面板鉴权配置；Enabled=false（默认）时保持开发模式。
 	Auth Auth `yaml:"auth"`
+	// Profiles 是 P9 订阅档案（订阅管理/节点导入导出）配置。
+	Profiles Profiles `yaml:"profiles"`
+}
+
+// Profiles 是订阅档案配置（design §16.12）。
+type Profiles struct {
+	// Dir 是订阅档案目录（0700，内部文件 0600）；为空时使用默认值。
+	Dir string `yaml:"dir"`
+	// Disabled 关闭订阅管理（serve 返回 501）。
+	Disabled bool `yaml:"disabled"`
+}
+
+// DefaultProfilesDir 是订阅档案默认目录。
+const DefaultProfilesDir = "/var/lib/mirage/panel-profiles"
+
+// Enabled 表示是否启用订阅管理。
+func (p Profiles) Enabled() bool { return !p.Disabled }
+
+// Validate 校验并补全订阅档案配置。
+func (p *Profiles) Validate() error {
+	if p.Disabled {
+		return nil
+	}
+	p.Dir = strings.TrimSpace(p.Dir)
+	if p.Dir == "" {
+		p.Dir = DefaultProfilesDir
+	}
+	if !filepath.IsAbs(p.Dir) {
+		return fmt.Errorf("profiles.dir 必须是绝对路径")
+	}
+	return nil
 }
 
 // Auth 是面板鉴权配置（design §16.10）。
@@ -134,6 +165,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.Auth.Validate(); err != nil {
+		return err
+	}
+	if err := c.Profiles.Validate(); err != nil {
 		return err
 	}
 	switch c.Core.Kind {

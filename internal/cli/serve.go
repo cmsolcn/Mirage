@@ -28,6 +28,7 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/mock"
 	"github.com/cmsolcn/mirage/internal/panel/panelcfg"
+	"github.com/cmsolcn/mirage/internal/panel/profiles"
 )
 
 // runServe 启动自研管理面板（阶段二，design D12/§16）。
@@ -141,12 +142,13 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	app, err := panel.New(panel.Options{
-		Listen:      cfg.Listen,
-		Title:       cfg.Title,
-		Core:        apiCore,
-		Logger:      logger,
-		ConfigStore: buildConfigStore(cfg, apiCore, logger),
-		Middleware:  middleware,
+		Listen:       cfg.Listen,
+		Title:        cfg.Title,
+		Core:         apiCore,
+		Logger:       logger,
+		ConfigStore:  buildConfigStore(cfg, apiCore, logger),
+		ProfileStore: buildProfileStore(cfg, apiCore, logger),
+		Middleware:   middleware,
 	})
 	if err != nil {
 		logger.Error("初始化面板失败", "error", err)
@@ -162,6 +164,24 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	logger.Info("面板已停止")
 	return ExitOK
+}
+
+// buildProfileStore 按运行模式装配订阅档案仓库（design §16.12）：
+// mock 模式使用内存仓库；真实模式使用文件仓库（目录默认 /var/lib/mirage/panel-profiles）。
+func buildProfileStore(cfg panelcfg.Config, apiCore core.Core, logger *slog.Logger) profiles.Store {
+	if _, ok := apiCore.(*mock.Core); ok {
+		return profiles.NewMock()
+	}
+	if !cfg.Profiles.Enabled() {
+		return nil
+	}
+	store, err := profiles.NewFileStore(cfg.Profiles.Dir)
+	if err != nil {
+		logger.Warn("订阅档案不可用，已禁用订阅管理", "dir", cfg.Profiles.Dir, "error", err)
+		return nil
+	}
+	logger.Info("订阅档案已启用", "dir", cfg.Profiles.Dir)
+	return store
 }
 
 // readPassword 从 stdin 读取一行密码（避免出现在命令行/进程参数中）。

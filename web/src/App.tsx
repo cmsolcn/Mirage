@@ -26,9 +26,10 @@ import ProxiesPage from "./pages/Proxies";
 import RulesPage from "./pages/Rules";
 import LogsPage from "./pages/Logs";
 import ConfigPage from "./pages/Config";
+import SubscriptionsPage from "./pages/Subscriptions";
 import Login from "./pages/Login";
 
-type Tab = "overview" | "connections" | "traffic" | "proxies" | "rules" | "logs" | "config";
+type Tab = "overview" | "connections" | "traffic" | "proxies" | "subscriptions" | "rules" | "logs" | "config";
 
 const THEME_OPTIONS: { mode: ThemeMode; icon: IconName }[] = [
   { mode: "auto", icon: "monitor" },
@@ -41,6 +42,7 @@ const TABS: { id: Tab; key: string; icon: IconName }[] = [
   { id: "connections", key: "tab.connections", icon: "connections" },
   { id: "traffic", key: "tab.traffic", icon: "traffic" },
   { id: "proxies", key: "tab.proxies", icon: "proxies" },
+  { id: "subscriptions", key: "tab.subscriptions", icon: "cloud" },
   { id: "rules", key: "tab.rules", icon: "rules" },
   { id: "logs", key: "tab.logs", icon: "logs" },
   { id: "config", key: "tab.config", icon: "config" },
@@ -74,7 +76,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
   const isXray = () => meta()?.kind === "xray";
   const visibleTabs = () =>
     isXray()
-      ? TABS.filter((item) => item.id === "overview" || item.id === "traffic" || item.id === "config")
+      ? TABS.filter((item) => item.id === "overview" || item.id === "traffic" || item.id === "subscriptions" || item.id === "config")
       : TABS;
 
   createEffect(() => {
@@ -306,6 +308,9 @@ function Panel(props: { user: string; onLogout: () => void }) {
         </Show>
         <Show when={tab() === "proxies"}>
           <ProxiesPage />
+        </Show>
+        <Show when={tab() === "subscriptions"}>
+          <SubscriptionsPage />
         </Show>
         <Show when={tab() === "rules"}>
           <RulesPage />

@@ -1,5 +1,5 @@
-import Card from "../components/Card";
-import UPlotChart from "../components/UPlotChart";
+import { StatCard, Widget } from "../components/ui";
+import { TrafficChart } from "../components/charts";
 import { fmtRate } from "../format";
 import { t } from "../i18n";
 import type { TrafficPoint } from "../api";
@@ -16,21 +16,47 @@ export default function TrafficPage(props: { points: TrafficPoint[] }) {
     }
     return { up, down };
   };
+  const series = (key: "up" | "down") => props.points.slice(-60).map((point) => point[key]);
+
   return (
     <div class="page">
-      <div class="cards">
-        <Card title={t("traffic.currentUp")} value={fmtRate(last()?.up ?? 0)} />
-        <Card title={t("traffic.currentDown")} value={fmtRate(last()?.down ?? 0)} />
-        <Card title={t("traffic.peakUp")} value={fmtRate(peak().up)} hint={t("traffic.peakHint")} />
-        <Card title={t("traffic.samples")} value={props.points.length} hint={t("traffic.samplesHint")} />
-      </div>
-      <section class="panel" aria-labelledby="traffic-curve">
-        <div class="panel-head">
-          <h2 id="traffic-curve">{t("traffic.curve")}</h2>
-          <span class="muted">{t("traffic.curveHint")}</span>
+      <div class="page-head">
+        <div>
+          <h2>{t("tab.traffic")}</h2>
+          <p class="sub">{t("pages.trafficSub")}</p>
         </div>
-        <UPlotChart data={props.points} height={340} />
-      </section>
+      </div>
+      <div class="stat-grid">
+        <StatCard
+          label={t("traffic.currentUp")}
+          value={fmtRate(last()?.up ?? 0)}
+          icon="up"
+          tone="var(--up)"
+          spark={series("up")}
+          sparkTone="up"
+        />
+        <StatCard
+          label={t("traffic.currentDown")}
+          value={fmtRate(last()?.down ?? 0)}
+          icon="down"
+          tone="var(--down)"
+          spark={series("down")}
+          sparkTone="down"
+        />
+        <StatCard
+          label={t("traffic.peakUp")}
+          value={fmtRate(peak().up)}
+          icon="gauge"
+          tone="var(--warn)"
+          sub={t("traffic.peakHint")}
+        />
+        <StatCard label={t("traffic.samples")} value={props.points.length} icon="clock" sub={t("traffic.samplesHint")} />
+      </div>
+      <div class="widget-grid">
+        <Widget title={t("traffic.curve")} hint={t("traffic.curveHint")} span={12}>
+          <TrafficChart points={props.points} height={360} />
+        </Widget>
+      </div>
     </div>
   );
 }

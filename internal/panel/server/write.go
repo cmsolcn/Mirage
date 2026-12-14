@@ -16,7 +16,7 @@ import (
 const (
 	defaultProbeURL = "http://www.gstatic.com/generate_204"
 	defaultDelayMS  = 5000
-	maxBodySize     = 1 << 20
+	maxBodySize     = 12 << 20
 )
 
 // controller 返回内核的控制能力；不支持时写 501 响应。

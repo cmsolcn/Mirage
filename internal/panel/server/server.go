@@ -19,6 +19,7 @@ import (
 	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/hub"
+	"github.com/cmsolcn/mirage/internal/panel/profiles"
 	"github.com/cmsolcn/mirage/internal/panel/webui"
 )
 
@@ -30,6 +31,8 @@ type Options struct {
 	ConnectionsInterval time.Duration
 	// ConfigStore 是 P3 配置编辑仓库；nil 时配置编辑接口返回 501。
 	ConfigStore configstore.Store
+	// ProfileStore 是 P9 订阅档案仓库；nil 时订阅接口返回 501。
+	ProfileStore profiles.Store
 }
 
 // LogRingSize 是服务器保留的最近日志条数（供 GET /api/v1/logs 与页面回填）。
@@ -37,11 +40,12 @@ const LogRingSize = 500
 
 // Server 持有核心连接与广播器。
 type Server struct {
-	core   core.Core
-	title  string
-	logger *slog.Logger
-	web    http.Handler
-	config configstore.Store
+	core     core.Core
+	title    string
+	logger   *slog.Logger
+	web      http.Handler
+	config   configstore.Store
+	profiles profiles.Store
 
 	traffic *hub.Hub[core.Traffic]
 	memory  *hub.Hub[core.Memory]
@@ -71,16 +75,17 @@ func New(opts Options) *Server {
 		opts.Logger = slog.Default()
 	}
 	return &Server{
-		core:    opts.Core,
-		title:   opts.Title,
-		logger:  opts.Logger,
-		web:     webui.Handler(),
-		config:  opts.ConfigStore,
-		traffic: hub.New[core.Traffic](4),
-		memory:  hub.New[core.Memory](4),
-		conns:   hub.New[[]byte](1),
-		logs:    hub.New[core.LogEntry](16),
-		logRing: make([]core.LogEntry, 0, LogRingSize),
+		core:     opts.Core,
+		title:    opts.Title,
+		logger:   opts.Logger,
+		web:      webui.Handler(),
+		config:   opts.ConfigStore,
+		profiles: opts.ProfileStore,
+		traffic:  hub.New[core.Traffic](4),
+		memory:   hub.New[core.Memory](4),
+		conns:    hub.New[[]byte](1),
+		logs:     hub.New[core.LogEntry](16),
+		logRing:  make([]core.LogEntry, 0, LogRingSize),
 	}
 }
 
@@ -124,6 +129,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/config/apply", s.handleConfigApply)
 	mux.HandleFunc("GET /api/v1/config/apply/progress", s.handleConfigApplyProgress)
 	mux.HandleFunc("GET /api/v1/config/history", s.handleConfigHistory)
+
+	// P9 订阅档案与节点导入/导出；/sub/{token} 是内置订阅输出（不受鉴权中间件保护）。
+	mux.HandleFunc("GET /api/v1/profiles", s.handleProfilesList)
+	mux.HandleFunc("POST /api/v1/profiles", s.handleProfileCreate)
+	mux.HandleFunc("GET /api/v1/profiles/{id}", s.handleProfileGet)
+	mux.HandleFunc("PATCH /api/v1/profiles/{id}", s.handleProfileUpdate)
+	mux.HandleFunc("DELETE /api/v1/profiles/{id}", s.handleProfileDelete)
+	mux.HandleFunc("POST /api/v1/profiles/{id}/refresh", s.handleProfileRefresh)
+	mux.HandleFunc("POST /api/v1/profiles/{id}/nodes", s.handleProfileAddNodes)
+	mux.HandleFunc("DELETE /api/v1/profiles/{id}/nodes/{name}", s.handleProfileRemoveNode)
+	mux.HandleFunc("GET /api/v1/profiles/{id}/nodes/export", s.handleProfileExport)
+	mux.HandleFunc("GET /api/v1/profiles/{id}/subscription", s.handleProfileSubscription)
+	mux.HandleFunc("GET /sub/{token}", s.handlePublicSubscription)
 	mux.Handle("/", s.web)
 	return mux
 }
@@ -443,8 +461,15 @@ func sseRaw(w http.ResponseWriter, f http.Flusher, event string, payload []byte)
 
 func (s *Server) writeError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
-	if errors.Is(err, core.ErrUnsupported) {
+	switch {
+	case errors.Is(err, core.ErrUnsupported):
 		status = http.StatusNotImplemented
+	case errors.Is(err, profiles.ErrNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, profiles.ErrConflict):
+		status = http.StatusConflict
+	case errors.Is(err, profiles.ErrInvalid):
+		status = http.StatusBadRequest
 	}
 	s.logger.Debug("面板 API 错误", "error", err)
 	writeJSON(w, status, map[string]string{"error": err.Error()})

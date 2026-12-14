@@ -1160,3 +1160,22 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
   make build && bash scripts/perf.sh --connections 5000 --duration 10 --soak 300
   go test ./internal/panel/server -run '^$' -bench . -benchmem
   ```
+
+### 16.12 订阅档案与节点管理（P9，2026-12-14）
+
+目标：面板内完成「订阅 URL / 手动节点 → 节点快照 → 内置订阅链接 / 导入导出」闭环，作为 MetaCubeXD Profiles 能力的对等实现；**不改变 sync 的安全边界**：节点快照只是数据文件，写 live 仍必须走 sync 流水线（D3/D5）或面板配置安全下发（D15）。
+
+- **数据模型**：`Profile{id,name,type,url,user_agent,interval_hours,updated_at,created_at,last_error,node_count,sub_path,nodes[]}`；`type=remote|manual`。快照内容为完整 YAML（含 proxies/proxy-groups/rules 等），节点导入/导出只操作 `proxies` 列表。
+- **存储**：`profiles.dir`（默认 `/var/lib/mirage/panel-profiles`，0700；单档案 JSON 0600，原子写）。`profiles.disabled=true` 关闭能力（接口 501）。
+- **校验**：内容 ≤5 MiB、`proxies` 非空、每个节点有 `name`+`type`、节点名唯一、节点数 ≤5000、URL 仅 http(s)；导入内容接受 `proxies: [...]` 或裸节点数组；重名节点默认拒绝（409），可选 `replace=true` 覆盖。
+- **API**（除 `/sub/{token}` 外均需鉴权）：
+  - `GET/POST /api/v1/profiles`、`GET/PATCH/DELETE /api/v1/profiles/{id}`
+  - `POST /api/v1/profiles/{id}/refresh`（remote 重新拉取，失败保留旧快照）
+  - `POST /api/v1/profiles/{id}/nodes`（导入，body `{yaml,replace}`）
+  - `DELETE /api/v1/profiles/{id}/nodes/{name}`（删除节点）
+  - `GET /api/v1/profiles/{id}/nodes/export?format=yaml|json`
+  - `GET /api/v1/profiles/{id}/subscription`（YAML 预览）
+  - `GET /sub/{token}`（内置订阅输出；不做鉴权，token 即凭证，Cache-Control: no-store）
+- **安全**：订阅拉取限制 20s 超时、5 MiB 上限、拒绝 HTML、错误信息脱敏 URL；公开订阅 token 为 32 位 hex；建/改订阅需管理员会话（P6）；节点内容属于敏感数据，不写日志。SSRF 边界：只允许 http(s)，管理员可填内网地址（自建面板/私有订阅场景），面板默认仅监听 127.0.0.1。
+- **与 sync 的关系**：内置订阅链接可直接填入 `sources.yaml` 的 `source.url`（本机/反代均可），sync 仍是唯一写 live 的入口；下一阶段可评估「面板内触发 sync」与订阅用量展示，届时单独决策。
+- **测试**：profiles 包（CRUD/持久化权限/导入去重与覆盖/导出/内置 token/内容校验/远程拉取错误分类）、server 层（列表/创建/节点导入冲突 409/导出/公开订阅/未启用 501/刷新失败 502 且快照不变）。

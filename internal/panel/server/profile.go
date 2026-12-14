@@ -1,0 +1,289 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/cmsolcn/mirage/internal/panel/core"
+	"github.com/cmsolcn/mirage/internal/panel/profiles"
+)
+
+// profileFetchTimeout 是面板拉取远程订阅的超时。
+const profileFetchTimeout = 20 * time.Second
+
+var profileFetchClient = &http.Client{Timeout: profileFetchTimeout}
+
+type profilePayload struct {
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	URL           string `json:"url"`
+	UserAgent     string `json:"user_agent"`
+	IntervalHours int    `json:"interval_hours"`
+	Content       string `json:"content"`
+}
+
+type profileUpdatePayload struct {
+	Name          *string `json:"name"`
+	URL           *string `json:"url"`
+	UserAgent     *string `json:"user_agent"`
+	IntervalHours *int    `json:"interval_hours"`
+}
+
+type profileNodesPayload struct {
+	YAML    string `json:"yaml"`
+	Replace bool   `json:"replace"`
+}
+
+// profileStore 返回订阅仓库；未启用时写 501 并返回 nil。
+func (s *Server) profileStore(w http.ResponseWriter) profiles.Store {
+	if s.profiles == nil {
+		s.writeError(w, fmt.Errorf("%w: 订阅管理未启用（未配置 profiles.dir）", core.ErrUnsupported))
+		return nil
+	}
+	return s.profiles
+}
+
+// fetchProfileContent 拉取远程订阅；网络类错误映射为 502。
+func (s *Server) fetchProfileContent(w http.ResponseWriter, r *http.Request, rawURL, userAgent string) ([]byte, bool) {
+	content, err := profiles.FetchContent(r.Context(), profiles.FetchOptions{
+		Doer:      profileFetchClient,
+		URL:       rawURL,
+		UserAgent: userAgent,
+		Timeout:   profileFetchTimeout,
+	})
+	if err == nil {
+		return content, true
+	}
+	if errors.Is(err, profiles.ErrInvalid) {
+		s.writeError(w, err)
+		return nil, false
+	}
+	s.logger.Warn("拉取订阅失败", "error", err)
+	writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+	return nil, false
+}
+
+// handleProfilesList 返回订阅档案列表。
+func (s *Server) handleProfilesList(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	list, err := store.List()
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": list})
+}
+
+// handleProfileCreate 新建订阅档案（remote 先拉取，manual 直接校验内容）。
+func (s *Server) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	var payload profilePayload
+	if !s.decodeBody(w, r, &payload) {
+		return
+	}
+	kind := strings.TrimSpace(payload.Type)
+	if kind == "" {
+		kind = profiles.TypeManual
+	}
+	var content []byte
+	if kind == profiles.TypeRemote {
+		fetched, ok := s.fetchProfileContent(w, r, payload.URL, payload.UserAgent)
+		if !ok {
+			return
+		}
+		content = fetched
+	} else {
+		content = []byte(payload.Content)
+	}
+	detail, err := store.Create(profiles.Input{
+		Name:          payload.Name,
+		Type:          kind,
+		URL:           payload.URL,
+		UserAgent:     payload.UserAgent,
+		IntervalHours: payload.IntervalHours,
+		Content:       content,
+	})
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, detail)
+}
+
+// handleProfileGet 返回订阅档案详情（含节点摘要与内置订阅地址）。
+func (s *Server) handleProfileGet(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	detail, err := store.Get(r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+// handleProfileUpdate 更新元数据。
+func (s *Server) handleProfileUpdate(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	var payload profileUpdatePayload
+	if !s.decodeBody(w, r, &payload) {
+		return
+	}
+	detail, err := store.Update(r.PathValue("id"), profiles.Update{
+		Name:          payload.Name,
+		URL:           payload.URL,
+		UserAgent:     payload.UserAgent,
+		IntervalHours: payload.IntervalHours,
+	})
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+// handleProfileDelete 删除订阅档案。
+func (s *Server) handleProfileDelete(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	if err := store.Delete(r.PathValue("id")); err != nil {
+		s.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleProfileRefresh 重新拉取远程订阅并替换快照。
+func (s *Server) handleProfileRefresh(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	detail, err := store.Get(r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	if detail.Type != profiles.TypeRemote || strings.TrimSpace(detail.URL) == "" {
+		s.writeError(w, fmt.Errorf("%w: 仅 remote 类型支持刷新", profiles.ErrInvalid))
+		return
+	}
+	content, ok := s.fetchProfileContent(w, r, detail.URL, detail.UserAgent)
+	if !ok {
+		return
+	}
+	detail, err = store.ReplaceContent(detail.ID, content)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+// handleProfileAddNodes 导入节点（YAML 或 JSON 数组）。
+func (s *Server) handleProfileAddNodes(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	var payload profileNodesPayload
+	if !s.decodeBody(w, r, &payload) {
+		return
+	}
+	result, err := store.AddNodes(r.PathValue("id"), []byte(payload.YAML), payload.Replace)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// handleProfileRemoveNode 删除节点。
+func (s *Server) handleProfileRemoveNode(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	detail, err := store.RemoveNode(r.PathValue("id"), r.PathValue("name"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+// handleProfileExport 导出节点（format=yaml|json）。
+func (s *Server) handleProfileExport(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	format := strings.TrimSpace(r.URL.Query().Get("format"))
+	data, err := store.ExportNodes(r.PathValue("id"), format)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	if strings.EqualFold(format, "json") {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="nodes.json"`)
+	} else {
+		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="nodes.yaml"`)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+// handleProfileSubscription 返回订阅内容预览（YAML）。
+func (s *Server) handleProfileSubscription(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	data, err := store.Subscription(r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeSubscription(w, data, "inline")
+}
+
+// handlePublicSubscription 是内置订阅输出端点（不经过鉴权中间件，token 即凭证）。
+func (s *Server) handlePublicSubscription(w http.ResponseWriter, r *http.Request) {
+	store := s.profileStore(w)
+	if store == nil {
+		return
+	}
+	data, err := store.ByToken(r.PathValue("token"))
+	if err != nil {
+		http.Error(w, "subscription not found", http.StatusNotFound)
+		return
+	}
+	writeSubscription(w, data, "attachment")
+}
+
+func writeSubscription(w http.ResponseWriter, data []byte, disposition string) {
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", disposition+`; filename="mirage-subscription.yaml"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}

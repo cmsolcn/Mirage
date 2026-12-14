@@ -12,6 +12,7 @@ import (
 
 	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
+	"github.com/cmsolcn/mirage/internal/panel/profiles"
 	"github.com/cmsolcn/mirage/internal/panel/server"
 )
 
@@ -27,6 +28,8 @@ type Options struct {
 	Logger *slog.Logger
 	// ConfigStore 是配置编辑仓库（P3）；nil 时配置编辑不可用。
 	ConfigStore configstore.Store
+	// ProfileStore 是订阅档案仓库（P9）；nil 时订阅管理接口返回 501。
+	ProfileStore profiles.Store
 	// Middleware 是最外层 HTTP 中间件（P6 鉴权）；nil 时原样透传。
 	Middleware func(http.Handler) http.Handler
 }
@@ -47,10 +50,11 @@ func New(opts Options) (*App, error) {
 		return nil, fmt.Errorf("缺少监听地址")
 	}
 	srv := server.New(server.Options{
-		Core:        opts.Core,
-		Title:       opts.Title,
-		Logger:      opts.Logger,
-		ConfigStore: opts.ConfigStore,
+		Core:         opts.Core,
+		Title:        opts.Title,
+		Logger:       opts.Logger,
+		ConfigStore:  opts.ConfigStore,
+		ProfileStore: opts.ProfileStore,
 	})
 	handler := srv.Handler()
 	if opts.Middleware != nil {

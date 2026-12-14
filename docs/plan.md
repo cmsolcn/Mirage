@@ -877,3 +877,12 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 - 交付：provider 详情 `GET /api/v1/providers/{name}`（adapter/mock/server + 单测）与代理页详情 Dialog；连接详情 Dialog（只读字段全集）；Xray 模式开放「配置」tab，复用 `XrayStore` 安全下发（`xray run -test` → 备份 → 原子写 → 重启 → 探测 → 回滚 → 审计），配置页按内核类型切换文案并隐藏 mihomo 专属运行时设置/缓存操作。
 - 验证：`make check` 全绿；`make web-check` JS 56.7KB/CSS 8.8KB gzip；vitest 16 passed；Xray 沙盒（Xray-core v26.11.9）实测：`/api/v1/meta` 返回 Xray 版本、`/config/edit` 200、validate 200/400、apply 触发真实重启并通过 gRPC 探测、坏 JSON 400 且 live 不变、注入重启失败 500 且 live 字节不变、`/config/history` 审计含 applied/invalid/rollback-failed；Xray 模式截图 `docs/screenshots/p8-7/xray-config.png`。
 - 边界：Xray 连接/代理/规则仍 501 降级；mihomo 运行时设置不适用于 Xray。
+
+### 11.7 P9 订阅档案与节点管理（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | `internal/panel/profiles`（FileStore/MockStore + 远程拉取 + 校验/导入/导出）、server profile 路由与公开订阅端点、`mirage serve` 装配、前端「订阅」页（CRUD/刷新/节点管理/复制订阅链接/导出）、panelcfg `profiles.dir` |
+| 验收 | `go test ./internal/panel/profiles/... ./internal/panel/server/... -count=1`；`make check`；`make web-check`（JS 62.5KB/CSS 10.9KB gzip，预算内）；内置订阅链接可被 `curl` 拉取；生产部署冒烟（见 §11.5） |
+| 风险 | 订阅 URL 属敏感数据（不写日志）；公开订阅端点只在 127.0.0.1 监听下暴露；SSRF 由管理员权限约束 |
+| 边界 | 节点快照不直接写 live；「面板内触发 sync」「订阅用量卡」列入后续迭代 |

@@ -1,4 +1,44 @@
 // 面板 API 客户端（P1 只读 + P2 交互；P3 配置下发后续扩展）。
+
+/** ProfileSummary 是订阅档案列表项（P9）。 */
+export interface ProfileSummary {
+  id: string;
+  name: string;
+  type: "remote" | "manual";
+  url?: string;
+  user_agent?: string;
+  interval_hours: number;
+  updated_at?: string;
+  created_at: string;
+  last_error?: string;
+  node_count: number;
+  sub_path: string;
+}
+
+export interface ProfileNode {
+  name: string;
+  type: string;
+}
+
+export interface ProfileDetail extends ProfileSummary {
+  nodes: ProfileNode[];
+}
+
+export interface ProfileInput {
+  name: string;
+  type: "remote" | "manual";
+  url?: string;
+  user_agent?: string;
+  interval_hours?: number;
+  content?: string;
+}
+
+export interface AddNodesResult {
+  added: number;
+  replaced: number;
+  node_count: number;
+}
+
 export interface Meta {
   kind: string;
   version: string;
@@ -249,6 +289,23 @@ export const api = {
   applyProgress: () => getJSON<ApplyProgress>("/api/v1/config/apply/progress"),
   applyConfig: (content: string) =>
     request<ConfigApplyResult>("POST", "/api/v1/config/apply", { content, actor: "local" }),
+
+  // P9 订阅档案与节点导入/导出（内置订阅链接；不直接写 live）。
+  profiles: async () => (await getJSON<{ profiles: ProfileSummary[] }>("/api/v1/profiles")).profiles,
+  profile: (id: string) => getJSON<ProfileDetail>(`/api/v1/profiles/${encodeURIComponent(id)}`),
+  createProfile: (input: ProfileInput) => request<ProfileDetail>("POST", "/api/v1/profiles", input),
+  updateProfile: (id: string, input: Partial<ProfileInput>) =>
+    request<ProfileDetail>("PATCH", `/api/v1/profiles/${encodeURIComponent(id)}`, input),
+  deleteProfile: (id: string) => request<void>("DELETE", `/api/v1/profiles/${encodeURIComponent(id)}`),
+  refreshProfile: (id: string) => request<ProfileDetail>("POST", `/api/v1/profiles/${encodeURIComponent(id)}/refresh`),
+  addProfileNodes: (id: string, yaml: string, replace: boolean) =>
+    request<AddNodesResult>("POST", `/api/v1/profiles/${encodeURIComponent(id)}/nodes`, { yaml, replace }),
+  removeProfileNode: (id: string, name: string) =>
+    request<ProfileDetail>("DELETE", `/api/v1/profiles/${encodeURIComponent(id)}/nodes/${encodeURIComponent(name)}`),
+  profileExportURL: (id: string, format: "yaml" | "json") =>
+    `/api/v1/profiles/${encodeURIComponent(id)}/nodes/export?format=${format}`,
+  profileSubscriptionURL: (id: string) => `/api/v1/profiles/${encodeURIComponent(id)}/subscription`,
+
   configHistory: (limit = 20) =>
     getJSON<{ history: AuditEntry[] }>(`/api/v1/config/history?limit=${limit}`).then((r) => r.history),
 };
