@@ -156,7 +156,7 @@ sudo systemctl restart mirage-panel.service
 curl -s http://127.0.0.1:8081/api/v1/auth/session   # 未登录返回 401 即正常
 ```
 
-- 能力：mihomo 总览/连接/流量/代理/规则/日志/配置（校验+diff+原子写+重载+回滚+审计）；Xray 统计/标签流量/配置校验+应用+重启；交互操作只改内核运行态。
+- 能力：mihomo 总览/连接/流量/代理/规则/日志/配置（校验+diff+原子写+重载+回滚+审计）；Xray 统计/标签流量/配置校验+应用+重启（注意：Xray-core v26.11.9 起需在核心配置开启 `policy.system.stats*` 四项开关，否则统计恒为 0）；交互操作只改内核运行态。
 - 性能（P7）：5k 连接 + 10 SSE 实测 RSS 约 23–41MB、CPU ~8%、连接接口 p95 <10ms；首屏 JS gzip ≈42KB；`make perf` 可复现，详见 [docs/perf-report.md](docs/perf-report.md)。
 - 截图（真实 Chromium 无头 + CDP，1440×1000）：[总览](docs/screenshots/panel-overview.png)、[连接](docs/screenshots/panel-connections.png)、[流量](docs/screenshots/panel-traffic.png)、[代理](docs/screenshots/panel-proxies.png)、[日志](docs/screenshots/panel-logs.png)、[配置](docs/screenshots/panel-config.png)、[登录页](docs/screenshots/panel-login.png)。
 - 发布：产物、版本关系与发布步骤见 [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md) 与 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)；`make release` 产出 `dist/`（不入库）。

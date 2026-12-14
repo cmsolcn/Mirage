@@ -7,7 +7,7 @@ Mirage 现在是**一个仓库、一个二进制、两种角色**：`mirage serv
 
 ![总览](screenshots/panel-overview.png)
 
-更多截图：[连接](screenshots/panel-connections.png) · [流量](screenshots/panel-traffic.png) · [代理](screenshots/panel-proxies.png) · [日志](screenshots/panel-logs.png) · [配置](screenshots/panel-config.png) · [登录页](screenshots/panel-login.png)（真实 Chromium 无头 + CDP 截取，1440×1000；`scripts/ui-shots.mjs` 可复现）
+更多截图：[连接](screenshots/panel-connections.png) · [流量](screenshots/panel-traffic.png) · [代理](screenshots/panel-proxies.png) · [规则](screenshots/panel-rules.png) · [日志](screenshots/panel-logs.png) · [配置](screenshots/panel-config.png) · [登录页](screenshots/panel-login.png)；Xray 模式：[总览](screenshots/xray-overview.png)（含标签流量表）· [流量](screenshots/xray-traffic.png)（真实 Chromium 无头 + CDP 截取，1440×1000；`scripts/ui-shots.mjs` 可复现）
 
 ## 亮点
 
@@ -55,8 +55,8 @@ sha256sum -c dist/SHA256SUMS
 ## 已知限制
 
 - **tag 未创建**：`v0.2.0` 与 `v0.1.0` 均待用户确认；`v0.1.0` 不单独发布，其同步器内容随本版本一并交付（详见发布清单「版本关系」）。
-- 24h soak 与浏览器 JS 堆测量需在目标机/真实浏览器执行；开发机已完成 120–300s soak（无泄漏趋势）。
-- 面板仪表盘截图需真实浏览器（开发机无头 Chromium 在 uPlot 页面挂起）；登录页截图见上。截图不阻塞发布，但建议发布前补齐。
+- 24h soak 需在目标机执行；开发机已完成 120–300s soak（无泄漏趋势）与浏览器 JS 堆实测（2.4 MiB@500 / 5.2 MiB@5000）。
+- Xray 面板统计要求核心配置开启 `policy.system.stats*`（v26.11.9 实测默认关闭）；未开启时流量恒为 0。
 - Xray 无连接列表 API：连接/代理/规则视图在 Xray 模式下不可用（501 降级的预期行为）。
 - `mihomo -t` 在缺 geodata 的受限网络下会尝试联网下载；请预置 `Country.mmdb`/`geoip.metadb`。
 

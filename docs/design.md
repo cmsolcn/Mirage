@@ -1049,6 +1049,7 @@ P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
 - 健康探测：默认 `xray.Probe`（gRPC `GetSysStats`，默认 3s）；探测失败视同重启失败进入回滚。
 - 标签聚合：`GET /api/v1/xray/tags` 返回 `[{kind,tag,up,down}]`（inbound/outbound/user，排除 `api`）；mihomo 或不支持的内核返回 501；前端总览页在 xray 模式展示「标签流量」表（5s 刷新）。
 - 验证：configstore 单测（注入 Runner/Restart/Probe）覆盖 no-op、成功、校验失败、重启失败回滚、探测失败回滚、回滚失败；Xray-core v26.11.9 沙盒实测：validate 200/400、真实 apply 触发重启并通过探测、相同内容 no-op、注入重启失败后 500 `rolled_back=true` 且 live 字节不变、xray 存活、审计记录完整。
+- 统计前置条件（实测）：Xray-core v26.11.9 需在核心配置显式开启 `policy.system.statsInboundUplink/statsInboundDownlink/statsOutboundUplink/statsOutboundDownlink`；未开启时 `QueryStats` 返回空、面板总览流量恒为 0（沙盒运行配置已按此配置，README 部署说明已标注）。
 
 ### 16.7 里程碑 P0–P8（合计约 22–31 人日，详见 plan §11）
 
