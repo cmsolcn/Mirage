@@ -218,26 +218,30 @@ export function Tooltip(props: { label: string; children: JSX.Element }) {
   );
 }
 
-/** 确认对话框（Kumo Dialog 的遮罩/面板/按钮排布）。 */
+/** 确认/详情对话框（Kumo Dialog：头部关闭 + 可滚动内容区 + 底部操作）。 */
 export function Dialog(props: {
   open: boolean;
   title: string;
+  subtitle?: string;
   children?: JSX.Element;
   confirmLabel?: string;
   cancelLabel?: string;
+  closeLabel?: string;
   danger?: boolean;
   busy?: boolean;
   hideCancel?: boolean;
+  size?: "sm" | "md" | "lg";
   onCancel?: () => void;
   onConfirm?: () => void;
 }) {
   let panelRef: HTMLDivElement | undefined;
   let previousFocus: HTMLElement | null = null;
+  const titleId = `dialog-title-${Math.random().toString(36).slice(2, 8)}`;
 
   createEffect(() => {
     if (props.open) {
       previousFocus = document.activeElement as HTMLElement | null;
-      queueMicrotask(() => panelRef?.querySelector<HTMLButtonElement>(".dialog-actions .btn:last-child")?.focus());
+      queueMicrotask(() => panelRef?.focus());
     } else {
       previousFocus?.focus?.();
       previousFocus = null;
@@ -270,25 +274,92 @@ export function Dialog(props: {
     window.addEventListener("keydown", onKey);
     onCleanup(() => window.removeEventListener("keydown", onKey));
   });
+
   return (
     <Show when={props.open}>
       <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && props.onCancel?.()}>
-        <div class="dialog" role="dialog" aria-modal="true" aria-label={props.title} ref={panelRef}>
-          <h3>{props.title}</h3>
+        <div
+          class={`dialog dialog-${props.size ?? "md"}`}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          tabindex="-1"
+          ref={panelRef}
+        >
+          <header class="dialog-head">
+            <div class="dialog-heading">
+              <h3 id={titleId}>{props.title}</h3>
+              <Show when={props.subtitle}>
+                <p class="dialog-sub">{props.subtitle}</p>
+              </Show>
+            </div>
+            <button
+              type="button"
+              class="dialog-close"
+              aria-label={props.closeLabel ?? props.cancelLabel ?? "关闭"}
+              onClick={props.onCancel}
+            >
+              <Icon name="close" size={15} />
+            </button>
+          </header>
           <div class="dialog-body">{props.children}</div>
-          <div class="dialog-actions">
+          <footer class="dialog-actions">
             <Show when={!props.hideCancel}>
-            <Button variant="ghost" size="sm" onClick={props.onCancel}>
-              {props.cancelLabel ?? "取消"}
-            </Button>
+              <Button variant="ghost" size="sm" onClick={props.onCancel}>
+                {props.cancelLabel ?? "取消"}
+              </Button>
             </Show>
             <Button variant={props.danger ? "danger" : "brand"} size="sm" disabled={props.busy} onClick={props.onConfirm}>
               {props.confirmLabel ?? "确定"}
             </Button>
-          </div>
+          </footer>
         </div>
       </div>
     </Show>
+  );
+}
+
+/** 详情列表项（定义行，Kumo 表面 + 细分隔线）。 */
+export interface DetailItem {
+  label: string;
+  value: string;
+  mono?: boolean;
+  tone?: "neutral" | "ok" | "warn" | "danger" | "brand";
+}
+
+export interface DetailSection {
+  title?: string;
+  items: DetailItem[];
+}
+
+/** 分组详情列表：用于弹窗/抽屉内容，标签列固定、值列自动换行。 */
+export function DetailList(props: { sections: DetailSection[] }) {
+  return (
+    <div class="detail-sections">
+      <For each={props.sections}>
+        {(section) => (
+          <section class="detail-section">
+            <Show when={section.title}>
+              <h4>{section.title}</h4>
+            </Show>
+            <dl class="detail-grid">
+              <For each={section.items}>
+                {(item) => (
+                  <div class="detail-row">
+                    <dt>{item.label}</dt>
+                    <dd classList={{ mono: item.mono }}>
+                      <Show when={item.tone} fallback={item.value}>
+                        <Badge tone={item.tone}>{item.value}</Badge>
+                      </Show>
+                    </dd>
+                  </div>
+                )}
+              </For>
+            </dl>
+          </section>
+        )}
+      </For>
+    </div>
   );
 }
 

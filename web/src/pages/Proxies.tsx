@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { api, type Provider, type ProviderDetail, type Proxy } from "../api";
 import { t } from "../i18n";
 import { fmtTime } from "../format";
-import { Badge, Button, Dialog, EmptyState, Input, Select, toast } from "../components/ui";
+import { Badge, Button, DetailList, Dialog, EmptyState, Input, Select, toast } from "../components/ui";
 
 // 代理页：分组切换、节点测速、provider 更新/健康检查（P2 交互）。
 export default function ProxiesPage() {
@@ -203,6 +203,12 @@ export default function ProxiesPage() {
             <span class="muted">{t("proxies.groupsCount", { n: providers().length })}</span>
           </div>
           <div class="provider-list">
+            <div class="provider-head">
+              <span>{t("proxies.providerThProvider")}</span>
+              <span>{t("proxies.providerThNodes")}</span>
+              <span>{t("proxies.providerThUpdated")}</span>
+              <span>{t("proxies.providerThActions")}</span>
+            </div>
             {providers().map((p) => (
               <div class="provider-row">
                 <span class="ellipsis">
@@ -230,31 +236,58 @@ export default function ProxiesPage() {
       <Dialog
         open={detail() !== null}
         title={t("proxies.providerDetailTitle")}
+        subtitle={detail() ? `${detail()!.name} · ${detail()!.vehicle_type || detail()!.type || "-"}` : undefined}
         confirmLabel={t("dialog.close")}
         hideCancel
+        size="lg"
         onCancel={() => setDetail(null)}
         onConfirm={() => setDetail(null)}
       >
         <Show when={detail()} fallback={<p class="muted">{t("proxies.providerEmpty")}</p>}>
           {(d) => (
             <div class="provider-detail">
-              <p class="muted">
-                {d().vehicle_type || d().type || "-"}
-                {d().test_url ? ` · ${t("proxies.providerTestUrl")}: ${d().test_url}` : ""}
-                {d().updated_at ? ` · ${t("proxies.providerUpdated")}: ${fmtProviderTime(d().updated_at ?? "")}` : ""}
-              </p>
-              <div class="provider-detail-list">
-                <For each={d().proxies}>
-                  {(proxy) => (
-                    <div class="provider-detail-row">
-                      <span class="ellipsis">{proxy.name}</span>
-                      <span class="muted">{proxy.type || "-"}</span>
-                      <Badge tone={proxy.alive ? (proxy.delay ? "ok" : "warn") : "danger"}>
-                        {proxy.alive ? (proxy.delay ? `${proxy.delay} ms` : t("proxies.alive")) : t("proxies.dead")}
-                      </Badge>
-                    </div>
-                  )}
-                </For>
+              <DetailList
+                sections={[
+                  {
+                    title: t("proxies.providerSummary"),
+                    items: [
+                      { label: t("proxies.providerType"), value: d().type || "-" },
+                      { label: t("proxies.providerVehicle"), value: d().vehicle_type || "-" },
+                      { label: t("proxies.providerTestUrl"), value: d().test_url || "-", mono: true },
+                      {
+                        label: t("proxies.providerUpdated"),
+                        value: d().updated_at ? fmtProviderTime(d().updated_at ?? "") : "-",
+                      },
+                      { label: t("proxies.providerCountLabel"), value: `${d().proxies.length}` },
+                    ],
+                  },
+                ]}
+              />
+              <div class="provider-nodes">
+                <div class="detail-section-head">
+                  <h4>{t("proxies.providerNodes")}</h4>
+                  <span class="muted">{d().proxies.length}</span>
+                </div>
+                <div class="provider-node-head">
+                  <span>{t("proxies.nodeName")}</span>
+                  <span>{t("proxies.nodeType")}</span>
+                  <span class="num">{t("proxies.nodeDelay")}</span>
+                </div>
+                <div class="provider-node-list">
+                  <For each={d().proxies}>
+                    {(proxy) => (
+                      <div class="provider-node-row">
+                        <span class="ellipsis">{proxy.name}</span>
+                        <span class="muted">{proxy.type || "-"}</span>
+                        <span class="num">
+                          <Badge tone={proxy.alive ? (proxy.delay ? "ok" : "warn") : "danger"}>
+                            {proxy.alive ? (proxy.delay ? `${proxy.delay} ms` : t("proxies.alive")) : t("proxies.dead")}
+                          </Badge>
+                        </span>
+                      </div>
+                    )}
+                  </For>
+                </div>
               </div>
             </div>
           )}

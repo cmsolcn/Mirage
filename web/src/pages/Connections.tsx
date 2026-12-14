@@ -1,9 +1,9 @@
 import { createMemo, createSignal, Show } from "solid-js";
 import { api } from "../api";
 import { t } from "../i18n";
-import { fmtAge, fmtClock, ruleZh } from "../format";
+import { fmtAge, fmtClock, fmtRate, fmtTotal, ruleZh } from "../format";
 import { virtualRange } from "../virtual";
-import { Button, Dialog, EmptyState, Input, Select, toast } from "../components/ui";
+import { Badge, Button, DetailList, Dialog, EmptyState, Input, Select, toast } from "../components/ui";
 import type { Connection } from "../api";
 
 const ROW_HEIGHT = 40;
@@ -65,7 +65,8 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
   const totals = createMemo(() =>
     filtered().reduce((acc, c) => ({ up: acc.up + c.upload, down: acc.down + c.download }), { up: 0, down: 0 }),
   );
-  const range = createMemo(() => virtualRange(filtered().length, scrollTop(), VIEWPORT, ROW_HEIGHT));
+  const viewport = createMemo(() => Math.min(VIEWPORT, Math.max(ROW_HEIGHT, filtered().length * ROW_HEIGHT + 4)));
+  const range = createMemo(() => virtualRange(filtered().length, scrollTop(), viewport(), ROW_HEIGHT));
   const rows = createMemo(() => filtered().slice(range().start, range().end));
 
   const closeOne = async (id: string) => {
@@ -122,7 +123,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
         <div class="panel-head">
           <h2>{t("connections.title")}</h2>
           <div class="toolbar-inline">
-            <span class="muted">{t("connections.count", { n: filtered().length })}</span>
+            <Badge>{t("connections.count", { n: filtered().length })}</Badge>
             <span class="muted">
               {t("connections.totalTraffic", { up: fmtTotalShort(totals().up), down: fmtTotalShort(totals().down) })}
             </span>
@@ -173,7 +174,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
           </div>
           <div
             class="vt-scroll"
-            style={`height: ${VIEWPORT}px`}
+            style={`height: ${viewport()}px`}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           >
             <div style={`height: ${range().totalHeight}px; position: relative`}>
@@ -222,6 +223,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
       <Dialog
         open={detail() !== null}
         title={t("connections.detailTitle")}
+        subtitle={detail() ? `${source(detail()!)} → ${dest(detail()!)}` : undefined}
         confirmLabel={t("dialog.close")}
         hideCancel
         onCancel={() => setDetail(null)}
@@ -229,30 +231,45 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
       >
         <Show when={detail()}>
           {(c) => (
-            <dl class="detail-grid">
-              <dt>{t("connections.detailId")}</dt>
-              <dd class="mono">{c().id}</dd>
-              <dt>{t("connections.detailStart")}</dt>
-              <dd>{fmtClock(c().start)}</dd>
-              <dt>{t("connections.detailHost")}</dt>
-              <dd>{c().host || c().sniff_host || "-"}</dd>
-              <dt>{t("connections.detailType")}</dt>
-              <dd>{[c().type, c().network].filter(Boolean).join(" / ") || "-"}</dd>
-              <dt>{t("connections.detailSource")}</dt>
-              <dd class="mono">{source(c())}</dd>
-              <dt>{t("connections.detailDest")}</dt>
-              <dd class="mono">{dest(c())}</dd>
-              <dt>{t("connections.detailChains")}</dt>
-              <dd>{(c().chains ?? []).join(" → ") || "-"}</dd>
-              <dt>{t("connections.detailRule")}</dt>
-              <dd>{ruleZh(c().rule ?? "", c().rule_payload)}</dd>
-              <dt>{t("connections.detailProcess")}</dt>
-              <dd>{c().process || "-"}</dd>
-              <dt>{t("connections.detailTraffic")}</dt>
-              <dd>{fmtTotalShort(c().upload)} / {fmtTotalShort(c().download)}</dd>
-              <dt>{t("connections.detailSpeed")}</dt>
-              <dd>{fmtTotalShort(c().upload_speed)}/s / {fmtTotalShort(c().download_speed)}/s</dd>
-            </dl>
+            <DetailList
+              sections={[
+                {
+                  title: t("connections.sectionConnection"),
+                  items: [
+                    { label: t("connections.detailId"), value: c().id, mono: true },
+                    { label: t("connections.detailStart"), value: fmtClock(c().start) },
+                    { label: t("connections.detailHost"), value: c().host || c().sniff_host || "-" },
+                    {
+                      label: t("connections.detailType"),
+                      value: [c().type, c().network].filter(Boolean).join(" / ") || "-",
+                    },
+                    { label: t("connections.detailProcess"), value: c().process || "-", mono: true },
+                  ],
+                },
+                {
+                  title: t("connections.sectionRoute"),
+                  items: [
+                    { label: t("connections.detailSource"), value: source(c()), mono: true },
+                    { label: t("connections.detailDest"), value: dest(c()), mono: true },
+                    { label: t("connections.detailChains"), value: (c().chains ?? []).join(" → ") || "-" },
+                    { label: t("connections.detailRule"), value: ruleZh(c().rule ?? "", c().rule_payload) },
+                  ],
+                },
+                {
+                  title: t("connections.sectionTraffic"),
+                  items: [
+                    {
+                      label: t("connections.detailTraffic"),
+                      value: `${fmtTotal(c().upload)} / ${fmtTotal(c().download)}`,
+                    },
+                    {
+                      label: t("connections.detailSpeed"),
+                      value: `${fmtRate(c().upload_speed)} / ${fmtRate(c().download_speed)}`,
+                    },
+                  ],
+                },
+              ]}
+            />
           )}
         </Show>
       </Dialog>

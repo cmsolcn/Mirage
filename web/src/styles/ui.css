@@ -1468,3 +1468,363 @@ select.input {
 @media (max-width: 720px) {
   .runtime-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ===== Dialog v2：Kumo 头部/滚动体/底部 + 详情列表（P8.8） ===== */
+.dialog-backdrop {
+  background: color-mix(in srgb, var(--surface-recessed) 78%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(86vh, 900px);
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-elevated, var(--surface-base));
+  border: 1px solid var(--line-hairline);
+  border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.dialog-sm { width: min(420px, 100%); }
+.dialog-md { width: min(560px, 100%); }
+.dialog-lg { width: min(680px, 100%); }
+
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--line-hairline);
+}
+
+.dialog-heading {
+  min-width: 0;
+}
+
+.dialog-heading h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-strong);
+}
+
+.dialog-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin: -2px -4px 0 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+}
+
+.dialog-close:hover {
+  background: var(--surface-tint);
+  color: var(--text-strong);
+}
+
+.dialog-close:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--brand));
+  outline-offset: 1px;
+}
+
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line-hairline);
+  background: var(--surface-base);
+}
+
+.detail-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.detail-section h4 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+}
+
+.detail-grid {
+  display: block;
+  margin: 0;
+}
+
+.detail-row {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-hairline);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.detail-row:last-child {
+  border-bottom: 0;
+}
+
+.detail-row dt {
+  color: var(--text-subtle);
+}
+
+.detail-row dd {
+  margin: 0;
+  color: var(--text-default);
+  word-break: break-all;
+}
+
+.detail-row dd.mono {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+
+.provider-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.provider-nodes {
+  border-top: 1px solid var(--line-hairline);
+  padding-top: 12px;
+}
+
+.detail-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+
+.detail-section-head h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+}
+
+.provider-node-head,
+.provider-node-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 96px;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.provider-node-head {
+  color: var(--text-subtle);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line-hairline);
+}
+
+.provider-node-head .num {
+  text-align: right;
+}
+
+.provider-node-list {
+  max-height: 38vh;
+  overflow: auto;
+}
+
+.provider-node-row {
+  border-bottom: 1px solid var(--line-hairline);
+}
+
+.provider-node-row:last-child {
+  border-bottom: 0;
+}
+
+.provider-node-row .num {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 720px) {
+  .dialog {
+    max-height: calc(100vh - 24px);
+  }
+
+  .dialog-head {
+    padding: 14px 14px 10px;
+  }
+
+  .dialog-body {
+    padding: 12px 14px;
+  }
+
+  .dialog-actions {
+    padding: 10px 14px;
+  }
+
+  .detail-row {
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .provider-node-head,
+  .provider-node-row {
+    grid-template-columns: minmax(0, 1fr) 72px 84px;
+    padding: 6px 4px;
+  }
+}
+
+/* ===== 代理页布局整理（P8.8） ===== */
+.provider-head,
+.provider-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 200px max-content;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+  font-size: 12.5px;
+}
+
+.provider-head {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  border-bottom: 1px solid var(--line-hairline);
+}
+
+.provider-row {
+  border-bottom: 1px solid var(--line-hairline);
+}
+
+.provider-row:last-child {
+  border-bottom: 0;
+}
+
+.provider-row .provider-actions {
+  justify-self: end;
+}
+
+.provider-row .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proxy-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.proxy-group .input {
+  margin-top: 4px;
+}
+
+.node-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.node-card .node-actions {
+  margin-top: 6px;
+}
+
+@media (max-width: 720px) {
+  .provider-head {
+    display: none;
+  }
+
+  .provider-row {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    row-gap: 4px;
+    padding: 10px 12px;
+  }
+
+  .provider-row .provider-actions {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* ===== 连接页表格列宽与工具条（P8.8） ===== */
+.vt-head,
+.vt-row {
+  grid-template-columns:
+    104px minmax(110px, 1.3fr) minmax(130px, 1.5fr) minmax(110px, 1.2fr)
+    minmax(140px, 1.5fr) 88px 150px;
+  gap: 10px;
+  padding: 0 14px;
+}
+
+.vt-row .row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  overflow: visible;
+}
+
+.toolbar-inline {
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .vt-head,
+  .vt-row {
+    grid-template-columns: 52px minmax(0, 1fr) 72px 92px;
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .vt-row .btn-xs {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  .vt-row .row-actions {
+    gap: 2px;
+  }
+}

@@ -251,3 +251,16 @@
 - 数据契约：`GET /api/v1/providers/{name}`（provider 详情，不支持的内核 501）；Xray 配置沿用 `/api/v1/config/{edit,validate,diff,apply,history}`。
 - 预算：JS gzip 56.7KB（≤120KB）、CSS 8.8KB（≤15KB）；无新运行时依赖。
 - 截图：`docs/screenshots/p8-7/xray-config.png`（Xray 沙盒 1440×1000）。
+
+### 13.1 弹窗与页面布局优化（2026-12-14 晚）
+
+**Dialog v2（Kumo 结构）**：`Dialog` 统一为「头部（标题 + 副标题 + 右上角关闭 X）/ 可滚动内容区 / 底部操作」三段式，支持 `sm|md|lg` 宽度、`hideCancel`、焦点陷阱（Tab 循环）、Esc/遮罩关闭与关闭后焦点还原；详情类弹窗仅保留 Close，不再出现「取消 + 关闭」重复按钮。
+
+**DetailList 组件**：新增分组详情列表（`DetailItem[]` → 定义行），标签列固定 108px、值列自动换行、行间细分隔线、支持 `mono`（ID/IP）与 `Badge` 状态；连接详情按「连接信息 / 路由 / 流量」三组展示，provider 详情按「概要 + 节点列表」展示。
+
+**页面布局整理**：
+- 代理页 provider 区改为表格式（Provider / 节点数 / 更新时间 / 操作 表头 + 对齐列宽），修复节点数文案缺占位符的缺陷；分组卡与节点卡内边距统一。
+- 连接页表格列宽重排（操作列 150px，Details/Close 不再被裁切）；表格高度随行数收缩（≤520px，避免少量数据时大片空白）；移动端四列（时间/主机/流量/操作）实测无溢出，操作按钮紧凑化。
+- 详情弹窗截图（1440×1000，亮/暗）：`docs/screenshots/p8-8/{provider-detail,provider-detail-dark,connection-detail,connection-detail-dark}.png`；页面截图：`page-proxies.png`、`page-connections.png`；移动端：`mobile-connections.png`、`mobile-connection-dialog.png`。
+
+**验证**：`make check` 全绿；`npm test` 16 passed；`make web-check` JS 59.5KB（≤120KB）、CSS 9.8KB（≤15KB）；亮/暗/移动端截图人工核对；交互回归（打开/关闭弹窗、Esc、Tab 循环、行点击）。
