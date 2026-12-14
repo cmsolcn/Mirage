@@ -1,5 +1,5 @@
 import type { JSX } from "solid-js";
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import Icon, { type IconName } from "./Icon";
 
 /** 基础按钮：variant=default|brand|ghost|danger。 */
@@ -230,9 +230,41 @@ export function Dialog(props: {
   onCancel?: () => void;
   onConfirm?: () => void;
 }) {
+  let panelRef: HTMLDivElement | undefined;
+  let previousFocus: HTMLElement | null = null;
+
+  createEffect(() => {
+    if (props.open) {
+      previousFocus = document.activeElement as HTMLElement | null;
+      queueMicrotask(() => panelRef?.querySelector<HTMLButtonElement>(".dialog-actions .btn:last-child")?.focus());
+    } else {
+      previousFocus?.focus?.();
+      previousFocus = null;
+    }
+  });
+
   onMount(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && props.open) props.onCancel?.();
+      if (!props.open) return;
+      if (event.key === "Escape") {
+        props.onCancel?.();
+        return;
+      }
+      if (event.key === "Tab" && panelRef) {
+        const focusables = panelRef.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     onCleanup(() => window.removeEventListener("keydown", onKey));
@@ -240,7 +272,7 @@ export function Dialog(props: {
   return (
     <Show when={props.open}>
       <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && props.onCancel?.()}>
-        <div class="dialog" role="dialog" aria-modal="true" aria-label={props.title}>
+        <div class="dialog" role="dialog" aria-modal="true" aria-label={props.title} ref={panelRef}>
           <h3>{props.title}</h3>
           <div class="dialog-body">{props.children}</div>
           <div class="dialog-actions">

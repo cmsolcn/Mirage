@@ -1233,3 +1233,116 @@ select.input {
 .rule-row .switch input {
   margin: 0;
 }
+
+/* ==========================================================================
+ * Sprint C（2026-12-14）：移动端断点、表格降列、焦点可达性
+ * ========================================================================== */
+@media (max-width: 720px) {
+  .app-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .brand {
+    flex: 1 1 auto;
+  }
+
+  .header-actions {
+    width: auto;
+    margin-left: auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .header-actions .input {
+    width: auto;
+    min-width: 0;
+    max-width: 112px;
+    flex: 0 1 auto;
+  }
+
+  .tabs {
+    order: 3;
+    width: 100%;
+    margin: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .tab {
+    flex: 0 0 auto;
+    padding: 0 10px;
+  }
+
+  .page-head h2 {
+    font-size: 18px;
+  }
+
+  /* 连接表：移动端保留 时间/主机/流量/操作 四列 */
+  .vt-head,
+  .vt-row {
+    grid-template-columns: 62px minmax(0, 1fr) 76px 54px;
+    gap: 8px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .vt-head > span:nth-child(3),
+  .vt-head > span:nth-child(4),
+  .vt-head > span:nth-child(5),
+  .vt-row > span:nth-child(3),
+  .vt-row > span:nth-child(4),
+  .vt-row > span:nth-child(5) {
+    display: none;
+  }
+
+  .vt-scroll {
+    height: min(520px, calc(100vh - 300px));
+  }
+
+  .config-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .config-editor {
+    min-height: 260px;
+    font-size: 12px;
+  }
+
+  .data-table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .dialog {
+    width: min(420px, calc(100vw - 24px));
+    padding: var(--space-4);
+  }
+
+  .log-row {
+    grid-template-columns: 96px 56px minmax(0, 1fr);
+  }
+
+  .toolbar-inline,
+  .panel-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .proxy-groups,
+  .node-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  /* 覆盖旧版移动端隐藏规则：保留 流量(6)/操作(7) 两列 */
+  .vt-head > span:nth-child(6),
+  .vt-head > span:nth-child(7),
+  .vt-row > span:nth-child(6),
+  .vt-row > span:nth-child(7) {
+    display: block;
+  }
+}
