@@ -285,6 +285,23 @@ paths:
                   history:
                     type: array
                     items: { $ref: "#/components/schemas/AuditEntry" }
+  /xray/tags:
+    get:
+      summary: Xray 按 inbound/outbound/user 标签聚合的累计流量（P4.2）
+      description: mihomo 等不支持标签统计的内核返回 501。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tags:
+                    type: array
+                    items: { $ref: "#/components/schemas/TagStat" }
+        "501":
+          description: 当前内核不支持标签统计
 components:
   schemas:
     Meta:
@@ -400,3 +417,10 @@ components:
         sha256_after: { type: string }
         diff_hash: { type: string }
         message: { type: string }
+    TagStat:
+      type: object
+      properties:
+        kind: { type: string, enum: [inbound, outbound, user] }
+        tag: { type: string }
+        up: { type: integer, format: int64 }
+        down: { type: integer, format: int64 }

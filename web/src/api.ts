@@ -109,6 +109,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 const getJSON = <T>(path: string) => request<T>("GET", path);
 
+/** Xray 按 inbound/outbound/user 标签聚合的流量（P4.2）。 */
+export interface TagStat {
+  kind: string;
+  tag: string;
+  up: number;
+  down: number;
+}
+
 export const api = {
   meta: () => getJSON<Meta>("/api/v1/meta"),
   overview: () => getJSON<Overview>("/api/v1/overview"),
@@ -122,6 +130,7 @@ export const api = {
     return (await getJSON<{ logs: LogEntry[] }>(`/api/v1/logs?${q.toString()}`)).logs;
   },
   providers: async () => (await getJSON<{ providers: Provider[] }>("/api/v1/providers")).providers,
+  xrayTags: async () => (await getJSON<{ tags: TagStat[] }>("/api/v1/xray/tags")).tags,
 
   // P2 交互操作（均为内核运行态，不改动 live 配置）。
   closeConnection: (id: string) => request<void>("DELETE", `/api/v1/connections/${encodeURIComponent(id)}`),

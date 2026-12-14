@@ -69,3 +69,8 @@ func (a *Adapter) LogsStream(context.Context, string) (<-chan core.LogEntry, err
 }
 
 func (a *Adapter) Close() error { return nil }
+
+// Probe 在默认构建（无 xray tag）下不可用。
+func Probe(context.Context, string) error {
+	return ErrNotCompiled
+}

@@ -167,3 +167,20 @@ type Core interface {
 	// Close 释放适配器资源。
 	Close() error
 }
+
+// TagStat 是按 inbound/outbound/user 标签聚合的流量统计（Xray，P4.2）。
+type TagStat struct {
+	// Kind 为 inbound / outbound / user。
+	Kind string `json:"kind"`
+	// Tag 是入站/出站 tag 或用户 email。
+	Tag string `json:"tag"`
+	// Up / Down 是累计字节数。
+	Up   int64 `json:"up"`
+	Down int64 `json:"down"`
+}
+
+// TagReader 是按标签聚合流量的可选读取能力（Xray 实现；mihomo 不实现）。
+type TagReader interface {
+	// TagStats 返回按 kind+tag 聚合的累计流量。
+	TagStats(ctx context.Context) ([]TagStat, error)
+}

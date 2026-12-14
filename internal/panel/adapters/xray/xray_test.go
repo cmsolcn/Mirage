@@ -261,3 +261,41 @@ func TestMemoryStream(t *testing.T) {
 		t.Fatal("等待内存采样超时")
 	}
 }
+
+func TestTagStats(t *testing.T) {
+	fake, addr := startFake(t)
+	fake.userUp, fake.userDown = 7, 9
+	a := newTestAdapter(t, addr)
+	tags, err := a.TagStats(context.Background())
+	if err != nil {
+		t.Fatalf("TagStats: %v", err)
+	}
+	if len(tags) != 3 {
+		t.Fatalf("标签数量 = %d，期望 3: %+v", len(tags), tags)
+	}
+	want := map[string][2]int64{
+		"inbound>>>node-a":  {1000, 2000},
+		"outbound>>>node-a": {5000, 6000},
+		"user>>>user1":      {7, 9},
+	}
+	for _, tag := range tags {
+		key := tag.Kind + ">>>" + tag.Tag
+		w, ok := want[key]
+		if !ok {
+			t.Fatalf("意外标签 %s", key)
+		}
+		if tag.Up != w[0] || tag.Down != w[1] {
+			t.Fatalf("标签 %s 流量 = %d/%d，期望 %d/%d", key, tag.Up, tag.Down, w[0], w[1])
+		}
+	}
+}
+
+func TestProbe(t *testing.T) {
+	_, addr := startFake(t)
+	if err := Probe(context.Background(), addr); err != nil {
+		t.Fatalf("Probe(可用): %v", err)
+	}
+	if err := Probe(context.Background(), "127.0.0.1:1"); err == nil {
+		t.Fatalf("Probe(不可用) 期望报错")
+	}
+}

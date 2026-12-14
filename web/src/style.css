@@ -548,3 +548,25 @@ a {
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* P4.2 标签流量表（Xray） */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.table th,
+.table td {
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.table th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.tags-table td:first-child {
+  text-transform: lowercase;
+  color: var(--accent);
+}

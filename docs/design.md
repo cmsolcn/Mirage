@@ -1041,6 +1041,15 @@ P4 落地（v1 统计，2026-12-14）：
 - 降级：连接列表、连接流、代理分组、规则、日志推送均返回 `core.ErrUnsupported`（HTTP 501，可读错误）；前端在 `kind=xray` 时只保留「总览/流量」页并显示降级提示。
 - 配置下发/重启（`xray run -test -c`、原子写、restart、探测、回滚）在 P4.2 实现；P4 v1 的 `config.live_path` 仅用于只读展示（RawConfig）。
 
+P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
+
+- 配置下发：`configstore.XrayStore` 实现 `Store`：JSON 解析（L1）→ `xray run -test -c <tmp>.json`（临时文件保留 `.json` 扩展名，超时默认 10s；xray 的失败信息在 stdout，错误摘取 stdout+stderr 各截断）→ 备份 `history_dir/backup-*.json`（0600）→ 原子写 live（默认 0640、属组可配）→ 重启 → 探测 → 失败回滚。内容 sha 相同直接 no-op（不校验/不重启）。
+- 失败语义（D15）：校验失败 → 400 且 live 不变；重启失败或探测失败 → 用备份恢复 live 并再次重启+探测，成功则 500 `rolled_back=true`；回滚也失败 → 500 `rolled_back=true` 且 message 提示人工介入（`ErrRollbackFailed`）。所有结果写 `history_dir/audit.jsonl`（applied/no-op/invalid/rolled-back/rollback-failed）。
+- 重启命令：`config.restart_argv`（默认 `["systemctl","restart","xray"]`，参数数组执行、默认超时 30s，不拼 shell）；测试可注入。
+- 健康探测：默认 `xray.Probe`（gRPC `GetSysStats`，默认 3s）；探测失败视同重启失败进入回滚。
+- 标签聚合：`GET /api/v1/xray/tags` 返回 `[{kind,tag,up,down}]`（inbound/outbound/user，排除 `api`）；mihomo 或不支持的内核返回 501；前端总览页在 xray 模式展示「标签流量」表（5s 刷新）。
+- 验证：configstore 单测（注入 Runner/Restart/Probe）覆盖 no-op、成功、校验失败、重启失败回滚、探测失败回滚、回滚失败；Xray-core v26.11.9 沙盒实测：validate 200/400、真实 apply 触发重启并通过探测、相同内容 no-op、注入重启失败后 500 `rolled_back=true` 且 live 字节不变、xray 存活、审计记录完整。
+
 ### 16.7 里程碑 P0–P8（合计约 22–31 人日，详见 plan §11）
 
 | 里程碑 | 交付 | 验收 | 估时 |

@@ -1,13 +1,15 @@
+import { For, Show } from "solid-js";
 import Card from "../components/Card";
 import UPlotChart from "../components/UPlotChart";
 import { fmtRate, fmtTotal } from "../format";
-import type { Meta, Overview as OverviewData, TrafficPoint } from "../api";
+import type { Meta, Overview as OverviewData, TagStat, TrafficPoint } from "../api";
 
 // 总览页：身份/速率/累计/连接/内存 + 实时流量图。
 export default function OverviewPage(props: {
   meta: Meta | null;
   overview: OverviewData | null;
   points: TrafficPoint[];
+  tags?: TagStat[];
 }) {
   const ov = () => props.overview;
   return (
@@ -31,6 +33,36 @@ export default function OverviewPage(props: {
         </div>
         <UPlotChart data={props.points} height={260} />
       </section>
+      <Show when={props.meta?.kind === "xray" && (props.tags?.length ?? 0) > 0}>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>标签流量</h2>
+            <span class="muted">Xray inbound / outbound / user（累计）</span>
+          </div>
+          <table class="table tags-table">
+            <thead>
+              <tr>
+                <th>类型</th>
+                <th>标签</th>
+                <th>上行</th>
+                <th>下行</th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={props.tags}>
+                {(t) => (
+                  <tr>
+                    <td>{t.kind}</td>
+                    <td>{t.tag}</td>
+                    <td>{fmtTotal(t.up)}</td>
+                    <td>{fmtTotal(t.down)}</td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+        </section>
+      </Show>
       <section class="panel">
         <div class="panel-head">
           <h2>内核信息</h2>

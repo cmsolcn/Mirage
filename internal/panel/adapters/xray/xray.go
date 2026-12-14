@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"time"
 
@@ -300,6 +301,80 @@ func (a *Adapter) LogsStream(ctx context.Context, level string) (<-chan core.Log
 func (a *Adapter) Close() error {
 	if a.conn != nil {
 		return a.conn.Close()
+	}
+	return nil
+}
+
+// TagStats 按 inbound/outbound/user 标签聚合累计流量（P4.2）。
+// Xray 统计名格式：inbound>>>tag>>>traffic>>>uplink|downlink。
+func (a *Adapter) TagStats(ctx context.Context) ([]core.TagStat, error) {
+	upStats, err := a.query(ctx, ">>>traffic>>>uplink")
+	if err != nil {
+		return nil, fmt.Errorf("读取 Xray 标签统计: %w", err)
+	}
+	downStats, err := a.query(ctx, ">>>traffic>>>downlink")
+	if err != nil {
+		return nil, fmt.Errorf("读取 Xray 标签统计: %w", err)
+	}
+	agg := make(map[string]*core.TagStat)
+	add := func(stats []*pb.Stat, up bool) {
+		for _, s := range stats {
+			parts := strings.Split(s.GetName(), ">>>")
+			if len(parts) != 4 {
+				continue
+			}
+			kind, tag := parts[0], parts[1]
+			if kind != "inbound" && kind != "outbound" && kind != "user" {
+				continue
+			}
+			if tag == "api" { // 排除面板自身 API 流量
+				continue
+			}
+			key := kind + ">>>" + tag
+			st, ok := agg[key]
+			if !ok {
+				st = &core.TagStat{Kind: kind, Tag: tag}
+				agg[key] = st
+			}
+			if up {
+				st.Up += s.GetValue()
+			} else {
+				st.Down += s.GetValue()
+			}
+		}
+	}
+	add(upStats, true)
+	add(downStats, false)
+	out := make([]core.TagStat, 0, len(agg))
+	for _, st := range agg {
+		out = append(out, *st)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Kind != out[j].Kind {
+			return out[i].Kind < out[j].Kind
+		}
+		return out[i].Tag < out[j].Tag
+	})
+	return out, nil
+}
+
+var _ core.TagReader = (*Adapter)(nil)
+
+// Probe 通过 GetSysStats 探测 Xray API 是否可用（配置下发后的健康检查）。
+func Probe(ctx context.Context, apiAddr string) error {
+	addr := strings.TrimSpace(apiAddr)
+	if addr == "" {
+		addr = DefaultAPIAddr
+	}
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return fmt.Errorf("创建 Xray gRPC 连接: %w", err)
+	}
+	defer conn.Close()
+	cctx, cancel := context.WithTimeout(ctx, DefaultTimeout)
+	defer cancel()
+	if _, err := pb.NewStatsServiceClient(conn).GetSysStats(cctx, &pb.SysStatsRequest{}); err != nil {
+		return fmt.Errorf("Xray API 探测失败: %w", err)
 	}
 	return nil
 }

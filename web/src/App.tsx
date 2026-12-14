@@ -6,6 +6,7 @@ import {
   type LogEntry,
   type Meta,
   type Overview,
+  type TagStat,
   type Traffic,
   type TrafficPoint,
 } from "./api";
@@ -39,6 +40,7 @@ export default function App() {
   const [points, setPoints] = createSignal<TrafficPoint[]>([]);
   const [connections, setConnections] = createSignal<Connection[]>([]);
   const [logs, setLogs] = createSignal<LogEntry[]>([]);
+  const [tags, setTags] = createSignal<TagStat[]>([]);
   const [error, setError] = createSignal("");
 
   // Xray 无连接列表 / 代理分组 / 规则 / 配置写 API：能力降级时只保留统计页面（D16/§16.6）。
@@ -62,12 +64,19 @@ export default function App() {
       .catch((e: unknown) => setError(String(e)));
   };
 
+  // Xray 模式：拉取按 tag 聚合的流量（2s 周期，成本低）。
+  const refreshTags = () => {
+    if (!isXray()) return;
+    api.xrayTags().then(setTags).catch(() => undefined);
+  };
+
   onMount(() => {
     api
       .meta()
       .then(setMeta)
       .catch((e: unknown) => setError(String(e)));
     refreshOverview();
+    refreshTags();
     api
       .connections()
       .then(setConnections)
@@ -96,7 +105,10 @@ export default function App() {
         });
       },
     });
-    const timer = window.setInterval(refreshOverview, 5000);
+    const timer = window.setInterval(() => {
+      refreshOverview();
+      refreshTags();
+    }, 5000);
     onCleanup(() => {
       stop();
       window.clearInterval(timer);
@@ -142,7 +154,7 @@ export default function App() {
       </Show>
       <main class="app-main">
         <Show when={tab() === "overview"}>
-          <OverviewPage meta={meta()} overview={overview()} points={points()} />
+          <OverviewPage meta={meta()} overview={overview()} points={points()} tags={tags()} />
         </Show>
         <Show when={tab() === "connections"}>
           <ConnectionsPage connections={connections()} />

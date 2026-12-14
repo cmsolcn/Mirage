@@ -41,8 +41,12 @@ type ConfigFile struct {
 	Group string `yaml:"group"`
 	// HistoryDir 保存备份与 audit.jsonl。
 	HistoryDir string `yaml:"history_dir"`
-	// ValidateTimeout 是 mihomo -t 超时。
+	// ValidateTimeout 是 `mihomo -t` / `xray run -test` 的超时。
 	ValidateTimeout model.Duration `yaml:"validate_timeout"`
+	// RestartArgv 是 Xray 配置下发后重启内核的命令（默认 systemctl restart xray）。
+	RestartArgv []string `yaml:"restart_argv"`
+	// RestartTimeout 是重启命令超时（默认 30s）。
+	RestartTimeout model.Duration `yaml:"restart_timeout"`
 }
 
 // Enabled 表示是否启用面板配置编辑。
@@ -103,10 +107,16 @@ func (c *Config) Validate() error {
 	if strings.TrimSpace(c.Title) == "" {
 		c.Title = Default().Title
 	}
+	c.Core.Kind = strings.ToLower(strings.TrimSpace(c.Core.Kind))
+	switch c.Core.Kind {
+	case "xray":
+		if strings.TrimSpace(c.ConfigFile.Binary) == "" {
+			c.ConfigFile.Binary = "xray"
+		}
+	}
 	if err := c.ConfigFile.Validate(); err != nil {
 		return err
 	}
-	c.Core.Kind = strings.ToLower(strings.TrimSpace(c.Core.Kind))
 	switch c.Core.Kind {
 	case "mock":
 		return nil
@@ -143,6 +153,7 @@ func (c *ConfigFile) Validate() error {
 		c.Binary = strings.TrimSpace(c.Binary)
 		c.WorkDir, c.Group, c.HistoryDir = "", "", ""
 		c.ValidateTimeout = 0
+		c.RestartArgv, c.RestartTimeout = nil, 0
 		return nil
 	}
 	if !filepath.IsAbs(c.LivePath) {
@@ -162,6 +173,17 @@ func (c *ConfigFile) Validate() error {
 	}
 	if c.ValidateTimeout <= 0 {
 		c.ValidateTimeout = model.Duration(10 * time.Second)
+	}
+	if len(c.RestartArgv) == 0 {
+		c.RestartArgv = []string{"systemctl", "restart", "xray"}
+	}
+	for _, arg := range c.RestartArgv {
+		if strings.TrimSpace(arg) == "" {
+			return fmt.Errorf("config.restart_argv 不能包含空参数")
+		}
+	}
+	if c.RestartTimeout <= 0 {
+		c.RestartTimeout = model.Duration(30 * time.Second)
 	}
 	return nil
 }

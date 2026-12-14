@@ -143,3 +143,28 @@ func TestLoadXray(t *testing.T) {
 		t.Fatalf("API = %q", cfg2.Core.API)
 	}
 }
+
+func TestLoadXrayConfigDefaults(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "panel.yaml")
+	body := "core:\n  kind: xray\nconfig:\n  live_path: " + filepath.Join(dir, "config.json") + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("写 panel.yaml: %v", err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ConfigFile.Binary != "xray" {
+		t.Fatalf("xray binary 默认值 = %q，期望 xray", cfg.ConfigFile.Binary)
+	}
+	if len(cfg.ConfigFile.RestartArgv) != 3 || cfg.ConfigFile.RestartArgv[0] != "systemctl" {
+		t.Fatalf("restart_argv 默认值异常: %v", cfg.ConfigFile.RestartArgv)
+	}
+	if time.Duration(cfg.ConfigFile.RestartTimeout) != 30*time.Second {
+		t.Fatalf("restart_timeout 默认值 = %v，期望 30s", time.Duration(cfg.ConfigFile.RestartTimeout))
+	}
+	if cfg.Core.API != "127.0.0.1:10085" {
+		t.Fatalf("core.api 默认值 = %q", cfg.Core.API)
+	}
+}

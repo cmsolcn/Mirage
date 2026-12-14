@@ -297,3 +297,41 @@ func TestLogsEndpoint(t *testing.T) {
 		t.Fatalf("limit=2 logs = %d，期望 2", len(list))
 	}
 }
+
+type fakeTagCore struct {
+	core.Core
+	tags []core.TagStat
+}
+
+func (f *fakeTagCore) TagStats(context.Context) ([]core.TagStat, error) {
+	return f.tags, nil
+}
+
+func TestXrayTags(t *testing.T) {
+	// 不支持标签统计的内核 → 501。
+	srv := New(Options{Core: &countingCore{}, Title: "t"})
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/xray/tags", nil))
+	if rec.Code != http.StatusNotImplemented {
+		t.Fatalf("不支持时状态码 = %d，期望 501", rec.Code)
+	}
+	// 支持标签统计的内核 → 200 + tags。
+	tagCore := &fakeTagCore{tags: []core.TagStat{
+		{Kind: "inbound", Tag: "socks-in", Up: 10, Down: 20},
+	}}
+	srv2 := New(Options{Core: tagCore, Title: "t"})
+	rec2 := httptest.NewRecorder()
+	srv2.Handler().ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/api/v1/xray/tags", nil))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("支持时状态码 = %d，期望 200", rec2.Code)
+	}
+	var body struct {
+		Tags []core.TagStat `json:"tags"`
+	}
+	if err := json.Unmarshal(rec2.Body.Bytes(), &body); err != nil {
+		t.Fatalf("解析响应: %v", err)
+	}
+	if len(body.Tags) != 1 || body.Tags[0].Tag != "socks-in" {
+		t.Fatalf("响应内容异常: %+v", body.Tags)
+	}
+}

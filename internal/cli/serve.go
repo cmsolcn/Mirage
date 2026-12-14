@@ -121,6 +121,22 @@ func buildConfigStore(cfg panelcfg.Config, apiCore core.Core, logger *slog.Logge
 	if !cfg.ConfigFile.Enabled() {
 		return nil
 	}
+	if cfg.Core.Kind == "xray" {
+		apiAddr := cfg.Core.API
+		return configstore.NewXrayStore(configstore.XrayStoreOptions{
+			LivePath:        cfg.ConfigFile.LivePath,
+			Binary:          cfg.ConfigFile.Binary,
+			Group:           cfg.ConfigFile.Group,
+			HistoryDir:      cfg.ConfigFile.HistoryDir,
+			ValidateTimeout: time.Duration(cfg.ConfigFile.ValidateTimeout),
+			RestartArgv:     cfg.ConfigFile.RestartArgv,
+			RestartTimeout:  time.Duration(cfg.ConfigFile.RestartTimeout),
+			Probe: func(ctx context.Context) error {
+				return xray.Probe(ctx, apiAddr)
+			},
+			Logger: logger,
+		})
+	}
 	store := &configstore.FileStore{
 		LivePath:        cfg.ConfigFile.LivePath,
 		Binary:          cfg.ConfigFile.Binary,

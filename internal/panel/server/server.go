@@ -87,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/rules", s.handleRules)
 	mux.HandleFunc("GET /api/v1/config", s.handleConfig)
 	mux.HandleFunc("GET /api/v1/logs", s.handleLogs)
+	mux.HandleFunc("GET /api/v1/xray/tags", s.handleXrayTags)
 	mux.HandleFunc("GET /api/v1/events", s.handleEvents)
 
 	// P2 交互写操作（D15 约束：只操作运行态，不写 live 配置文件）。
@@ -236,6 +237,21 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 	}
 	conns = filterConnections(conns, r.URL.Query().Get("search"), queryInt(r, "limit", 0, 100000))
 	writeJSON(w, http.StatusOK, map[string]any{"connections": conns})
+}
+
+// handleXrayTags 返回 Xray 按 inbound/outbound/user 标签聚合的流量（P4.2）。
+func (s *Server) handleXrayTags(w http.ResponseWriter, r *http.Request) {
+	reader, ok := s.core.(core.TagReader)
+	if !ok {
+		s.writeError(w, core.ErrUnsupported)
+		return
+	}
+	tags, err := reader.TagStats(r.Context())
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tags": tags})
 }
 
 // handleLogs 返回最近日志（环形缓冲）：?level=&limit=。
