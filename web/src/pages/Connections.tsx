@@ -111,47 +111,48 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
         <Show when={filtered().length === 0}>
           <EmptyState icon="filter" title={t("connections.empty")} hint={t("connections.emptyHint")} />
         </Show>
+        <Show when={filtered().length > 0}>
         <div class="vt-head">
-          <span>{t("connections.thTime")}</span>
-          <span>{t("connections.thHost")}</span>
-          <span>{t("connections.thRule")}</span>
-          <span>{t("connections.thChains")}</span>
-          <span>{t("connections.thDest")}</span>
-          <span class="num">{t("connections.thTraffic")}</span>
-          <span>{t("connections.thActions")}</span>
-        </div>
-        <div
-          class="vt-scroll"
-          style={`height: ${VIEWPORT}px`}
-          onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-        >
-          <div style={`height: ${range().totalHeight}px; position: relative`}>
-            <div style={`transform: translateY(${range().offsetY}px)`}>
-              {rows().map((c) => (
-                <div class="vt-row" style={`height: ${ROW_HEIGHT}px`} title={`${c.id} ${c.type ?? ""}`}>
-                  <span class="muted">{fmtClock(c.start)}</span>
-                  <span class="ellipsis">{c.host || c.sniff_host || "-"}</span>
-                  <span class="ellipsis">
-                    {ruleZh(c.rule ?? "", c.rule_payload)}
-                    <span class="muted"> · {fmtAge(c.start)}</span>
-                  </span>
-                  <span class="ellipsis">{(c.chains ?? []).join(" → ") || "-"}</span>
-                  <span class="ellipsis muted">
-                    {source(c)} → {dest(c)}
-                  </span>
-                  <span class="num">
-                    {fmtTotalShort(c.upload)} / {fmtTotalShort(c.download)}
-                  </span>
-                  <span>
-                    <Button variant="ghost" size="xs" onClick={() => void closeOne(c.id)}>
-                      {t("connections.close")}
-                    </Button>
-                  </span>
-                </div>
-              ))}
-            </div>
+            <span>{t("connections.thTime")}</span>
+            <span>{t("connections.thHost")}</span>
+            <span>{t("connections.thRule")}</span>
+            <span>{t("connections.thChains")}</span>
+            <span>{t("connections.thDest")}</span>
+            <span class="num">{t("connections.thTraffic")}</span>
+            <span>{t("connections.thActions")}</span>
           </div>
-        </div>
+          <div
+            class="vt-scroll"
+            style={`height: ${VIEWPORT}px`}
+            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+          >
+            <div style={`height: ${range().totalHeight}px; position: relative`}>
+              <div style={`transform: translateY(${range().offsetY}px)`}>
+                {rows().map((c) => (
+                  <div class="vt-row" style={`height: ${ROW_HEIGHT}px`} title={`${c.id} ${c.type ?? ""}`}>
+                    <span class="muted">{fmtClock(c.start)}</span>
+                    <span class="ellipsis">{c.host || c.sniff_host || "-"}</span>
+                    <span class="ellipsis">
+                      {ruleZh(c.rule ?? "", c.rule_payload)}
+                      <span class="muted"> · {fmtAge(c.start)}</span>
+                    </span>
+                    <span class="ellipsis">{(c.chains ?? []).join(" → ") || "-"}</span>
+                    <span class="ellipsis muted">
+                      {source(c)} → {dest(c)}
+                    </span>
+                    <span class="num">
+                      {fmtTotalShort(c.upload)} / {fmtTotalShort(c.download)}
+                    </span>
+                    <span>
+                      <Button variant="ghost" size="xs" onClick={() => void closeOne(c.id)}>
+                        {t("connections.close")}
+                      </Button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>        </Show>
       </section>
       <Dialog
         open={confirming()}

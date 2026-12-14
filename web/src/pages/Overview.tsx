@@ -224,7 +224,7 @@ export default function OverviewPage(props: {
         </Widget>
         <Widget
           title={t("overview.chart.memory")}
-          hint={t("overview.chart.memoryHint", { limit: fmtTotal(memoryLimit()) })}
+          hint={t("overview.chart.memoryHint", { limit: memoryLimit() > 0 ? fmtTotal(memoryLimit()) : "—" })}
           span={4}
         >
           <Show

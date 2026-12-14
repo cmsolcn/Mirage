@@ -2,6 +2,7 @@ import { createEffect, onCleanup, onMount } from "solid-js";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import type { MemoryPoint, TrafficPoint } from "../api";
+import { t } from "../i18n";
 
 /** 从 CSS 变量解析颜色（canvas 不认 var()）。 */
 function cssVar(name: string, fallback: string): string {
@@ -202,11 +203,13 @@ export function TrafficChart(props: { points: TrafficPoint[]; height?: number; w
       <div class="chart-legend">
         <span class="legend-item">
           <i class="legend-swatch" style="--swatch: var(--up)" />
-          上传<span class="legend-value">{rateLabel(last()?.up ?? 0)}</span>
+          {t("traffic.legendUp")}
+          <span class="legend-value">{rateLabel(last()?.up ?? 0)}</span>
         </span>
         <span class="legend-item">
           <i class="legend-swatch" style="--swatch: var(--down)" />
-          下载<span class="legend-value">{rateLabel(last()?.down ?? 0)}</span>
+          {t("traffic.legendDown")}
+          <span class="legend-value">{rateLabel(last()?.down ?? 0)}</span>
         </span>
       </div>
     </div>

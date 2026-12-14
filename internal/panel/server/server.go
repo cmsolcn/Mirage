@@ -135,14 +135,12 @@ func (s *Server) Close() {
 	}
 }
 
-const streamRetryDelay = 2 * time.Second
-
-// waitRetry 在重连前等待固定间隔；ctx 取消时返回 false。
-func (s *Server) waitRetry() bool {
+// waitRetry 在重连前等待指定间隔；ctx 取消时返回 false。
+func (s *Server) waitRetry(delay time.Duration) bool {
 	select {
 	case <-s.ctx.Done():
 		return false
-	case <-time.After(streamRetryDelay):
+	case <-time.After(delay):
 		return true
 	}
 }
@@ -150,7 +148,7 @@ func (s *Server) waitRetry() bool {
 // pumpStream 维持一条上游流：建立失败或中途断开时按固定间隔重连，
 // 直到 ctx 取消；内核明确不支持（core.ErrUnsupported）时直接退出。
 // 这样 mihomo 重启不会让面板的实时数据永久停止更新（生产运维要求）。
-func pumpStream[T any](s *Server, name string, open func(context.Context) (<-chan T, error), publish func(T)) {
+func pumpStream[T any](s *Server, name string, retry time.Duration, quiet bool, open func(context.Context) (<-chan T, error), publish func(T)) {
 	for {
 		if s.ctx.Err() != nil {
 			return
@@ -161,8 +159,12 @@ func pumpStream[T any](s *Server, name string, open func(context.Context) (<-cha
 				s.logger.Debug("内核不支持"+name+"流", "error", err)
 				return
 			}
-			s.logger.Warn(name+"流建立失败，重试中", "error", err)
-			if !s.waitRetry() {
+			if quiet {
+				s.logger.Debug(name+"流建立失败，重试中", "error", err)
+			} else {
+				s.logger.Warn(name+"流建立失败，重试中", "error", err)
+			}
+			if !s.waitRetry(retry) {
 				return
 			}
 			continue
@@ -183,21 +185,25 @@ func pumpStream[T any](s *Server, name string, open func(context.Context) (<-cha
 		if s.ctx.Err() != nil {
 			return
 		}
-		s.logger.Warn(name + "流已断开，重连中")
-		if !s.waitRetry() {
+		if quiet {
+			s.logger.Debug(name + "流已断开，重连中")
+		} else {
+			s.logger.Warn(name + "流已断开，重连中")
+		}
+		if !s.waitRetry(retry) {
 			return
 		}
 	}
 }
 
 func (s *Server) pumpTraffic() {
-	pumpStream(s, "流量", s.core.TrafficStream, func(v core.Traffic) {
+	pumpStream(s, "流量", 2*time.Second, false, s.core.TrafficStream, func(v core.Traffic) {
 		s.traffic.Publish(v)
 	})
 }
 
 func (s *Server) pumpMemory() {
-	pumpStream(s, "内存", s.core.MemoryStream, func(v core.Memory) {
+	pumpStream(s, "内存", 2*time.Second, false, s.core.MemoryStream, func(v core.Memory) {
 		s.memory.Publish(v)
 	})
 }
@@ -206,7 +212,7 @@ func (s *Server) pumpConnections() {
 	open := func(ctx context.Context) (<-chan []core.Connection, error) {
 		return s.core.ConnectionsStream(ctx, time.Second)
 	}
-	pumpStream(s, "连接", open, func(v []core.Connection) {
+	pumpStream(s, "连接", 2*time.Second, true, open, func(v []core.Connection) {
 		// 连接快照较大（5k 连接约 1.8MB）：在发布端只序列化一次，
 		// 所有 SSE 订阅者共享同一份字节，避免每客户端重复分配（P7 预算）。
 		payload, err := json.Marshal(struct {
@@ -224,7 +230,7 @@ func (s *Server) pumpLogs() {
 	open := func(ctx context.Context) (<-chan core.LogEntry, error) {
 		return s.core.LogsStream(ctx, "info")
 	}
-	pumpStream(s, "日志", open, func(v core.LogEntry) {
+	pumpStream(s, "日志", 30*time.Second, true, open, func(v core.LogEntry) {
 		s.logs.Publish(v)
 		s.appendLog(v)
 	})
