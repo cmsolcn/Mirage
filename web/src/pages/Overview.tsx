@@ -13,6 +13,9 @@ export default function OverviewPage(props: {
   tags?: TagStat[];
 }) {
   const ov = () => props.overview;
+  // 静态预览（截图/文档）：offline 模式不挂载 uPlot，避免无头浏览器在图表生命周期上挂起。
+  const offlinePreview =
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("offline");
   return (
     <div class="page">
       <div class="cards">
@@ -36,7 +39,9 @@ export default function OverviewPage(props: {
           <h2 id="overview-realtime">{t("overview.realtime")}</h2>
           <span class="muted">{t("overview.realtimeHint")}</span>
         </div>
-        <UPlotChart data={props.points} height={260} />
+        <Show when={!offlinePreview} fallback={<p class="muted">{t("overview.realtimeHint")}</p>}>
+          <UPlotChart data={props.points} height={260} />
+        </Show>
       </section>
       <Show when={props.meta?.kind === "xray" && (props.tags?.length ?? 0) > 0}>
         <section class="panel" aria-labelledby="overview-tags">

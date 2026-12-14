@@ -101,6 +101,12 @@ function Panel(props: { user: string; onLogout: () => void }) {
       .then(setLogs)
       .catch(() => undefined);
 
+    // 静态预览（截图/文档）：?offline=1 时跳过 SSE 与轮询，避免长连接让无头浏览器无法判定页面加载完成。
+    const offline = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("offline");
+    if (offline) {
+      return;
+    }
+
     const stop = subscribeEvents({
       traffic: (data) => {
         const item = data as Traffic;
