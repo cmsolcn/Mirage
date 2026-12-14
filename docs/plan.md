@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P4 完成 / P5 进行中） · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P5 完成 / P6 进行中） · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -35,7 +35,7 @@
 | **P2** | 交互操作（关连接/切换/测速/provider/规则禁用/日志级别） | 操作幂等、错误可读、UI 状态一致 | ✅ 完成（d97e3e2，见 §11.5） |
 | **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | ✅ 完成（cc475b8，见 §11.5） |
 | **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | ✅ 完成（`b7d9275`；统计 + 配置下发/重启/回滚 + tag 聚合） |
-| **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | 未开始 |
+| **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | ✅ 完成（`f2bf6a7`；主题/i18n/移动端/可访问性 + 5 个 vitest） |
 | **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | 未开始 |
 | **P7** | 性能专项（5k 压测、24h soak、预算门禁） | 全部预算达标 | 未开始 |
 | **P8** | v0.2.0 发布 | 发布 checklist | 未开始 |
@@ -559,12 +559,12 @@ Mirage/
 
 > 估时用于排期参考；实际以里程碑验收为准，不为了赶工跳过失败路径测试。
 
-## 10. 下一步（P4 启动，2026-12-14）
+## 10. 下一步（P6 启动，2026-12-14）
 
 1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
-2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`，证据见 §11.5）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`，证据见 §11.5）→ P4 已完成（`b7d9275`，证据见 §11.5）→ 现在进入 P5（体验：主题/i18n/移动端/可访问性）。
+2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`）→ P4 已完成（`b7d9275`）→ P5 已完成（`f2bf6a7`，证据见 §11.5）→ 现在进入 P6（安全运维：auth/TOTP/限流/审计、`mirage-panel.service`、install.sh 扩展）。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
-4. P4 启动条件：mihomo 面板 P1–P3 已闭环；Xray 适配以 `xray` build tag 引入 grpc/protobuf（AGENTS 白名单），先做 gRPC 统计 + 配置校验/应用/重启，连接列表降级为 tag 聚合。
+4. P6 启动条件：P1–P5 已闭环；只允许新增 `golang.org/x/crypto`（argon2id，AGENTS 白名单）；鉴权默认关闭且只允许本机监听，开启后必须覆盖 API 与 SSE（含 EventSource 的 session/CSRF 策略），并补安全清单与 systemd 沙盒验证。
 
 ---
 
@@ -582,7 +582,7 @@ Mirage/
 | P2 ✅ | 交互：关连接、代理切换、测速、provider 更新、规则禁用、日志 | 每操作幂等/错误可读；e2e（mock+mihomo沙盒）；操作后状态一致（d97e3e2，见 §11.5） | 3–4d |
 | P3 | mihomo 配置：表单+原文、L1+`-t`、diff、apply/reload、回滚 | 故障注入三场景；坏配置 live 不变；审计落盘 | 4–5d |
 | P4 | Xray v1：gRPC 统计（inbound/outbound/user）、配置校验/应用/重启、降级 | 沙盒 xray-core（v25.x）统计与配置应用；无连接 API 降级提示 | 4–5d |
-| P5 | 主题/i18n（zh/en）/移动端/可访问性 | 移动端可用；对比度检查；主题/语言持久化 | 2–3d |
+| P5 | 主题/i18n（zh/en）/移动端/可访问性 | 移动端可用；对比度检查；主题/语言持久化 | ✅ 2–3d（`f2bf6a7`） |
 | P6 | 认证（argon2id/session/TOTP）、CSRF/限流/审计、`mirage-panel.service`、install.sh 扩展 | 安全清单；安装幂等；systemd 沙箱验证 | 2–3d |
 | P7 | 5k 压测、24h soak、GC/分配剖析、预算收紧 | 全部预算达标；`docs/perf-report.md` | 2–3d |
 | P8 | v0.2.0：文档/截图/CHANGELOG/Release（amd64+arm64） | 发布 checklist | 1d |
@@ -676,7 +676,7 @@ $ curl -X PATCH .../configs -d '{"log-level":"debug"}'   # 204
 $ curl -X PATCH .../configs -d '{"mode":"global"}'       # 400 可读 error
 ```
 
-- 已知边界：内核侧未知分组/节点错误当前映射 500（可读 error，P5 再细分 4xx/UI 提示）；所有操作仅改变 mihomo 运行态、重启复位、不写 live（D15）；无审计与鉴权（P6）；Xray 控制能力位待 P4；P2 不含配置编辑/下发（P3）。
+- 已知边界：内核侧未知分组/节点错误当前映射 500（可读 error；P5 未细分状态码，如需 4xx/UI 细分可在 P6/P8 处理）；所有操作仅改变 mihomo 运行态、重启复位、不写 live（D15）；无审计与鉴权（P6）；Xray 控制能力位待 P4；P2 不含配置编辑/下发（P3）。
 
 **P3 mihomo 配置安全下发（2026-12-14，commit `cc475b8`）**
 
@@ -749,3 +749,25 @@ GET  /api/v1/config/history   → [applied, no-op, rolled-back, invalid...]
 ```
 
 - 已知边界：Xray 无连接列表 API（连接视图降级为 tag 聚合，符合 design §16.6）；Xray 日志仍为占位；P4 无鉴权（P6）；重启依赖 systemd 或自定义命令，需运维显式配置；`xray run -test` 的临时文件必须 `.json` 扩展名（已在实现中保证）。
+
+**P5 体验与可访问性（2026-12-14，commit `f2bf6a7`）**
+
+- 交付：`web/src/theme.ts`（auto/light/dark 主题，localStorage 持久化，跟随 `prefers-color-scheme`；纯函数 `resolveTheme`）；`web/src/i18n.ts`（zh/en 全量字典、key 对齐、`{name}` 插值、locale 持久化、`<html lang>` 同步；`ruleZh`/`fmtTime` 随 locale）；App 头部主题/语言切换、tablist 键盘导航与 aria、skip-link、语义化表格/日志/错误提示；全部页面静态文案迁移到 `t()`；CSS 修正 `.app-header/.app-main/.app-footer` 类名错配并补齐 `page-head`/`kv`/`data-table` 等缺失样式，新增浅色主题变量、`:focus-visible`、`prefers-reduced-motion`、≤720px 移动端断点。
+- 安全/预算：无新增 npm 依赖；JS gzip 39.8KB（≤120KB）、CSS 3.3KB（≤15KB）；`make check` 全绿；vitest 16 passed（新增 i18n 3 + theme 2）。
+- 验收证据：
+
+```bash
+$ (cd web && npm test)          # 4 files / 16 tests passed
+$ make web-check
+JS 合计 39.8 KB / 上限 120 KB  OK
+CSS 合计 3.3 KB / 上限 15 KB  OK
+budget: OK
+$ make check                   # Go 全量绿（前端改动不影响 Go 测试）
+$ ./mirage serve --mock-core --mock-connections 500 --listen 127.0.0.1:18111 &
+$ curl -s http://127.0.0.1:18111/ | head -c 200            # 200，内嵌 index.html
+$ curl -s .../assets/index-*.js | grep -c 'theme.auto'      # 2（i18n/主题字符串已打包）
+$ curl -s -o /dev/null -w '%{http_code} %{size_download}B' .../api/v1/connections
+200 177910B
+```
+
+- 已知边界：服务端错误文案仍为中文；未引入 axe 自动审计；uPlot 内部 DOM 可访问性有限（以数据表/文本摘要替代）；移动端仅做响应式断点，未做独立触屏手势。
