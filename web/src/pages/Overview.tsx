@@ -43,6 +43,11 @@ export default function OverviewPage(props: {
           <UPlotChart data={props.points} height={260} />
         </Show>
       </section>
+      <Show when={props.meta?.kind === "xray" && (props.tags?.length ?? 0) === 0}>
+        <div class="notice" role="note">
+          {t("overview.tagsEmpty")}
+        </div>
+      </Show>
       <Show when={props.meta?.kind === "xray" && (props.tags?.length ?? 0) > 0}>
         <section class="panel" aria-labelledby="overview-tags">
           <div class="panel-head">

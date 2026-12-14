@@ -6,12 +6,14 @@
 #   sudo scripts/install.sh --enable        额外 enable mirage-sync.timer
 #   sudo scripts/install.sh --init ...      安装后执行 mirage init（参数透传）
 #   sudo scripts/install.sh --panel         额外安装并启用 mirage-panel.service（面板）
+#   sudo scripts/install.sh --xray          使用 Xray 能力变体（scripts/../mirage-xray，含 gRPC 统计/配置下发）
 #   sudo scripts/install.sh --uninstall     停止/禁用服务并删除 unit（保留配置与状态）
 #
 # 目录约定见 docs/design.md §6.1：/opt/mirage、/etc/mirage、/etc/mihomo、/var/lib/mirage。
 set -euo pipefail
 
-BIN="${BIN:-$(pwd)/mirage}"
+BIN_DEFAULT="$(pwd)/mirage"
+BIN="${BIN:-$BIN_DEFAULT}"
 MIRAGE_HOME=/opt/mirage
 BIN_DIR="${MIRAGE_BIN_DIR:-/usr/local/bin}"
 BIN_LINK="$BIN_DIR/mirage"
@@ -24,11 +26,12 @@ DEPLOY_DIR="${DEPLOY_DIR:-$(dirname "$SCRIPT_DIR")/deploy}"
 DO_INIT=0
 DO_ENABLE=0
 DO_PANEL=0
+DO_XRAY=0
 UNINSTALL=0
 INIT_ARGS=()
 
 usage() {
-	sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -43,6 +46,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--panel)
 		DO_PANEL=1
+		shift
+		;;
+	--xray)
+		DO_XRAY=1
 		shift
 		;;
 	--uninstall)
@@ -65,6 +72,13 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
+if [[ $DO_XRAY -eq 1 && "$BIN" == "$BIN_DEFAULT" ]]; then
+	BIN="$(pwd)/mirage-xray"
+fi
+if [[ $DO_XRAY -eq 1 && ! -f "$BIN" && ! -f "$BIN_DEFAULT" ]]; then
+	echo "提示：--xray 需要 Xray 能力变体二进制；可先执行 make build-xray BIN=mirage-xray" >&2
+fi
+
 if [[ $EUID -ne 0 ]]; then
 	echo "需要 root 权限运行（sudo $0 ...）" >&2
 	exit 1
@@ -86,7 +100,7 @@ if [[ $UNINSTALL -eq 1 ]]; then
 fi
 
 if [[ ! -f "$BIN" ]]; then
-	echo "找不到二进制：$BIN（先执行 make build，或用 BIN=/path/to/mirage 指定）" >&2
+	echo "找不到二进制：$BIN（先执行 make build 或 make build-xray BIN=mirage-xray，或用 BIN=/path/to/mirage 指定）" >&2
 	exit 1
 fi
 if [[ ! -f "$DEPLOY_DIR/mirage-sync.service" ]]; then
@@ -150,6 +164,9 @@ if [[ $DO_ENABLE -eq 1 ]]; then
 fi
 
 echo "安装完成：$MIRAGE_HOME/mirage"
+if [[ $DO_XRAY -eq 1 ]]; then
+	echo "  变体：Xray 能力构建（mihomo + xray gRPC 统计/配置下发）"
+fi
 echo "  命令入口：$BIN_LINK（软链）"
 echo "  输入配置：$CONF_DIR（0700，文件 0600）"
 echo "  live 配置：$MIHOMO_DIR（mihomo -d 目录）"

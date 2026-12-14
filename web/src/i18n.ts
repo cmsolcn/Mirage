@@ -51,6 +51,8 @@ const DICT: Record<Locale, Record<string, string>> = {
     "overview.tagsTag": "标签",
     "overview.tagsUp": "上行",
     "overview.tagsDown": "下行",
+    "overview.tagsEmpty":
+      "暂无标签流量。若长时间为空，请确认 Xray 配置已开启 policy.system.statsInboundUplink/Downlink 与 statsOutboundUplink/Downlink（design §16.6）。",
     "overview.kernelInfo": "内核信息",
     "overview.kernel": "内核",
     "overview.version": "版本",
@@ -169,6 +171,8 @@ const DICT: Record<Locale, Record<string, string>> = {
     "overview.tagsTag": "Tag",
     "overview.tagsUp": "Up",
     "overview.tagsDown": "Down",
+    "overview.tagsEmpty":
+      "No tag traffic yet. If it stays empty, enable policy.system.statsInboundUplink/Downlink and statsOutboundUplink/Downlink in your Xray config (design §16.6).",
     "overview.kernelInfo": "Kernel info",
     "overview.kernel": "Kernel",
     "overview.version": "Version",
