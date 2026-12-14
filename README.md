@@ -4,26 +4,28 @@
 
 把 **3x-ui 订阅**安全地同步成本机 **mihomo 配置**的编排器。
 
-> 状态：**v0.1.0 候选**（M0–M8 功能完成；本地测试、假环境全链路与错误码矩阵已验证）。
-> 发布待目标 VPS（Debian 12 arm64）真机验收：安装 → 首次同步 → 重启 → timer 连续同步 → POC-4 TUN 冒烟，通过后打 `v0.1.0` tag。
-> 仓库：<https://github.com/cmsolcn/Mirage>；设计事实来源见 [docs/design.md](docs/design.md)，开发计划与发布 gate 见 [docs/plan.md](docs/plan.md)。
+> 状态：**v0.1.0 候选**（M0–M8 功能完成；本地测试、假环境全链路与错误码矩阵已验证），待目标 VPS（Debian 12 arm64）真机验收后打 `v0.1.0` tag。
+> **2026-12-14 起进入阶段二（v0.2，开发中）**：Mirage 重构为「**面板 + 同步器**」统一项目，新增 `mirage serve` 自研轻量面板（mihomo + Xray），不再依赖 metacubexd。
+> 仓库：<https://github.com/cmsolcn/Mirage>；设计事实来源见 [docs/design.md](docs/design.md)，开发计划与发布 gate 见 [docs/plan.md](docs/plan.md)，面板调研记录见 [docs/panel-v2-proposal.md](docs/panel-v2-proposal.md)。
 
-Mirage 是 **oneshot CLI（`mirage sync`）**，由 systemd timer 周期触发，固定流水线：
+**同步器** `mirage sync` 是 oneshot CLI，由 systemd timer 周期触发，固定流水线：
 
 ```
 3x-ui 订阅 → overlay 深合并 → 节点补丁 → 本地 L1 校验 → mihomo -t 内核校验
           → 原子写入 → controller 热重载 → 探测 → 失败自动回滚 last-good
 ```
 
-它**不是**：Clash 面板、订阅转换器、常驻 daemon、节点管理工具。
-节点协议与订阅生成交给 3x-ui，TUN/DNS/分流/面板交给 mihomo，Mirage 只补中间那层"安全下发"。
+它**不重写**订阅转换器、内核协议栈与节点协议生成。
+节点协议与订阅生成交给 3x-ui，TUN/DNS/分流交给 mihomo；同步器只补"安全下发"这一层。
+
+**阶段二（v0.2，开发中）**：新增 `mirage serve` 自研面板——SolidJS 轻量前端 + Go 单二进制、内嵌静态资源、SSE 单上游流、低内存预算；支持 mihomo 与 Xray。面板与同步器共享模型/校验/状态，**不再依赖 metacubexd/zashboard**。架构与里程碑见 [docs/design.md §16](docs/design.md)、[docs/plan.md §11](docs/plan.md)。
 
 ## 核心保障
 
 - **失败不炸线**：未通过 `mihomo -t` 的配置绝不落到 live 路径；重载/探测失败自动回滚 `last-good`；回滚也失败时退出码 70 并要求人工介入。
 - **幂等**：同输入两次渲染字节一致（sha256 相同且 controller 健康时为 no-op，不重载、不更新 last-good）。
 - **跟随上游**：订阅输出原样透传，字段缺失才用 `patches.yaml` 补齐（Reality 等）。
-- **零常驻**：不监听端口、不建数据库、不开守护循环。
+- **sync 零常驻**：`sync/init/status/rollback` 不监听端口、不建数据库、不开守护循环；常驻仅来自可选的阶段二面板进程。
 
 ## 环境要求
 

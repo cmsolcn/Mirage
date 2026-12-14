@@ -1,8 +1,8 @@
-# Mirage 开发计划（v0.1）
+# Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：M8 发布准备完成（owner/LICENSE/VPS 已确认），待用户 VPS 真机验收后打 v0.1.0 tag · 最后更新 2026-12-04
+> 状态：v0.1 发布准备完成（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 起进入阶段二**：统一项目重构（面板 + 同步器，P0 进行中） · 最后更新 2026-12-14
 >
-> 配套文档：[设计方案（事实来源）](design.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
+> 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
 > 原则：**文档驱动、小步提交、每个里程碑可独立验证、不引入未验证依赖**。
 > 每个里程碑结束时必须能运行一条可复现的验收命令；验收证据（命令 + 输出摘要）记录在本文对应小节。
@@ -19,12 +19,28 @@
 | **M2** | 订阅拉取（HTTP）与本地解析 | 假面板单测覆盖 200/401/404/5xx/超时；`sync --dry-run` 打印 base（M3 起为渲染后的候选） | M1 | ✅ 完成（f2c222c） |
 | **M3** | 合并引擎（overlay + 指令 + 默认分组） | golden 测试全绿；两次渲染字节一致 | M2 | ✅ 完成（4dee1f8） |
 | **M4** | 补丁引擎（Reality 适配） | 表驱动单测；非法正则 65；顺序覆盖语义 | M3 | ✅ 完成（405c898） |
-| **M5** | 本地校验 + `mihomo -t` + 原子写 + 全链路 dry-run | 假二进制注入 0/1 退出码测试；失败时 live 不变 | M4 | 未开始 |
+| **M5** | 本地校验 + `mihomo -t` + 原子写 + 全链路 dry-run | 假二进制注入 0/1 退出码测试；失败时 live 不变 | M4 | ✅ 完成（cc0b4de） |
 | **M6** | 热重载、探测、回滚、状态与幂等 | 失败矩阵每行有测试；假 controller 注入失败可回滚 | M5 | ✅ 完成（19e42a8） |
 | **M7** | init/status/rollback、systemd units、install.sh | `init` 产物合法；`systemd-analyze verify`；install 幂等 | M6 | ✅ 完成（0498120） |
 | **M8** | 真机验收、POC 回填、README/CHANGELOG、v0.1.0 tag | 发布验收清单全过（§7） | M7 + POC | ⏳ 待用户 VPS 真机验收（发布准备已就绪） |
 
 > 时间线不是重点：M1–M6 每步都可独立运行/回滚；任何一步卡住不阻塞前面成果的可用性。
+
+**阶段二总览（2026-12-14 起，统一项目重构：面板 + 同步器）**
+
+| 里程碑 | 交付物 | 验收方式 | 状态 |
+|---|---|---|---|
+| **P0** | OpenAPI 契约、mihomo mock、`internal/panel` 骨架、`serve` 空壳、`web/` 脚手架、预算脚本 | `make check`、`make web-check`、`serve --mock-core` 可启动 | ⏳ 进行中 |
+| **P1** | hub + mihomo 只读（总览/流量/连接/代理/规则/日志）+ SSE + 前端总览/连接/流量 | 单上游流；500 连接渲染预算；mock 集成测试 | 未开始 |
+| **P2** | 交互操作（关连接/切换/测速/provider/规则禁用/日志级别） | 操作幂等、错误可读、UI 状态一致 | 未开始 |
+| **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | 未开始 |
+| **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | 未开始 |
+| **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | 未开始 |
+| **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | 未开始 |
+| **P7** | 性能专项（5k 压测、24h soak、预算门禁） | 全部预算达标 | 未开始 |
+| **P8** | v0.2.0 发布 | 发布 checklist | 未开始 |
+
+> 阶段二详情与 P0 任务清单见 **§11**；设计决策见 design §16（D12–D16）。
 
 ---
 
@@ -459,8 +475,8 @@ Mirage/
 - 本地仓库，`main` 分支直进（单人项目）；大改动用 `feature/<name>` 分支。
 - 每个任务一个提交；提交信息 Conventional Commits（`feat/fix/docs/test/refactor/chore`），中文描述可用。
 - 提交前必须通过：`go build ./... && go vet ./... && go test ./... && gofmt -l .`（空输出）。
-- 不配置 remote、不 push；用户确认正式版后自行上传 GitHub。
-- M8 打 `v0.1.0` annotated tag。
+- remote 已配置为 `git@github-mirage:cmsolcn/Mirage.git`；用户已授权 push（2026-12-04），改历史仅限用户明确要求且必须 `--force-with-lease`；**打 tag 后禁止改写历史**。
+- `v0.1.0` tag 待 VPS 真机验收后打；阶段二发布 `v0.2.0`。
 - 版本号来源通过 `-ldflags -X` 注入；`mirage version` 输出 `version / commit / build date`。
 
 ## 6. 风险登记
@@ -476,7 +492,11 @@ Mirage/
 | R7 | GitHub 下载 mihomo/依赖网络不稳定 | 中 | 低 | 测试用 stub；真机安装时手动/镜像下载；源码构建不依赖网络（vendor 可后续加） |
 | R8 | systemd 沙箱 `ProtectSystem=strict` 与写路径冲突 | 低 | 中 | `ReadWritePaths` 显式列 `/etc/mihomo /var/lib/mirage`；M7 `systemd-analyze verify` + M8 真机 |
 | R9 | 订阅 URL/sub-id 泄露（日志/状态/命令行） | 低 | 高 | 统一脱敏函数 + 单测；代码评审红线；发布前 `journalctl`/`ps` 检查 |
-| R10 | 范围蔓延（做成面板/daemon） | 中 | 中 | design §2.2 非目标 + AGENTS 红线；新需求先走 v0.2 backlog |
+| R10 | 阶段二范围蔓延（多租户/计费/订阅转换器/多面板编排） | 中 | 中 | design N9/N10 + §16 范围 + AGENTS 红线 5；新需求先进入 P8 后评估 |
+| R11 | 面板成为常驻攻击面（弱口令/未授权访问/CSRF） | 中 | 高 | 默认仅 `127.0.0.1`；argon2id + session + CSRF + 限流 + 可选 TOTP；TLS 反代；P6 安全审计 |
+| R12 | 前端依赖膨胀导致包体/内存超预算 | 中 | 中 | D13 技术栈约束；`package-lock`；`make web-check` gzip 门禁；P7 收紧 |
+| R13 | 单例上游流/SSE fan-out 被慢客户端拖垮 | 中 | 中 | 环形缓冲 + 慢客户端丢帧 + 事件限频；P7 压测/soak |
+| R14 | 面板配置下发绕过 sync 安全语义 | 低 | 高 | D15 强制同流水线；复用 validate/deploy/fsutil；P3/P4 故障注入 |
 
 ## 7. POC 与发布 Gate
 
@@ -502,6 +522,8 @@ Mirage/
 - [x] 用户确认发布到 GitHub（owner=cmsolcn、module path 已替换、LICENSE=MIT，2026-12-04）；仓库创建与 push 需用户凭据执行
 
 ## 8. v0.2 / v0.3 Backlog（本版不做）
+
+> **2026-12-14 更新**：本节的 v0.2 条目已被阶段二 P 系列（§11）部分取代/吸收（面板与交互）。保留作历史参考；未吸收项（多订阅聚合、3x-ui API 模式、rootless、自适应调度等）仍属 v0.2 之后的候选。
 
 **v0.2（可用性增强）**
 
@@ -537,8 +559,63 @@ Mirage/
 
 > 估时用于排期参考；实际以里程碑验收为准，不为了赶工跳过失败路径测试。
 
-## 10. 下一步（M1 启动条件）
+## 10. 下一步（P0 启动，2026-12-14）
 
-1. 用户确认本计划与 `AGENTS.md`（尤其未决问题：GitHub owner/module path、LICENSE、目标发行版）。
-2. 确认 POC 环境是否可提供（或何时提供 POC-1/2/3 输出）。
-3. 启动 M1：安装 Go 1.24、初始化 module、搭 CLI 骨架与配置加载。
+1. 阶段二已确认：面板并入 Mirage 仓库、Mirage 重构为「面板 + 同步器」统一项目、Xray 直连（design D12–D16）。
+2. P0 先行：文档更新（本提交）→ OpenAPI 契约 → mihomo mock → Go 包骨架 → `serve` 空壳 → `web/` 脚手架与预算脚本。
+3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
+4. P0 验收：`make check` 全绿；`mirage serve --mock-core` 可启动并返回 `/api/v1/meta`；`make web-check` 体积门禁可运行。
+
+---
+
+## 11. 第二阶段：统一面板重构（P0–P8）
+
+> 依据：design §16（D12–D16）、[调研记录](panel-v2-proposal.md)（已采纳 2026-12-14）。
+> 原则：**同步器不回归**——`mirage sync` 的 CLI/退出码/状态文件保持不变，每个 P 结束都要跑 sync 全量测试；面板按 P 小步提交，每步带可复现验收与预算门禁。
+
+### 11.1 P0–P8 交付与验收
+
+| P | 交付 | 验收命令 / 证据 | 估时 |
+|---|---|---|---|
+| P0 | `api/openapi.yaml`、mihomo mock、`internal/panel` 骨架、`serve` 空壳、`web/` 脚手架、预算脚本 | `make check`；`serve --mock-core` 启动且 `/api/v1/meta` 200；`make web-check` 可用 | 2–3d |
+| P1 | hub + mihomo adapter 只读；SSE；页面：总览/连接/流量 | 单上游流（mock 断言）；`GET /api/v1/events`；500 连接预算报告 | 4–5d |
+| P2 | 交互：关连接、代理切换、测速、provider 更新、规则禁用、日志 | 每操作幂等/错误可读；e2e（mock+mihomo沙盒）；操作后状态一致 | 3–4d |
+| P3 | mihomo 配置：表单+原文、L1+`-t`、diff、apply/reload、回滚 | 故障注入三场景；坏配置 live 不变；审计落盘 | 4–5d |
+| P4 | Xray v1：gRPC 统计（inbound/outbound/user）、配置校验/应用/重启、降级 | 沙盒 xray-core（v25.x）统计与配置应用；无连接 API 降级提示 | 4–5d |
+| P5 | 主题/i18n（zh/en）/移动端/可访问性 | 移动端可用；对比度检查；主题/语言持久化 | 2–3d |
+| P6 | 认证（argon2id/session/TOTP）、CSRF/限流/审计、`mirage-panel.service`、install.sh 扩展 | 安全清单；安装幂等；systemd 沙箱验证 | 2–3d |
+| P7 | 5k 压测、24h soak、GC/分配剖析、预算收紧 | 全部预算达标；`docs/perf-report.md` | 2–3d |
+| P8 | v0.2.0：文档/截图/CHANGELOG/Release（amd64+arm64） | 发布 checklist | 1d |
+
+### 11.2 P0 详细任务（当前进行中）
+
+- [ ] `docs/design.md` D12–D16/§16、`docs/plan.md` 本节、`AGENTS.md`、`README.md`、提案状态更新。
+- [ ] `api/openapi.yaml`：`/api/v1/meta|overview|traffic|events|connections|proxies|rules|config|logs|auth` 契约（mihomo + Xray 能力位在 meta 声明）。
+- [ ] `internal/panel/core`：统一模型（Connection/Stats/Proxy/Rule/Config）+ `Core` 接口 + 能力位。
+- [ ] `internal/panel/adapters/mihomo`：interface 先行 + mock 实现（`--mock-core`，httptest 可复用；确定性数据）。
+- [ ] `internal/panel/hub`：上游流抽象 + 环形缓冲 + SSE fan-out 骨架（P1 接入真实 mihomo）。
+- [ ] `internal/panel/server`：路由、中间件、静态资源 embed、`/api/v1/meta` 与 `/api/v1/events` 空实现；`--listen` 默认 `127.0.0.1:8081`。
+- [ ] `internal/cli`：新增 `serve` 子命令（`--listen`/`--panel-config`/`--auth-file`/`--mock-core`）；`main` 不变；sync 回归测试保持全绿。
+- [ ] `web/`：Vite + SolidJS + TypeScript 脚手架 + 空总览页；`make web-build` 输出到 embed 目录；`make web-check` 统计 gzip 体积（≤120KB 门禁）。
+- [ ] Makefile：`web-build`、`web-check`（不改变现有 `check` 语义）；CI 增前端构建 job。
+- 验收命令：
+
+```bash
+make check
+make web-build && make web-check
+go run ./cmd/mirage serve --mock-core --listen 127.0.0.1:18081 &
+curl -fsS http://127.0.0.1:18081/api/v1/meta | head
+```
+
+### 11.3 预算门禁（跨阶段）
+
+- 首屏 JS gzip ≤120KB、CSS gzip ≤15KB（P0 起 `make web-check` 阻断）。
+- 浏览器 JS 堆 ≤25MB@500 连接、后端 RSS ≤80MB@5k 连接（P1 起压测报告，P7 收紧）。
+- 24h soak 内存漂移 ≤5%（P7）。
+- 任何一项超预算：先优化，不得直接放宽阈值；阈值调整需在本节记录理由与数据。
+
+### 11.4 与 v0.1 的关系
+
+- v0.1.0 tag 仍等 VPS 真机验收，与阶段二并行；`main` 始终可发布。
+- 阶段二新增 `web/` 构建产物不进仓库；`make check` 保持纯 Go 路径，前端由独立 CI job 校验。
+- CHANGELOG 分区：`同步器` / `面板（阶段二）`；版本号 `v0.2.0`。

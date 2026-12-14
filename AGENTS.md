@@ -9,14 +9,14 @@
 
 | 项 | 内容 |
 |---|---|
-| 项目 | **Mirage** —— 把 3x-ui 订阅安全地同步成本机 mihomo 配置的编排器（oneshot CLI，非常驻） |
-| 技术栈 | **Go 1.24+**；单静态二进制（`CGO_ENABLED=0`）；唯一第三方依赖 `gopkg.in/yaml.v3` |
+| 项目 | **Mirage** —— 「面板 + 同步器」统一项目：sync 把 3x-ui 订阅安全同步成本机 mihomo 配置；`mirage serve` 提供自研 mihomo/Xray 管理面板（阶段二） |
+| 技术栈 | **Go 1.24+**；单静态二进制（`CGO_ENABLED=0`）；sync 依赖 `gopkg.in/yaml.v3`；阶段二面板：Go 标准库 + SolidJS/Vite/uPlot（Node 仅构建期）；Xray 适配依赖（grpc/protobuf）仅 `xray` build tag |
 | 目标平台 | Linux + systemd（amd64 / arm64） |
-| 当前状态 | **M8 发布准备完成**：module path=`cmsolcn`、MIT LICENSE、Debian 12 arm64 目标已确认；待用户 VPS 真机验收后打 v0.1.0 tag |
-| 事实来源 | [`docs/design.md`](docs/design.md)（架构、决策 D1–D11、行为规范） |
-| 计划 | [`docs/plan.md`](docs/plan.md)（里程碑 M0–M8、验收标准、风险） |
-| 用户文档 | [`README.md`](README.md) |
-| 本地环境 | Debian 13；Go 1.24.4 已安装；mihomo v1.19.34 仅有 POC 临时二进制（未装服务） |
+| 当前状态 | **v0.1 发布准备完成**（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 进入阶段二**：统一项目重构（面板 + 同步器，P0 进行中） |
+| 事实来源 | [`docs/design.md`](docs/design.md)（架构、决策 D1–D16、行为规范、§16 统一面板） |
+| 计划 | [`docs/plan.md`](docs/plan.md)（M0–M8 已完成/发布准备 + 阶段二 P0–P8、验收标准、风险） |
+| 用户文档 | [`README.md`](README.md)；阶段二调研记录 [`docs/panel-v2-proposal.md`](docs/panel-v2-proposal.md) |
+| 本地环境 | Debian 13；Go 1.24.4 已安装；Node v24 / npm 11（前端构建可用）；mihomo v1.19.34 生产二进制；xray 未安装 |
 
 ---
 
@@ -26,12 +26,14 @@
 2. **不破坏"失败不炸线"不变量**：任何失败路径要么不动 live，要么回滚到 `last-good`；新增路径必须说明失败行为。
 3. **不提交真实密钥**：`sources.yaml`、sub-id、`secret`、UUID、真实节点/域名/服务器地址一律不得进入仓库；测试只用合成数据。
 4. **单元/集成测试不得接触真实环境**：不访问真实面板、不启动真实 mihomo、不写 `/etc`、不修改用户网络配置；用 `httptest`、`t.TempDir()`、stub 二进制。
-5. **不扩大 v0.1 范围**：不做 Web UI、不做 daemon、不做订阅转换器、不做多面板编排、不接管 iptables/nftables（见 design §2.2 非目标）。
-6. **不新增第三方依赖**（除白名单 `gopkg.in/yaml.v3`）。确有需要：先在 `docs/design.md` 说明理由并在此登记，再改 `go.mod`。
+5. **v0.1 范围冻结，阶段二只按 §16 推进**：v0.1 不新增范围；`serve` 面板/常驻仅按 design D12–D16 与 P0–P8 实施；不做多租户/计费/订阅转换器，不接管 iptables/nftables（N9/N10）。
+6. **不新增未登记依赖**。白名单：`gopkg.in/yaml.v3`；阶段二允许 `golang.org/x/crypto`（argon2id，P6）、`google.golang.org/grpc` + `google.golang.org/protobuf`（仅 `xray` build tag，P4）。前端 npm 依赖必须 `package-lock.json` 锁定并纳入体积门禁。新依赖先在 `docs/design.md` 说明理由并在此登记。
 7. **不把 sub-id/secret/节点凭据写进**日志、错误信息、`state.json`、命令行参数；统一使用 `internal/log` 的脱敏函数。
 8. **不改动超出任务写作用域的文件**；共享文件（`docs/design.md`、`docs/plan.md`、`AGENTS.md`、`go.mod`、`Makefile`）由 lead/integrator 统一修改。
-9. **不配置 git remote、不 push**。本地仓库由用户自行上传 GitHub；不打无意义的重写/force 操作。
-10. **行为变更必须同步文档**：CLI、退出码、配置 schema、同步顺序、决策变更 → 同时更新 `docs/design.md`，提交信息注明决策编号（D1–D11）。
+9. **不配置 git remote、不 push** 是 v0.1 的历史约定，已由用户 2026-12-04 更新：允许 push 到 `github.com/cmsolcn/Mirage`；改历史只在用户明确要求时用 `--force-with-lease`，**打 tag 后禁止改写历史**。
+10. **行为变更必须同步文档**：CLI、退出码、配置 schema、同步顺序、决策变更 → 同时更新 `docs/design.md`，提交信息注明决策编号（D1–D16）。
+11. **面板不得绕过安全下发**：任何配置 apply 必须走 L1 + 内核原生校验 + diff + 原子写 + 探测 + last-good 回滚（D15）；禁止面板直接写 live。
+12. **前端/后端预算不得回退**：首屏 JS gzip ≤120KB、CSS ≤15KB、浏览器堆 ≤25MB@500 连接、后端 RSS ≤80MB@5k 连接（§16.4）；超预算即阻断合并。
 
 ---
 
@@ -41,6 +43,7 @@
 
 ```
 cmd/mirage → internal/cli → internal/app → 功能包（config/fetch/merge/patch/validate/deploy/state）→ internal/model
+                       ↘ internal/panel（阶段二）→ {hub, core, adapters, configstore, auth, obs} → internal/model
                                                 ↘ internal/fsutil · internal/log · internal/version
 ```
 
@@ -56,6 +59,8 @@ cmd/mirage → internal/cli → internal/app → 功能包（config/fetch/merge/
 | `internal/deploy` | 原子写、controller 重载、探测、回滚 | 副作用集中于此 |
 | `internal/state` | `state.json`、文件锁、幂等 | 不含密钥 |
 | `internal/fsutil` / `internal/log` / `internal/version` | 基础设施 | 无业务依赖 |
+| `internal/panel`（阶段二） | `serve` 子命令、HTTP/SSE、鉴权、静态资源嵌入、统一 Core Adapter、配置仓库 | 不得被同步流水线反向依赖；前端资源 `embed` |
+| `web/`（阶段二） | SolidJS + Vite 源码；构建产物 embed 进二进制 | 产物不进仓库；体积预算进 CI |
 
 - 外部副作用（HTTP、`exec`、时钟、文件系统）必须可通过接口注入，生产实现与测试实现分离。
 - 新增包/改变依赖方向：先更新 `docs/design.md §4.3`。
@@ -64,7 +69,7 @@ cmd/mirage → internal/cli → internal/app → 功能包（config/fetch/merge/
 
 ## 4. 构建、测试与检查
 
-> 构建与检查以 `Makefile` 为准（M1 起可用）；以下命令均已在 M1 验证。
+> 构建与检查以 `Makefile` 为准（M1 起可用；阶段二增加 web 任务）；以下命令均已在 M1 验证。
 
 ```bash
 # 环境（Debian 13）
@@ -77,6 +82,8 @@ make test
 make vet
 make fmt
 make lint         # gofmt -l + go vet；可选 staticcheck
+make web-build    # 构建前端并生成 embed 资源（Node 仅构建期；P0 起）
+make web-check    # 前端类型/构建 + 首屏 gzip 体积门禁（P0 起）
 
 # 提交前（必须全绿）
 go build ./... && go vet ./... && go test ./... -count=1 && test -z "$(gofmt -l .)"
@@ -104,6 +111,7 @@ scripts/e2e-real.sh
 - 输出必须确定性（design D11）：同输入两次渲染字节一致。
 - 文件权限显式设置（不依赖 umask）：mirage 配置 0600、live config 0640、目录 0700。
 - 包名小写单词；导出符号必须有文档注释；标识符英文，注释/文档中文可。
+- 前端：`web/` 内 SolidJS + TypeScript + Vite；不引入运行时 CDN/外链字体/PWA；组件按页面分包；高频列表必须虚拟化；构建产物不进仓库。
 
 ---
 
@@ -112,8 +120,9 @@ scripts/e2e-real.sh
 - 本地 `main` 分支直进（单人项目）；大改动用 `feature/<name>`。
 - 提交信息：Conventional Commits（`feat/fix/docs/test/refactor/chore`），中文描述可用。
 - 一个提交只做一件事；提交前必须通过 §4 检查；**不提交**二进制、生成配置、真实输入文件。
-- 版本：M8 打本地 annotated tag `v0.1.0`；`version` 通过 `-ldflags -X` 注入。
 - 不配置 remote、不 push、不 force-push 已提交历史。
+  - **2026-12-04 更新**：remote 已配置 `git@github-mirage:cmsolcn/Mirage.git`，用户已授权 push；改历史仅限用户明确要求且必须 `--force-with-lease`；**打 tag 后禁止改写历史**。
+- 版本：`v0.1.0` tag 待 VPS 真机验收后打；阶段二发布 `v0.2.0`；`version` 通过 `-ldflags -X` 注入。
 
 ---
 
@@ -151,6 +160,7 @@ scripts/e2e-real.sh
 3. **LICENSE**：**MIT**（2026-12-04 用户确认，见仓库根 `LICENSE`）。
 4. **目标 VPS 发行版/架构**：**Debian 12 arm64**（2026-12-04 用户确认）；真机验收由用户执行，结果回填 design §12.5/§12.7 与 `docs/release-checklist.md`。
 5. **是否接受 30 分钟固定同步周期**（v0.1 固定；自适应在 v0.2）。
+6. **阶段二可选项**：面板认证是否加只读账号、P4 双核并存是否允许、`mirage-xray` 变体是否单独发布（P0/P4/P6 逐个确认）。
 
 ---
 
@@ -161,4 +171,5 @@ scripts/e2e-real.sh
 - [ ] 新增/修改逻辑有对应测试；`go test ./...` 全绿；`go vet` 干净；`gofmt -l .` 为空
 - [ ] 无真实密钥/个人信息进入仓库
 - [ ] 相关文档（design/plan/README 按需）已同步
+- [ ] 阶段二涉及前端时：`make web-check` 通过且体积/内存预算未回退
 - [ ] 提交信息符合规范、变更可独立回滚
