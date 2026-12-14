@@ -148,7 +148,7 @@ export default function ProxiesPage() {
                 <b>{g.name}</b>
                 <span class="group-actions">
                   <Badge>{g.type}</Badge>
-                  <Button size="xs" variant="ghost" disabled={groupTesting() === g.name} onClick={() => void testGroup(g.name)}>
+                  <Button size="xs" variant="ghost" icon="gauge" disabled={groupTesting() === g.name} onClick={() => void testGroup(g.name)}>
                     {groupTesting() === g.name ? t("proxies.testingGroup") : t("proxies.testGroup")}
                   </Button>
                 </span>
@@ -171,7 +171,7 @@ export default function ProxiesPage() {
         <div class="panel-head">
           <h2>{t("proxies.nodes")}</h2>
           <div class="toolbar-inline">
-            <Input size="sm" value={query()} placeholder={t("proxies.filterPlaceholder")} ariaLabel={t("proxies.filterPlaceholder")} onInput={setQuery} />
+            <Input size="sm" value={query()} icon="search" placeholder={t("proxies.filterPlaceholder")} ariaLabel={t("proxies.filterPlaceholder")} onInput={setQuery} />
             <Select value={sortMode()} options={sortOptions} size="sm" ariaLabel={t("proxies.sortName")} onChange={setSortMode} />
             <span class="muted">{t("proxies.alive", { alive: aliveCount(), total: allNodes().length })}</span>
           </div>
@@ -188,7 +188,7 @@ export default function ProxiesPage() {
                 <Badge tone={n.alive ? "ok" : "danger"}>{n.alive ? `${n.delay} ms` : t("proxies.unavailable")}</Badge>
               </div>
               <div class="node-actions">
-                <Button size="xs" disabled={busy() === `delay:${n.name}`} onClick={() => void testDelay(n.name)}>
+                <Button size="xs" icon="gauge" disabled={busy() === `delay:${n.name}`} onClick={() => void testDelay(n.name)}>
                   {delays()[n.name] ?? t("proxies.test")}
                 </Button>
               </div>
@@ -217,13 +217,13 @@ export default function ProxiesPage() {
                 <span class="muted">{t("proxies.providerCount", { n: p.proxy_count })}</span>
                 <span class="muted">{p.updated_at ? t("proxies.updatedAt", { time: fmtProviderTime(p.updated_at) }) : "-"}</span>
                 <span class="provider-actions">
-                  <Button size="xs" variant="ghost" disabled={detailBusy() === p.name} onClick={() => void openProvider(p.name)}>
+                  <Button size="xs" variant="ghost" icon="info" disabled={detailBusy() === p.name} onClick={() => void openProvider(p.name)}>
                     {t("proxies.providerDetail")}
                   </Button>
-                  <Button size="xs" disabled={busy() === `provider:${p.name}`} onClick={() => void updateProvider(p.name)}>
+                  <Button size="xs" icon="refresh" disabled={busy() === `provider:${p.name}`} onClick={() => void updateProvider(p.name)}>
                     {t("proxies.update")}
                   </Button>
-                  <Button size="xs" variant="ghost" disabled={busy() === `health:${p.name}`} onClick={() => void healthcheckProvider(p.name)}>
+                  <Button size="xs" variant="ghost" icon="shield" disabled={busy() === `health:${p.name}`} onClick={() => void healthcheckProvider(p.name)}>
                     {t("proxies.healthcheck")}
                   </Button>
                 </span>
@@ -236,6 +236,8 @@ export default function ProxiesPage() {
       <Dialog
         open={detail() !== null}
         title={t("proxies.providerDetailTitle")}
+        icon="link"
+        confirmIcon="close"
         subtitle={detail() ? `${detail()!.name} · ${detail()!.vehicle_type || detail()!.type || "-"}` : undefined}
         confirmLabel={t("dialog.close")}
         hideCancel

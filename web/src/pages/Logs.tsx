@@ -76,11 +76,11 @@ export default function LogsPage(props: { logs: LogEntry[] }) {
               <Select value={kernelLevel()} options={kernelOptions} size="sm" ariaLabel={t("logs.kernelLevel")} onChange={(value) => void applyLevel(value)} />
             </label>
             <Select value={level()} options={filterOptions} size="sm" ariaLabel={t("logs.filter")} onChange={setLevel} />
-            <Input size="sm" value={query()} placeholder={t("logs.searchPlaceholder")} ariaLabel={t("logs.searchPlaceholder")} onInput={setQuery} />
-            <Button size="xs" variant={paused() ? "brand" : "ghost"} onClick={togglePause}>
+            <Input size="sm" value={query()} icon="search" placeholder={t("logs.searchPlaceholder")} ariaLabel={t("logs.searchPlaceholder")} onInput={setQuery} />
+            <Button size="xs" variant={paused() ? "brand" : "ghost"} icon={paused() ? "play" : "pause"} onClick={togglePause}>
               {paused() ? t("logs.resume") : t("logs.pause")}
             </Button>
-            <Button size="xs" variant="ghost" onClick={clear}>
+            <Button size="xs" variant="ghost" icon="trash" onClick={clear}>
               {t("logs.clear")}
             </Button>
             <span class="muted">{t("logs.count", { n: filtered().length })}</span>

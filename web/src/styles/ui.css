@@ -1838,3 +1838,141 @@ select.input {
 .header-actions select:last-child {
   min-width: 96px;
 }
+
+
+/* ==========================================================================
+ * 图标与交互增强（P8.9，2026-12-14）：分段控件 / 输入图标 / 弹窗图标 / Toast 图标
+ * ========================================================================== */
+.user-chip .icon {
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.seg-btn:hover {
+  background: var(--surface-tint);
+  color: var(--text-default);
+}
+
+.seg-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 55%, transparent);
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--surface-base);
+  color: var(--text-strong);
+  box-shadow: 0 0 0 1px var(--line-hairline), 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.seg-btn .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.seg-btn-text {
+  width: auto;
+  min-width: 30px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.seg-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 3px 0 5px;
+  color: var(--text-subtle);
+}
+
+.seg-label .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.input-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.input-wrap .input {
+  width: 100%;
+}
+
+.input-icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--text-placeholder);
+  pointer-events: none;
+}
+
+.input-wrap:has(.input-icon) .input {
+  padding-left: 30px;
+}
+
+.dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dialog-heading > div {
+  min-width: 0;
+}
+
+.dialog-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  background: var(--surface-recessed);
+  color: var(--brand);
+  flex: none;
+}
+
+.toast .icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+@media (max-width: 720px) {
+  .header-actions .seg-btn {
+    width: 26px;
+    height: 24px;
+  }
+
+  .segmented-lang .seg-label {
+    display: none;
+  }
+}

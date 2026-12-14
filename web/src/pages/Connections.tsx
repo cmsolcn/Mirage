@@ -139,13 +139,14 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
               ]}
             />
             <Show when={search().trim()}>
-              <Button variant="ghost" size="xs" onClick={() => void closeFiltered()}>
+              <Button variant="ghost" size="xs" icon="filter" onClick={() => void closeFiltered()}>
                 {t("connections.closeFiltered")}
               </Button>
             </Show>
             <Button
               variant="danger"
               size="xs"
+              icon="trash"
               disabled={filtered().length === 0}
               onClick={() => setConfirming(true)}
             >
@@ -156,6 +157,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
         <div class="toolbar">
           <Input
             value={search()}
+            icon="search"
             placeholder={t("connections.search")}
             ariaLabel={t("connections.search")}
             onInput={(value) => {
@@ -200,10 +202,26 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
                       {fmtTotalShort(c.upload)} / {fmtTotalShort(c.download)}
                     </span>
                     <span class="row-actions">
-                      <Button variant="ghost" size="xs" onClick={() => setDetail(c)}>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        icon="info"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setDetail(c);
+                        }}
+                      >
                         {t("connections.detail")}
                       </Button>
-                      <Button variant="ghost" size="xs" onClick={() => void closeOne(c.id)}>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        icon="close"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void closeOne(c.id);
+                        }}
+                      >
                         {t("connections.close")}
                       </Button>
                     </span>
@@ -216,6 +234,8 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
       <Dialog
         open={confirming()}
         title={t("connections.dialogCloseAll")}
+        icon="trash"
+        confirmIcon="trash"
         confirmLabel={t("connections.closeAll")}
         cancelLabel={t("dialog.cancel")}
         danger
@@ -228,8 +248,10 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
       <Dialog
         open={detail() !== null}
         title={t("connections.detailTitle")}
+        icon="info"
         subtitle={detail() ? `${source(detail()!)} → ${dest(detail()!)}` : undefined}
         confirmLabel={t("dialog.close")}
+        confirmIcon="close"
         hideCancel
         onCancel={() => setDetail(null)}
         onConfirm={() => setDetail(null)}

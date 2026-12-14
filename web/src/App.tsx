@@ -30,6 +30,12 @@ import Login from "./pages/Login";
 
 type Tab = "overview" | "connections" | "traffic" | "proxies" | "rules" | "logs" | "config";
 
+const THEME_OPTIONS: { mode: ThemeMode; icon: IconName }[] = [
+  { mode: "auto", icon: "monitor" },
+  { mode: "light", icon: "sun" },
+  { mode: "dark", icon: "moon" },
+];
+
 const TABS: { id: Tab; key: string; icon: IconName }[] = [
   { id: "overview", key: "tab.overview", icon: "overview" },
   { id: "connections", key: "tab.connections", icon: "connections" },
@@ -217,6 +223,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
         <div class="header-actions">
           <Show when={props.user}>
             <span class="user-chip" title={props.user}>
+              <Icon name="users" />
               {props.user}
             </span>
             <button class="btn btn-ghost btn-sm" onClick={props.onLogout}>
@@ -224,33 +231,45 @@ function Panel(props: { user: string; onLogout: () => void }) {
               {t("action.logout")}
             </button>
           </Show>
-          <label class="muted small" for="theme-select">
-            {t("action.theme")}
-          </label>
-          <select
-            id="theme-select"
-            class="input input-sm"
-            value={themeMode()}
-            aria-label={t("action.theme")}
-            onChange={(e) => setThemeMode(e.currentTarget.value as ThemeMode)}
-          >
-            <option value="auto">{t("theme.auto")}</option>
-            <option value="light">{t("theme.light")}</option>
-            <option value="dark">{t("theme.dark")}</option>
-          </select>
-          <label class="muted small" for="lang-select">
-            {t("action.lang")}
-          </label>
-          <select
-            id="lang-select"
-            class="input input-sm"
-            value={locale()}
-            aria-label={t("action.lang")}
-            onChange={(e) => setLocale(e.currentTarget.value === "zh" ? "zh" : "en")}
-          >
-            <option value="zh">中文</option>
-            <option value="en">English</option>
-          </select>
+          <div class="segmented" role="group" aria-label={t("action.theme")}>
+            <For each={THEME_OPTIONS}>
+              {(option) => (
+                <button
+                  type="button"
+                  class="seg-btn"
+                  aria-pressed={themeMode() === option.mode}
+                  aria-label={t(`theme.${option.mode}`)}
+                  title={t(`theme.${option.mode}`)}
+                  onClick={() => setThemeMode(option.mode)}
+                >
+                  <Icon name={option.icon} />
+                </button>
+              )}
+            </For>
+          </div>
+          <div class="segmented segmented-lang" role="group" aria-label={t("action.lang")}>
+            <span class="seg-label" aria-hidden="true">
+              <Icon name="globe" />
+            </span>
+            <button
+              type="button"
+              class="seg-btn seg-btn-text"
+              aria-pressed={locale() === "zh"}
+              title="中文"
+              onClick={() => setLocale("zh")}
+            >
+              中
+            </button>
+            <button
+              type="button"
+              class="seg-btn seg-btn-text"
+              aria-pressed={locale() === "en"}
+              title="English"
+              onClick={() => setLocale("en")}
+            >
+              EN
+            </button>
+          </div>
         </div>
       </header>
 

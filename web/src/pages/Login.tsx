@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { ApiError, authAPI } from "../api";
+import { Icon, Input } from "../components/ui";
 import { t } from "../i18n";
 
 /** Login 是 P6 鉴权开启时的登录表单（design §16.10）。 */
@@ -33,22 +34,37 @@ export default function Login(props: { onLoggedIn: (user: string) => void }) {
         <p class="muted small">{t("login.subtitle")}</p>
         <label class="login-field">
           <span>{t("login.username")}</span>
-          <input class="input" autocomplete="username" value={username()} onInput={(e) => setUsername(e.currentTarget.value)} required />
+          <Input
+            icon="users"
+            autocomplete="username"
+            value={username()}
+            ariaLabel={t("login.username")}
+            onInput={setUsername}
+            required
+          />
         </label>
         <label class="login-field">
           <span>{t("login.password")}</span>
-          <input
-            class="input"
+          <Input
+            icon="lock"
             type="password"
             autocomplete="current-password"
             value={password()}
-            onInput={(e) => setPassword(e.currentTarget.value)}
+            ariaLabel={t("login.password")}
+            onInput={setPassword}
             required
           />
         </label>
         <label class="login-field">
           <span>{t("login.totp")}</span>
-          <input class="input" inputmode="numeric" autocomplete="one-time-code" value={totp()} onInput={(e) => setTotp(e.currentTarget.value)} />
+          <Input
+            icon="key"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            value={totp()}
+            ariaLabel={t("login.totp")}
+            onInput={setTotp}
+          />
         </label>
         {error() && (
           <div class="login-error" role="alert">
@@ -56,6 +72,7 @@ export default function Login(props: { onLoggedIn: (user: string) => void }) {
           </div>
         )}
         <button class="btn btn-primary login-submit" type="submit" disabled={submitting()}>
+          <Icon name="login" />
           {submitting() ? t("login.submitting") : t("login.submit")}
         </button>
       </form>

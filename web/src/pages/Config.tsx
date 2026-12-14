@@ -193,10 +193,10 @@ export default function ConfigPage() {
               <h2>{t("config.runtimeTitle")}</h2>
               <div class="toolbar-inline">
                 <Badge>{t("config.runtimeLive")}</Badge>
-                <Button size="xs" disabled={cacheBusy() === "fakeip"} onClick={() => void flush("fakeip")}>
+                <Button size="xs" icon="trash" disabled={cacheBusy() === "fakeip"} onClick={() => void flush("fakeip")}>
                   {t("config.flushFakeIP")}
                 </Button>
-                <Button size="xs" variant="ghost" disabled={cacheBusy() === "dns"} onClick={() => void flush("dns")}>
+                <Button size="xs" variant="ghost" icon="trash" disabled={cacheBusy() === "dns"} onClick={() => void flush("dns")}>
                   {t("config.flushDNSCache")}
                 </Button>
               </div>
@@ -282,16 +282,16 @@ export default function ConfigPage() {
       </Show>
 
       <div class="config-toolbar">
-        <Button size="sm" disabled={busy()} onClick={() => void validate()}>
+        <Button size="sm" icon="check" disabled={busy()} onClick={() => void validate()}>
           {t("config.validate")}
         </Button>
-        <Button size="sm" disabled={busy()} onClick={() => void makeDiff()}>
+        <Button size="sm" icon="diff" disabled={busy()} onClick={() => void makeDiff()}>
           {t("config.diff")}
         </Button>
-        <Button size="sm" variant="brand" disabled={busy()} onClick={() => apply()}>
+        <Button size="sm" variant="brand" icon="save" disabled={busy()} onClick={() => apply()}>
           {t("config.apply")}
         </Button>
-        <Button size="sm" variant="ghost" disabled={busy()} onClick={reset}>
+        <Button size="sm" variant="ghost" icon="refresh" disabled={busy()} onClick={reset}>
           {t("config.reset")}
         </Button>
       </div>
@@ -354,6 +354,8 @@ export default function ConfigPage() {
       <Dialog
         open={confirming()}
         title={t("config.apply")}
+        icon="save"
+        confirmIcon="save"
         confirmLabel={t("dialog.confirm")}
         cancelLabel={t("dialog.cancel")}
         danger

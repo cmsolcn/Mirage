@@ -103,6 +103,7 @@ export default function RulesPage() {
           <div class="toolbar-inline">
             <Input
               size="sm"
+              icon="search"
               value={query()}
               placeholder={t("rules.searchPlaceholder")}
               ariaLabel={t("rules.searchPlaceholder")}
@@ -172,7 +173,7 @@ export default function RulesPage() {
                 <span class="muted">{provider.rule_count} rules</span>
                 <span class="muted">{provider.updated_at ? fmtTime(Date.parse(provider.updated_at)) : "-"}</span>
                 <span class="provider-actions">
-                  <Button size="xs" disabled={providerBusy() === provider.name} onClick={() => void updateProvider(provider.name)}>
+                  <Button size="xs" icon="refresh" disabled={providerBusy() === provider.name} onClick={() => void updateProvider(provider.name)}>
                     {t("rules.providerUpdate")}
                   </Button>
                 </span>

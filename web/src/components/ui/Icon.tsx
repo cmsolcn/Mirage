@@ -6,7 +6,8 @@ export type IconName =
   | "sun" | "moon" | "globe" | "logout" | "search" | "refresh" | "close" | "play" | "pause"
   | "up" | "down" | "cpu" | "memory" | "clock" | "shield" | "check" | "alert" | "link"
   | "gauge" | "server" | "external" | "trash" | "chevron" | "terminal" | "plus" | "device"
-  | "info" | "chevron-down" | "arrow-up-right" | "filter" | "copy" | "lock" | "users" | "key";
+  | "info" | "chevron-down" | "arrow-up-right" | "filter" | "copy" | "lock" | "users" | "key"
+  | "monitor" | "save" | "diff" | "login";
 
 const PATHS: Record<IconName, JSX.Element> = {
   overview: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>,
@@ -42,6 +43,10 @@ const PATHS: Record<IconName, JSX.Element> = {
   terminal: <><path d="m4 7 5 5-5 5" /><path d="M12 17h8" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   device: <><rect x="4" y="4" width="16" height="12" rx="2" /><path d="M8 20h8" /></>,
+  monitor: <><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>,
+  save: <><path d="M5 3h11l3 3v15H5V3Z" /><path d="M8 3v6h7V3M8 21v-7h8v7" /></>,
+  diff: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /><path d="M10 6.5h4.5A3.5 3.5 0 0 1 18 10v4M14 17.5h-4.5A3.5 3.5 0 0 1 6 14v-4" /></>,
+  login: <><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><path d="m10 17 5-5-5-5M15 12H3" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></>,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "arrow-up-right": <><path d="M7 17 17 7" /><path d="M8 7h9v9" /></>,

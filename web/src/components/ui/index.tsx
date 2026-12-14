@@ -133,7 +133,7 @@ export type { IconName };
  * 视觉规则见 docs/kumo-reference.md §3；均为无依赖的 Solid 组件。
  * ========================================================================== */
 
-/** 文本输入（受控）。 */
+/** 文本输入（受控，可带前置图标）。 */
 export function Input(props: {
   value: string;
   placeholder?: string;
@@ -142,23 +142,37 @@ export function Input(props: {
   invalid?: boolean;
   disabled?: boolean;
   ariaLabel?: string;
+  icon?: IconName;
+  autocomplete?: string;
+  inputmode?: "text" | "numeric" | "decimal" | "tel" | "url" | "email" | "search" | "none";
+  required?: boolean;
   onInput?: (value: string) => void;
   onEnter?: () => void;
 }) {
   return (
-    <input
-      type={props.type ?? "text"}
-      class={`input${props.size === "sm" ? " input-sm" : ""}`}
-      value={props.value}
-      placeholder={props.placeholder}
-      disabled={props.disabled}
-      aria-label={props.ariaLabel ?? props.placeholder}
-      aria-invalid={props.invalid ? "true" : undefined}
-      onInput={(e) => props.onInput?.(e.currentTarget.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") props.onEnter?.();
-      }}
-    />
+    <span class="input-wrap">
+      <Show when={props.icon}>
+        <span class="input-icon" aria-hidden="true">
+          <Icon name={props.icon!} size={14} />
+        </span>
+      </Show>
+      <input
+        type={props.type ?? "text"}
+        class={`input${props.size === "sm" ? " input-sm" : ""}`}
+        autocomplete={props.autocomplete}
+        inputmode={props.inputmode}
+        required={props.required}
+        value={props.value}
+        placeholder={props.placeholder}
+        disabled={props.disabled}
+        aria-label={props.ariaLabel ?? props.placeholder}
+        aria-invalid={props.invalid ? "true" : undefined}
+        onInput={(e) => props.onInput?.(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") props.onEnter?.();
+        }}
+      />
+    </span>
   );
 }
 
@@ -223,9 +237,12 @@ export function Dialog(props: {
   open: boolean;
   title: string;
   subtitle?: string;
+  icon?: IconName;
   children?: JSX.Element;
   confirmLabel?: string;
   cancelLabel?: string;
+  confirmIcon?: IconName;
+  cancelIcon?: IconName;
   closeLabel?: string;
   danger?: boolean;
   busy?: boolean;
@@ -288,10 +305,17 @@ export function Dialog(props: {
         >
           <header class="dialog-head">
             <div class="dialog-heading">
-              <h3 id={titleId}>{props.title}</h3>
-              <Show when={props.subtitle}>
-                <p class="dialog-sub">{props.subtitle}</p>
+              <Show when={props.icon}>
+                <span class="dialog-icon" aria-hidden="true">
+                  <Icon name={props.icon!} size={16} />
+                </span>
               </Show>
+              <div>
+                <h3 id={titleId}>{props.title}</h3>
+                <Show when={props.subtitle}>
+                  <p class="dialog-sub">{props.subtitle}</p>
+                </Show>
+              </div>
             </div>
             <button
               type="button"
@@ -305,11 +329,17 @@ export function Dialog(props: {
           <div class="dialog-body">{props.children}</div>
           <footer class="dialog-actions">
             <Show when={!props.hideCancel}>
-              <Button variant="ghost" size="sm" onClick={props.onCancel}>
+              <Button variant="ghost" size="sm" icon={props.cancelIcon} onClick={props.onCancel}>
                 {props.cancelLabel ?? "取消"}
               </Button>
             </Show>
-            <Button variant={props.danger ? "danger" : "brand"} size="sm" disabled={props.busy} onClick={props.onConfirm}>
+            <Button
+              variant={props.danger ? "danger" : "brand"}
+              size="sm"
+              icon={props.confirmIcon}
+              disabled={props.busy}
+              onClick={props.onConfirm}
+            >
               {props.confirmLabel ?? "确定"}
             </Button>
           </footer>
@@ -385,7 +415,14 @@ export function toast(message: string, tone: ToastTone = "default") {
 export function ToastHost() {
   return (
     <div class="toast-stack" aria-live="polite">
-      <For each={toasts()}>{(item) => <div class={`toast ${item.tone}`}>{item.message}</div>}</For>
+      <For each={toasts()}>
+        {(item) => (
+          <div class={`toast ${item.tone}`}>
+            <Icon name={item.tone === "ok" ? "check" : item.tone === "danger" ? "alert" : "info"} size={15} />
+            <span>{item.message}</span>
+          </div>
+        )}
+      </For>
     </div>
   );
 }
