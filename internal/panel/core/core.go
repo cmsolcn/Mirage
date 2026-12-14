@@ -238,3 +238,31 @@ type TagReader interface {
 	// TagStats 返回按 kind+tag 聚合的累计流量。
 	TagStats(ctx context.Context) ([]TagStat, error)
 }
+
+// DNSAnswer 是 DNS 查询返回的一条记录（P14）。
+type DNSAnswer struct {
+	// Name 是记录所属域名（带尾点）。
+	Name string `json:"name"`
+	// Type 是记录类型（A/AAAA/CNAME/...）。
+	Type string `json:"type"`
+	// TTL 是缓存秒数。
+	TTL int `json:"ttl"`
+	// Data 是记录值。
+	Data string `json:"data"`
+}
+
+// DNSResult 是一次经内核 DNS 的查询测试结果（P14）。
+type DNSResult struct {
+	// Status 是 DNS 响应码数值（0=NOERROR）。
+	Status int `json:"status"`
+	// RCode 是状态码文本（NOERROR/NXDOMAIN/SERVFAIL/...）。
+	RCode string `json:"rcode"`
+	// Answers 是答案记录（可能为空）。
+	Answers []DNSAnswer `json:"answers"`
+}
+
+// DNSTester 是经内核 DNS 模块做只读查询测试的可选能力（mihomo 实现；Xray 不实现）。
+type DNSTester interface {
+	// DNSQuery 经内核 DNS 解析 name（qtype 为 A/AAAA/...）。
+	DNSQuery(ctx context.Context, name, qtype string) (*DNSResult, error)
+}

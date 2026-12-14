@@ -1,6 +1,6 @@
-import { createSignal, For, onCleanup, onMount } from "solid-js";
-import { api, authAPI, type Meta, type PanelInfo } from "../api";
-import { Button, Dialog, Icon, toast } from "../components/ui";
+import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { api, authAPI, type DNSResult, type Meta, type PanelInfo } from "../api";
+import { Badge, Button, Dialog, Icon, Input, Select, toast } from "../components/ui";
 import { fmtUptime } from "../format";
 import { locale, setLocale, t } from "../i18n";
 import { setThemeMode, themeMode, type ThemeMode } from "../theme";
@@ -11,12 +11,22 @@ const THEME_OPTIONS: { value: ThemeMode; icon: "monitor" | "sun" | "moon"; label
   { value: "dark", icon: "moon", label: "settings.theme.dark" },
 ];
 
-/** 设置页：外观与语言、备份与恢复（P12 迁移）、关于（P13）。 */
+/** DNS 查询测试支持的记录类型（P14，与后端白名单一致）。 */
+const DNS_TYPES = ["A", "AAAA", "CNAME", "MX", "NS", "PTR", "TXT", "SRV", "HTTPS", "SVCB", "CAA"];
+
+/** 设置页：外观与语言、网络工具（DNS 查询测试）、备份与恢复（P12 迁移）、关于（P13）。 */
 export default function SettingsPage() {
   const [panel, setPanel] = createSignal<PanelInfo | null>(null);
   const [meta, setMeta] = createSignal<Meta | null>(null);
   const [user, setUser] = createSignal("");
   const [now, setNow] = createSignal(Date.now());
+  // DNS 查询测试（P14）
+  const [dnsName, setDnsName] = createSignal("");
+  const [dnsType, setDnsType] = createSignal("A");
+  const [dnsBusy, setDnsBusy] = createSignal(false);
+  const [dnsResult, setDnsResult] = createSignal<DNSResult | null>(null);
+  const [dnsError, setDnsError] = createSignal("");
+  const isXray = () => meta()?.kind === "xray";
   // 备份与恢复（P12，原配置页迁移至此）
   const [bundle, setBundle] = createSignal<unknown | null>(null);
   const [bundleName, setBundleName] = createSignal("");
@@ -83,6 +93,31 @@ export default function SettingsPage() {
       toast(String(err), "danger");
     } finally {
       setImporting(false);
+    }
+  };
+
+  const rcodeTone = (rcode: string): "ok" | "neutral" | "danger" => {
+    if (rcode === "NOERROR") return "ok";
+    if (rcode === "NXDOMAIN") return "neutral";
+    return "danger";
+  };
+
+  const runDNS = async () => {
+    const name = dnsName().trim();
+    if (!name) {
+      setDnsError(t("settings.dns.emptyName"));
+      setDnsResult(null);
+      return;
+    }
+    setDnsBusy(true);
+    setDnsError("");
+    try {
+      setDnsResult(await api.dnsQuery(name, dnsType()));
+    } catch (err) {
+      setDnsResult(null);
+      setDnsError(`${t("settings.dns.error")}：${String(err)}`);
+    } finally {
+      setDnsBusy(false);
     }
   };
 
@@ -153,6 +188,87 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="settings-tools-title">
+        <div class="panel-head">
+          <h2 id="settings-tools-title">{t("settings.tools")}</h2>
+        </div>
+        <p class="card-subline settings-hint">{t("settings.toolsHint")}</p>
+        <div class="dns-form">
+          <span class="settings-label dns-label">{t("settings.dns.title")}</span>
+          <Show
+            when={!isXray()}
+            fallback={<p class="settings-note dns-xray">{t("settings.dns.xray")}</p>}
+          >
+            <div class="dns-controls">
+              <Input
+                value={dnsName()}
+                placeholder={t("settings.dns.namePlaceholder")}
+                icon="search"
+                disabled={dnsBusy()}
+                ariaLabel={t("settings.dns.name")}
+                onInput={setDnsName}
+                onEnter={() => void runDNS()}
+              />
+              <Select
+                value={dnsType()}
+                options={DNS_TYPES.map((ty) => ({ value: ty, label: ty }))}
+                disabled={dnsBusy()}
+                ariaLabel={t("settings.dns.type")}
+                onChange={setDnsType}
+              />
+              <Button icon="search" size="sm" disabled={dnsBusy()} onClick={() => void runDNS()}>
+                {dnsBusy() ? t("settings.dns.querying") : t("settings.dns.query")}
+              </Button>
+            </div>
+            <p class="settings-hint dns-hint">{t("settings.dns.hint")}</p>
+            <Show when={dnsError()}>
+              <div class="error-banner dns-error" role="alert">{dnsError()}</div>
+            </Show>
+            <Show when={dnsResult()}>
+              {(res) => (
+                <div class="dns-result">
+                  <div class="dns-result-head">
+                    <span class="mono">{res().name}</span>
+                    <Badge tone="neutral">{res().type}</Badge>
+                    <span class="muted small">{t("settings.dns.rcode")}</span>
+                    <Badge tone={rcodeTone(res().rcode)}>{res().rcode}</Badge>
+                  </div>
+                  <Show
+                    when={res().answers.length > 0}
+                    fallback={<p class="empty dns-empty">{t("settings.dns.empty")}</p>}
+                  >
+                    <div class="table-wrap">
+                      <table class="data-table dns-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">{t("settings.dns.colType")}</th>
+                            <th scope="col">{t("settings.dns.colName")}</th>
+                            <th scope="col">{t("settings.dns.colTTL")}</th>
+                            <th scope="col">{t("settings.dns.colData")}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <For each={res().answers}>
+                            {(ans) => (
+                              <tr>
+                                <td><Badge tone="neutral">{ans.type}</Badge></td>
+                                <td class="mono">{ans.name}</td>
+                                <td class="num">{ans.ttl}s</td>
+                                <td class="mono dns-data">{ans.data}</td>
+                              </tr>
+                            )}
+                          </For>
+                        </tbody>
+                      </table>
+                    </div>
+                  </Show>
+                </div>
+              )}
+            </Show>
+          </Show>
         </div>
       </section>
 

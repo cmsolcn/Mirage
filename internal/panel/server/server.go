@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/rules", s.handleRules)
 	mux.HandleFunc("GET /api/v1/config", s.handleConfig)
 	mux.HandleFunc("GET /api/v1/logs", s.handleLogs)
+	mux.HandleFunc("GET /api/v1/dns/query", s.handleDNSQuery)
 	mux.HandleFunc("GET /api/v1/xray/tags", s.handleXrayTags)
 	mux.HandleFunc("GET /api/v1/events", s.handleEvents)
 
@@ -486,9 +487,14 @@ func (s *Server) handlePanel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
+// errBadRequest 是请求参数类错误哨兵（映射 400）。
+var errBadRequest = errors.New("请求参数错误")
+
 func (s *Server) writeError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
+	case errors.Is(err, errBadRequest):
+		status = http.StatusBadRequest
 	case errors.Is(err, core.ErrUnsupported):
 		status = http.StatusNotImplemented
 	case errors.Is(err, profiles.ErrNotFound):

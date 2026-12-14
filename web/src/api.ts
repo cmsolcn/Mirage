@@ -254,6 +254,21 @@ export interface PanelInfo {
   totp_enabled: boolean;
 }
 
+export interface DNSAnswer {
+  name: string;
+  type: string;
+  ttl: number;
+  data: string;
+}
+
+export interface DNSResult {
+  name: string;
+  type: string;
+  rcode: string;
+  status: number;
+  answers: DNSAnswer[];
+}
+
 export const api = {
   meta: () => getJSON<Meta>("/api/v1/meta"),
   overview: () => getJSON<Overview>("/api/v1/overview"),
@@ -334,6 +349,8 @@ export const api = {
   profileSubscriptionURL: (id: string) => `/api/v1/profiles/${encodeURIComponent(id)}/subscription`,
 
   panelInfo: () => getJSON<PanelInfo>("/api/v1/panel"),
+  dnsQuery: (name: string, type: string) =>
+    getJSON<DNSResult>(`/api/v1/dns/query?name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`),
   configHistory: (limit = 20) =>
     getJSON<{ history: AuditEntry[] }>(`/api/v1/config/history?limit=${limit}`).then((r) => r.history),
 };

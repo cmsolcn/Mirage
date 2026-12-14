@@ -2510,3 +2510,20 @@ select.input {
   .settings-note{padding:0 12px 12px}
   .option-card{height:36px}
 }
+
+/* P14 设置页网络工具：DNS 查询测试 */
+.dns-form{padding:10px 16px 14px;display:flex;flex-direction:column;gap:8px}
+.dns-label{font-size:12.5px}
+.dns-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dns-controls .input-wrap{flex:1;min-width:200px;max-width:440px}
+.dns-controls .input-wrap .input{width:100%}
+.dns-controls select.input{min-width:100px;width:auto}
+.dns-hint{padding:0;margin:0;white-space:normal;max-width:none}
+.dns-xray{padding:0;margin:0}
+.dns-error{margin:2px 0 0}
+.dns-result{display:flex;flex-direction:column;gap:10px;margin-top:2px}
+.dns-result-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dns-empty{margin:0;padding:6px 0}
+.dns-table td,.dns-table th{padding-top:7px;padding-bottom:7px}
+.dns-data{word-break:break-all}
+@media (max-width:720px){.dns-form{padding:8px 12px 12px}}

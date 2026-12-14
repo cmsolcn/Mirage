@@ -355,3 +355,12 @@
 **截图**：`docs/screenshots/p13/settings.png`、`settings-import.png`。
 
 **顺带修复**：Xray 模式切换「订阅」/「设置」会被 effect 重置回总览 → 允许列表加入 `subscriptions`/`settings`；移除旧 `.app-header` 的 `backdrop-filter`（避免无 GPU 环境下的重绘伪影）；日志页工具栏换行修正。
+
+## 18. 设置页 · 网络工具：DNS 查询测试（P14，2026-12-14）
+
+- **入口**：设置页新增「网络工具」卡片（位于「外观与语言」与「备份与恢复」之间），只读诊断，不改变内核状态。
+- **交互**：域名输入（`Input`，前置 search 图标，回车即查询）+ 记录类型 `Select`（A/AAAA/CNAME/MX/NS/PTR/TXT/SRV/HTTPS/SVCB/CAA）+「查询」按钮（busy 时禁用并显示"查询中…"）。查询结果区展示：域名、类型、RCode 徽标（NOERROR=绿、NXDOMAIN=中性、其余=红）与答案表格（类型 Badge / 名称 / TTL / 值，等宽字体、长值可换行）；无答案显示"无答案记录"；错误以 `error-banner` 展示。
+- **Xray 降级**：`meta.kind === "xray"` 时隐藏表单，显示「当前内核为 Xray，不支持 DNS 查询测试（该能力仅 mihomo 提供）」。
+- **数据来源**：`GET /api/v1/dns/query?name=&type=` → 经内核 DNS 模块（mihomo `/dns/query`）解析，返回 `{name,type,rcode,status,answers:[{name,type,ttl,data}]}`；参数非法 400、不支持 501、上游失败 500（设计见 design §16.14）。
+- **预算/验证**：`make web-check` JS 68.6KB / CSS 12.1KB gzip（上限 120/15）；`make check` 全绿；vitest 16 passed；mock 面板实测 `example.com A` 返回 2 条记录、`nxdomain.invalid` 返回 NXDOMAIN、非法类型/域名 400。
+- **截图**：`docs/screenshots/p14/dns-card.png`（DNS 卡片，含结果）、`docs/screenshots/p14/settings-dns.png`（设置页全貌）。

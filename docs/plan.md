@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 进入阶段二并完成 P0–P13**：统一项目重构（面板 + 同步器），**v0.2.0 已发布（tag 已推送）**；真机验收/24h soak 作为发布后验证回填 · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 进入阶段二并完成 P0–P14**：统一项目重构（面板 + 同步器），**v0.2.0 已发布（tag 已推送）**；真机验收/24h soak 作为发布后验证回填 · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -923,3 +923,16 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 | 验收 | `go test ./internal/panel/server -run TestPanelInfo`、`make check`、vitest 16 passed、`make web-check` JS 67.1KB/CSS 12.0KB（上限 120/15）；mock 截图 `docs/screenshots/p13/`；生产 0.2.12-dev 部署验证 |
 | 风险 | 设置页仅做展示/偏好；配置写操作仍在配置页且走 D15 安全下发；`/api/v1/panel` 不泄露密钥（仅版本/commit/时间/布尔） |
 | 边界 | 不做多用户偏好/服务端持久化 UI 偏好（localStorage）；运行时 PATCH 仍属配置页 |
+
+### 11.12 P14 DNS 查询测试（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | 设置页「网络工具」：DNS 查询测试（域名 + 类型 → 经内核 DNS 解析，展示 RCode 与答案表）；`GET /api/v1/dns/query`；`core.DNSTester` 可选能力（mihomo 实现，Xray 501 降级） |
+| 验收 | `go test ./internal/panel/...` 全绿（adapter/mock/server 新增用例）；`tsc`/`npm run build`；`make check`；`make web-check` 预算不超；mock 截图 `docs/screenshots/p14/`；生产实测 `example.com` A 记录返回 |
+| 风险 | 仅读操作；查询经内核 DNS（受当前 fake-ip/nameserver/fallback 配置影响，属预期）；Xray 无该 API → 501 + 前端提示；不记录查询内容 |
+| 边界 | 不提供自定义 DNS 服务器参数、不做 DoH/DoT 直连测试、不改变内核状态；仅 A/AAAA/常见记录类型白名单 |
+
+### 11.13 MetaCubeXD 功能对照
+
+详见 [`docs/panel-parity.md`](panel-parity.md)：托管面板能力逐项对照（流量/代理/连接/规则/日志/主题/语言/移动端）、Profile/配置编辑器、DNS、内核管理、备份与 Xray 独有能力的实现状态与取舍说明。

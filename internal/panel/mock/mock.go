@@ -3,6 +3,7 @@ package mock
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -509,6 +510,53 @@ func (c *Core) UpdateRuleProvider(_ context.Context, name string) error {
 // Close 实现 core.Core。
 func (c *Core) Close() error { return nil }
 
+// mockDNSRecords 是 mock 内核的内置 DNS 记录（P14）：name → qtype → data。
+var mockDNSRecords = map[string]map[string][]string{
+	"example.com":      {"A": {"203.0.113.10", "203.0.113.11"}, "AAAA": {"2001:db8::10"}, "MX": {"10 mail.example.com."}, "NS": {"ns1.example.com."}, "TXT": {`"v=spf1 -all"`}},
+	"www.example.com":  {"CNAME": {"example.com."}},
+	"mail.example.com": {"A": {"203.0.113.25"}},
+	"github.com":       {"A": {"140.82.112.3"}},
+	"ipv6.example.com": {"AAAA": {"2001:db8::1"}},
+}
+
+// mockDNSAllowed 是 mock 支持的查询类型。
+var mockDNSAllowed = map[string]bool{
+	"A": true, "AAAA": true, "CNAME": true, "MX": true, "NS": true, "PTR": true,
+	"TXT": true, "SRV": true, "HTTPS": true, "SVCB": true, "CAA": true,
+}
+
+// DNSQuery 实现 core.DNSTester：确定性内置回答（P14）。
+func (c *Core) DNSQuery(ctx context.Context, name, qtype string) (*core.DNSResult, error) {
+	qtype = strings.ToUpper(strings.TrimSpace(qtype))
+	if qtype == "" {
+		qtype = "A"
+	}
+	if !mockDNSAllowed[qtype] {
+		return nil, fmt.Errorf("不支持的查询类型 %q", qtype)
+	}
+	n := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+	if n == "" {
+		return nil, errors.New("域名为空")
+	}
+	res := &core.DNSResult{Status: 0, RCode: "NOERROR", Answers: []core.DNSAnswer{}}
+	if n == "nxdomain.invalid" {
+		res.Status = 3
+		res.RCode = "NXDOMAIN"
+		return res, nil
+	}
+	records, known := mockDNSRecords[n]
+	if !known {
+		if qtype == "A" {
+			res.Answers = append(res.Answers, core.DNSAnswer{Name: n + ".", Type: "A", TTL: 60, Data: "203.0.113.1"})
+		}
+		return res, nil
+	}
+	for _, data := range records[qtype] {
+		res.Answers = append(res.Answers, core.DNSAnswer{Name: n + ".", Type: qtype, TTL: 300, Data: data})
+	}
+	return res, nil
+}
+
 // 编译期断言：mock 实现完整 Core + P2 控制能力。
 var (
 	_ core.Core                 = (*Core)(nil)
@@ -516,6 +564,7 @@ var (
 	_ core.ProviderReader       = (*Core)(nil)
 	_ core.ProviderDetailReader = (*Core)(nil)
 	_ core.RuleProviderReader   = (*Core)(nil)
+	_ core.DNSTester            = (*Core)(nil)
 )
 
 // sortedKeys 便于确定性输出（当前未使用，保留给后续扩展）。

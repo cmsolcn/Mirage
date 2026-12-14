@@ -1208,3 +1208,16 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
   - Xray 模式允许 `settings` 与 `subscriptions` 标签（此前会被重置回总览，本次一并修复）。
 - **测试**：`server/panel_test.go`（字段解析、默认 StartedAt 回退、鉴权/TOTP 布尔）；`make check` 全绿；vitest 16 passed；`make web-check` JS 67.1KB / CSS 12.0KB（gzip，上限 120/15）。
 - **截图**：`docs/screenshots/p13/settings.png`、`settings-import.png`。
+
+### 16.14 DNS 查询测试（P14，2026-12-14）
+
+- **定位**：只读诊断能力——通过内核 DNS 模块发起一次查询（不是系统解析），用于验证 fake-ip/nameserver/fallback 等配置是否按预期工作；入口在「设置 → 网络工具」，不改变任何内核状态。
+- **后端**：
+  - `core` 新增 `DNSAnswer{name, type, ttl, data}`、`DNSResult{status, rcode, answers}` 与可选能力接口 `DNSTester{ DNSQuery(ctx, name, qtype string) (*DNSResult, error) }`（与 `TagReader`/`Controller` 同一能力探测模式）。
+  - mihomo adapter 调 `GET /dns/query?name=<name>&type=<qtype>`（v1.19.34 实测可用，响应 `{Status, Answer[{name,type,TTL,data}], Question, AD, RA, RD, TC}`）；DNS 记录类型数字映射：1→A、28→AAAA、5→CNAME、2→NS、12→PTR、15→MX、16→TXT、6→SOA、33→SRV、64→SVCB、65→HTTPS、257→CAA，未知→`TYPE<n>`；RCode 映射：0→NOERROR、1→FORMERR、2→SERVFAIL、3→NXDOMAIN、4→NOTIMP、5→REFUSED，其他→`RCODE<n>`。支持查询类型白名单：`A, AAAA, CNAME, MX, NS, PTR, TXT, SRV, HTTPS, SVCB, CAA`（不暴露 ANY）。
+  - 输入校验：`name` 去空白后 1–253 字符，仅允许字母/数字/`-`/`.`/`_`（IDN 需先转 punycode，面板不代转）；`type` 默认 `A`。上游返回非 200 → 可读错误（500，含状态码与脱敏摘要）。
+- **API**（需鉴权）：`GET /api/v1/dns/query?name=&type=` → 200 `{name, type, rcode, status, answers}`；参数非法 400；内核不支持（Xray / 未实现 `DNSTester`）501；上游失败 500。`Cache-Control: no-store`，查询内容不写日志。
+- **mock**：确定性内置回答（`example.com` → A `203.0.113.10`、`203.0.113.11`；`github.com` → `140.82.112.3`；`ipv6.example.com` → AAAA `2001:db8::1`；`nxdomain.invalid` → NXDOMAIN；其它 → `203.0.113.1`）。
+- **前端**：设置页新增「网络工具」卡片（DNS 查询测试）：域名输入 + 类型 Select + 查询按钮；结果区展示 RCode 徽标（NOERROR=ok、NXDOMAIN=neutral、其余=danger）与答案表格（类型/名称/TTL/值），空结果显示提示；Xray 模式显示「当前内核不支持 DNS 查询测试」并隐藏表单；回车即查询，按钮带 search 图标与忙碌态。
+- **边界**：只读；不提供自定义 DNS 服务器/代理参数；不经面板自身解析（必须经内核）；鉴权沿用 P6；不改变预算（JS 增量 < 3KB gzip）。
+- **测试**：adapter（fake mihomo `/dns/query`、类型/状态映射、非 200、坏响应）；mock；server（200/400 非法 name/非法 type/501/上游错误）；i18n key 对齐由既有测试保证。
