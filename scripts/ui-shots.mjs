@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+// 通过 Chrome DevTools Protocol 对 mirave serve 面板截图并测量浏览器 JS 堆。
+// 用法：先启动 chromium --headless --remote-debugging-port=9333 --user-data-dir=...，
+// 再运行：node scripts/ui-shots.mjs <panel-url> <out-dir> [宽] [高]
+// 示例：node scripts/ui-shots.mjs http://127.0.0.1:18099 docs/screenshots 1440 1000
+import fs from "node:fs";
+import path from "node:path";
+
+const HOST = process.env.CDP_HOST || "http://127.0.0.1:9333";
+const [, , panelURL, outDir, widthArg, heightArg] = process.argv;
+if (!panelURL || !outDir) {
+  console.error("usage: node scripts/ui-shots.mjs <panel-url> <out-dir> [width] [height]");
+  process.exit(64);
+}
+const width = Number(widthArg || 1440);
+const height = Number(heightArg || 1000);
+fs.mkdirSync(outDir, { recursive: true });
+
+const version = await (await fetch(`${HOST}/json/version`)).json();
+const ws = new WebSocket(version.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  ws.onopen = resolve;
+  ws.onerror = reject;
+});
+let seq = 0;
+const pending = new Map();
+ws.onmessage = (ev) => {
+  const msg = JSON.parse(ev.data);
+  if (msg.id && pending.has(msg.id)) {
+    pending.get(msg.id)(msg);
+    pending.delete(msg.id);
+  }
+};
+const send = (method, params = {}, sessionId) =>
+  new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, (msg) =>
+      msg.error ? reject(new Error(`${method}: ${JSON.stringify(msg.error)}`)) : resolve(msg.result)
+    );
+    ws.send(JSON.stringify({ id, method, params, sessionId }));
+  });
+
+const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+await send("Page.enable", {}, sessionId);
+await send("Runtime.enable", {}, sessionId);
+await send(
+  "Emulation.setDeviceMetricsOverride",
+  { width, height, deviceScaleFactor: 1, mobile: false },
+  sessionId
+);
+await send("Page.navigate", { url: panelURL }, sessionId);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await sleep(4000);
+
+const evalValue = async (expression) => {
+  const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
+  if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
+  return r.result?.value;
+};
+const shoot = async (name) => {
+  const heap = await send("Runtime.getHeapUsage", {}, sessionId);
+  const shot = await send("Page.captureScreenshot", { format: "png", fromSurface: true }, sessionId);
+  const file = path.join(outDir, name);
+  fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
+  const rows = await evalValue("document.querySelectorAll('tbody tr').length");
+  console.log(`${file}: ${(heap.usedSize / 1024).toFixed(0)} KiB JS heap, ${rows} rendered rows`);
+};
+await shoot("panel-overview.png");
+
+const img = await evalValue(
+  "JSON.stringify([...document.querySelectorAll('[role=tab]')].map(b => b.textContent.trim()))"
+);
+console.log("tabs:", img);
+const tabs = { connections: "Connections", traffic: "Traffic", proxies: "Proxies", logs: "Logs", config: "Config" };
+for (const [file, label] of Object.entries(tabs)) {
+  const ok = await evalValue(`(() => {
+    const b = [...document.querySelectorAll('[role=tab]')].find(x => x.textContent.trim() === ${JSON.stringify(label)});
+    if (!b) return false; b.click(); return true;
+  })()`);
+  if (!ok) continue;
+  await sleep(1500);
+  await shoot(`panel-${file}.png`);
+}
+await send("Target.closeTarget", { targetId });
+ws.close();

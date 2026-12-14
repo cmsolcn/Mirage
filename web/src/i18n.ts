@@ -35,7 +35,7 @@ const DICT: Record<Locale, Record<string, string>> = {
     "skip.content": "跳到主要内容",
     "notice.xray":
       "Xray 模式：当前展示流量与内存统计（gRPC StatsService）。连接列表、代理/规则、配置下发受 Xray API 限制，处于降级状态（design §16.6）。",
-    "footer.budget": "Mirage 面板 P5 · SSE 单条上游流 · 预算：JS gzip ≤ 120KB / 浏览堆 ≤ 25MB@500 连接",
+    "footer.budget": "Mirage 面板 · SSE 单条上游流 · 预算：JS gzip ≤ 120KB / 浏览堆 ≤ 25MB@500 连接",
     "overview.upRate": "上传速率",
     "overview.downRate": "下载速率",
     "overview.upTotal": "上传总量",
@@ -153,7 +153,7 @@ const DICT: Record<Locale, Record<string, string>> = {
     "skip.content": "Skip to content",
     "notice.xray":
       "Xray mode: showing traffic and memory statistics (gRPC StatsService). Connections, proxies, rules and config apply are limited by the Xray API and shown in degraded mode (design §16.6).",
-    "footer.budget": "Mirage panel P5 · single upstream SSE stream · budget: JS gzip ≤ 120KB / heap ≤ 25MB @500 connections",
+    "footer.budget": "Mirage panel · single upstream SSE stream · budget: JS gzip ≤ 120KB / heap ≤ 25MB @500 connections",
     "overview.upRate": "Upload rate",
     "overview.downRate": "Download rate",
     "overview.upTotal": "Upload total",

@@ -85,6 +85,13 @@ function timeFmt(): Intl.DateTimeFormat {
   });
 }
 
+// fmtClock 表格用的短时间（HH:MM:SS，按当前 locale 与 Asia/Shanghai）。
+export function fmtClock(ts: string | number | Date): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleTimeString(locale() === "zh" ? "zh-CN" : "en-GB", { hour12: false, timeZone: "Asia/Shanghai" });
+}
+
 /** 绝对时间（Asia/Shanghai）。 */
 export function fmtTime(iso: string | number | Date): string {
   if (!iso) return "-";

@@ -38,7 +38,8 @@ export default function UPlotChart(props: { data: TrafficPoint[]; height?: numbe
           { label: "下载", stroke: "#60a5fa", width: 2, value: (_u, v) => (v == null ? "-" : fmtRate(v)) },
         ],
         scales: {
-          x: { time: true },
+          // 固定 2 分钟窗口：避免数据点很少时自动缩放出现重复的秒级刻度标签。
+          x: { time: true, range: () => [Date.now() / 1000 - 120, Date.now() / 1000] },
           y: { range: (_u, _min, max) => [0, Math.max(max, 1024)] },
         },
         axes: [

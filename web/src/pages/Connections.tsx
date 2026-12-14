@@ -1,7 +1,7 @@
 import { createMemo, createSignal, Show } from "solid-js";
 import { api } from "../api";
 import { t } from "../i18n";
-import { fmtAge, fmtTime, ruleZh } from "../format";
+import { fmtAge, fmtClock, ruleZh } from "../format";
 import { virtualRange } from "../virtual";
 import type { Connection } from "../api";
 
@@ -121,7 +121,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
             <div style={`transform: translateY(${range().offsetY}px)`}>
               {rows().map((c) => (
                 <div class="vt-row" style={`height: ${ROW_HEIGHT}px`} title={`${c.id} ${c.type ?? ""}`}>
-                  <span class="muted">{fmtTime(c.start)}</span>
+                  <span class="muted">{fmtClock(c.start)}</span>
                   <span class="ellipsis">{c.host || c.sniff_host || "-"}</span>
                   <span class="ellipsis">
                     {ruleZh(c.rule ?? "", c.rule_payload)}
