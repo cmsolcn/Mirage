@@ -38,7 +38,11 @@ func (s *Server) recordAudit(r *http.Request, action, target string, err error, 
 // handleAuditActions 返回最近写操作审计：GET /api/v1/audit/actions?limit=50。
 func (s *Server) handleAuditActions(w http.ResponseWriter, r *http.Request) {
 	limit := queryInt(r, "limit", 50, audit.RingSize)
-	writeJSON(w, http.StatusOK, map[string]any{"actions": s.audit.Recent(limit)})
+	actions := s.audit.Recent(limit)
+	if actions == nil {
+		actions = []audit.Entry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"actions": actions})
 }
 
 // ruleDisabledDetail 生成规则禁用审计摘要（按索引排序，形如 "0=true,1=false"）。

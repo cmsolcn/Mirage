@@ -114,7 +114,7 @@ func (l *Log) Recent(limit int) []Entry {
 	defer l.mu.Unlock()
 	ring := l.ring
 	if len(ring) == 0 {
-		return nil
+		return []Entry{}
 	}
 	start := len(ring) - limit
 	if start < 0 {

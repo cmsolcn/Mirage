@@ -389,8 +389,10 @@ export const api = {
   duplicateProfile: (id: string) =>
     request<ProfileDetail>("POST", `/api/v1/profiles/${encodeURIComponent(id)}/duplicate`),
   profilesExportAllURL: (format: "yaml" | "json") => `/api/v1/profiles/export?format=${format}`,
-  auditActions: async (limit = 50) =>
-    (await getJSON<{ actions: AuditAction[] }>(`/api/v1/audit/actions?limit=${limit}`)).actions,
+  auditActions: async (limit = 50) => {
+    const data = await getJSON<{ actions: AuditAction[] | null }>(`/api/v1/audit/actions?limit=${limit}`);
+    return data.actions ?? [];
+  },
 
   panelInfo: () => getJSON<PanelInfo>("/api/v1/panel"),
   syncStatus: () => getJSON<SyncReport>("/api/v1/sync"),
