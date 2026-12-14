@@ -1,4 +1,3 @@
-import { ToastHost } from "./components/ui";
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   api,
@@ -18,7 +17,9 @@ import {
 } from "./api";
 import { initLocale, locale, setLocale, t } from "./i18n";
 import { initTheme, setThemeMode, themeMode, type ThemeMode } from "./theme";
-import { Icon, type IconName } from "./components/ui";
+import { readHashTab } from "./persist";
+import { setUnsaved, unsaved } from "./guard";
+import { Dialog, Icon, ToastHost, type IconName } from "./components/ui";
 import OverviewPage from "./pages/Overview";
 import ConnectionsPage from "./pages/Connections";
 import TrafficPage from "./pages/Traffic";
@@ -50,6 +51,8 @@ const TABS: { id: Tab; key: string; icon: IconName }[] = [
   { id: "settings", key: "tab.settings", icon: "settings" },
 ];
 
+const TAB_IDS = TABS.map((item) => item.id);
+
 const MAX_POINTS = 300;
 const MAX_MEMORY = 300;
 const MAX_PEAKS = 300;
@@ -61,7 +64,10 @@ interface ConnPeak {
 }
 
 function Panel(props: { user: string; onLogout: () => void }) {
-  const [tab, setTab] = createSignal<Tab>("overview");
+  const [tab, setTab] = createSignal<Tab>(
+    readHashTab(typeof window === "undefined" ? "" : window.location.hash, TAB_IDS, "overview"),
+  );
+  const [pendingTab, setPendingTab] = createSignal<Tab | null>(null);
   const [meta, setMeta] = createSignal<Meta | null>(null);
   const [overview, setOverview] = createSignal<Overview | null>(null);
   const [points, setPoints] = createSignal<TrafficPoint[]>([]);
@@ -88,9 +94,36 @@ function Panel(props: { user: string; onLogout: () => void }) {
         )
       : TABS;
 
+  const syncHash = (next: Tab) => {
+    if (typeof window === "undefined") return;
+    const target = `#/${next}`;
+    if (window.location.hash !== target) window.history.replaceState(null, "", target);
+  };
+
+  /** O3 交互：切换 tab；配置页有未保存修改时先弹确认（guard.unsaved）。 */
+  const requestTab = (next: Tab) => {
+    if (next === tab()) return;
+    if (unsaved()) {
+      setPendingTab(next);
+      return;
+    }
+    setTab(next);
+    syncHash(next);
+  };
+
+  const leaveTab = () => {
+    const next = pendingTab();
+    setPendingTab(null);
+    if (!next) return;
+    setUnsaved(false);
+    setTab(next);
+    syncHash(next);
+  };
+
   createEffect(() => {
     if (isXray() && !["overview", "traffic", "subscriptions", "config", "settings"].includes(tab())) {
       setTab("overview");
+      syncHash("overview");
     }
   });
 
@@ -120,12 +153,44 @@ function Panel(props: { user: string; onLogout: () => void }) {
     event.preventDefault();
     const delta = event.key === "ArrowRight" ? 1 : -1;
     const next = tabs[(index + delta + tabs.length) % tabs.length];
-    setTab(next.id);
+    requestTab(next.id);
     const el = document.querySelector<HTMLButtonElement>(`#tab-${next.id}`);
     el?.focus();
   };
 
   onMount(() => {
+    // O3：hash 路由（#/<tab>），浏览器前进/后退可直达；未保存时拦截并还原。
+    const onHash = () => {
+      const hash = window.location.hash;
+      if (!hash.startsWith("#/")) return;
+      const next = readHashTab(hash, TAB_IDS, "overview");
+      if (next === tab()) return;
+      if (unsaved()) {
+        syncHash(tab());
+        setPendingTab(next);
+        return;
+      }
+      setTab(next);
+    };
+    window.addEventListener("hashchange", onHash);
+    onCleanup(() => window.removeEventListener("hashchange", onHash));
+    syncHash(tab());
+
+    // O3：/ 快捷键聚焦当前页搜索框（输入框内不触发）。
+    const onShortcut = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      const search = document.querySelector<HTMLInputElement>("#page-search");
+      if (!search || search.offsetParent === null) return;
+      event.preventDefault();
+      search.focus();
+      search.select();
+    };
+    window.addEventListener("keydown", onShortcut);
+    onCleanup(() => window.removeEventListener("keydown", onShortcut));
+
     api
       .meta()
       .then((m) => {
@@ -218,7 +283,7 @@ function Panel(props: { user: string; onLogout: () => void }) {
               <button
                 id={`tab-${item.id}`}
                 classList={{ tab: true, active: tab() === item.id }}
-                onClick={() => setTab(item.id)}
+                onClick={() => requestTab(item.id)}
                 onKeyDown={(event) => onTabKeydown(event, index())}
                 role="tab"
                 aria-selected={tab() === item.id}
@@ -336,6 +401,19 @@ function Panel(props: { user: string; onLogout: () => void }) {
       </main>
 
       <footer class="app-footer muted small">{t("footer.budget")}</footer>
+
+      <Dialog
+        open={pendingTab() !== null}
+        title={t("unsaved.title")}
+        icon="alert"
+        confirmLabel={t("unsaved.leave")}
+        cancelLabel={t("unsaved.stay")}
+        danger
+        onCancel={() => setPendingTab(null)}
+        onConfirm={leaveTab}
+      >
+        <p class="muted">{t("unsaved.body")}</p>
+      </Dialog>
     </div>
   );
 }

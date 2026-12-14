@@ -3,6 +3,7 @@ import { api, type Rule, type RuleProvider } from "../api";
 import { t } from "../i18n";
 import { fmtTime, ruleZh } from "../format";
 import { Badge, Button, EmptyState, Input, Select, SkeletonRows, Switch, toast } from "../components/ui";
+import { persistedChoice } from "../persist";
 
 type RuleFilter = "all" | "enabled" | "disabled";
 type RuleSort = "index" | "hits";
@@ -14,8 +15,8 @@ export default function RulesPage() {
   const [busy, setBusy] = createSignal<number | null>(null);
   const [providerBusy, setProviderBusy] = createSignal("");
   const [query, setQuery] = createSignal("");
-  const [filter, setFilter] = createSignal<RuleFilter>("all");
-  const [sortMode, setSortMode] = createSignal<RuleSort>("index");
+  const [filter, setFilter] = persistedChoice<RuleFilter>("mirage.rules.filter", "all", ["all", "enabled", "disabled"] as const);
+  const [sortMode, setSortMode] = persistedChoice<RuleSort>("mirage.rules.sort", "index", ["index", "hits"] as const);
   const [error, setError] = createSignal("");
   const [loading, setLoading] = createSignal(true);
 
@@ -123,6 +124,7 @@ export default function RulesPage() {
           </div>
           <div class="toolbar-inline">
             <Input
+              id="page-search"
               size="sm"
               icon="search"
               value={query()}
@@ -130,8 +132,8 @@ export default function RulesPage() {
               ariaLabel={t("rules.searchPlaceholder")}
               onInput={setQuery}
             />
-            <Select value={filter()} options={filterOptions} size="sm" ariaLabel={t("rules.filterAll")} onChange={(v) => setFilter(v as RuleFilter)} />
-            <Select value={sortMode()} options={sortOptions} size="sm" ariaLabel={t("rules.sortIndex")} onChange={(v) => setSortMode(v as RuleSort)} />
+            <Select value={filter()} options={filterOptions} size="sm" ariaLabel={t("rules.filterAll")} onChange={(v) => setFilter(v)} />
+            <Select value={sortMode()} options={sortOptions} size="sm" ariaLabel={t("rules.sortIndex")} onChange={(v) => setSortMode(v)} />
           </div>
         </div>
         <Show when={filtered().length === 0}>

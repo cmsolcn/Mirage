@@ -1,7 +1,8 @@
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { api, type AuditEntry, type ConfigDiff, type RuntimeConfig } from "../api";
 import { fmtTime } from "../format";
 import { t } from "../i18n";
+import { setUnsaved } from "../guard";
 import { Badge, Button, Dialog, EmptyState, Select, SkeletonRows, Switch, toast } from "../components/ui";
 
 /** 配置页：双模式编辑（原文）+ 校验 + diff + 安全下发 + 审计（P3）。 */
@@ -22,6 +23,8 @@ export default function ConfigPage() {
   const [isXray, setIsXray] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
   const [loading, setLoading] = createSignal(true);
+  const [previewDiff, setPreviewDiff] = createSignal<ConfigDiff | null>(null);
+  const dirty = () => !loading() && content() !== original();
 
   const load = async () => {
     setError("");
@@ -61,6 +64,29 @@ export default function ConfigPage() {
       .then((m) => setIsXray(m.kind === "xray"))
       .catch(() => undefined);
   });
+
+  // O3：未保存守卫（tab 切换弹确认）、刷新拦截与 Ctrl/Cmd+S 校验。
+  createEffect(() => setUnsaved(dirty()));
+  onCleanup(() => setUnsaved(false));
+  const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (!dirty()) return;
+    event.preventDefault();
+    event.returnValue = "";
+  };
+  const onSaveShortcut = (event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+    event.preventDefault();
+    if (busy() || loading() || confirming()) return;
+    void validate();
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("keydown", onSaveShortcut);
+    onCleanup(() => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("keydown", onSaveShortcut);
+    });
+  }
 
   const patchRuntime = async (patch: Partial<RuntimeConfig>) => {
     const current = runtime();
@@ -116,7 +142,15 @@ export default function ConfigPage() {
       setDiff(await api.diffConfig(content()));
     });
 
-  const apply = () => setConfirming(true);
+  // O3：应用前先拉 diff 预览（失败则仍允许确认，由后端校验兜底）。
+  const apply = () => {
+    setPreviewDiff(null);
+    setConfirming(true);
+    void api
+      .diffConfig(content())
+      .then((d) => setPreviewDiff(d))
+      .catch(() => undefined);
+  };
 
   const doApply = () => {
     setApplyHint(t("config.applying"));
@@ -159,6 +193,7 @@ export default function ConfigPage() {
   const reset = () => {
     setContent(original());
     setDiff(null);
+    setPreviewDiff(null);
     setNotice(t("config.restored"));
   };
 
@@ -297,6 +332,9 @@ export default function ConfigPage() {
         <div class="panel-head">
           <h2>{t("pages.editor")}</h2>
           <div class="toolbar-inline">
+            <Show when={dirty()}>
+              <Badge tone="warn">{t("config.unsaved")}</Badge>
+            </Show>
             <Button size="sm" icon="check" disabled={busy()} onClick={() => void validate()}>
               {t("config.validate")}
             </Button>
@@ -383,10 +421,22 @@ export default function ConfigPage() {
         cancelLabel={t("dialog.cancel")}
         danger
         busy={busy()}
-        onCancel={() => setConfirming(false)}
+        size="lg"
+        onCancel={() => {
+          setConfirming(false);
+          setPreviewDiff(null);
+        }}
         onConfirm={() => void doApply()}
       >
         <p>{t("config.confirmApply")}</p>
+        <Show when={previewDiff()}>
+          {(d) => (
+            <div class="apply-preview">
+              <p class="muted small">{t("config.previewDiff", { added: d().added, removed: d().removed })}</p>
+              <pre class="config-diff apply-diff">{d().unified || t("config.diffSame")}</pre>
+            </div>
+          )}
+        </Show>
       </Dialog>
 
     </div>

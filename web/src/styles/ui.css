@@ -2589,3 +2589,8 @@ select.input {
 @media (prefers-reduced-motion: reduce) {
   .skeleton-rows .skeleton { animation: none; }
 }
+
+/* O3：应用前 diff 预览 */
+.apply-preview{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.apply-preview p{margin:0}
+.apply-diff{margin:0;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface-recessed);font-size:12px;line-height:1.55}

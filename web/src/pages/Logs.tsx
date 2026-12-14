@@ -2,13 +2,15 @@ import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { api, type LogEntry } from "../api";
 import { t } from "../i18n";
 import { fmtTime } from "../format";
-import { Button, EmptyState, Input, Select } from "../components/ui";
+import { Button, EmptyState, Input, Select, toast } from "../components/ui";
+import { downloadCSV, exportFilename } from "../export";
+import { persistedChoice } from "../persist";
 
 const KERNEL_LEVELS = ["silent", "error", "warning", "info", "debug"];
 
 // 日志页：内核日志（SSE 推送）+ 级别过滤、搜索、暂停/继续、清空与自动滚动。
 export default function LogsPage(props: { logs: LogEntry[] }) {
-  const [level, setLevel] = createSignal("");
+  const [level, setLevel] = persistedChoice("mirage.logs.level", "", ["", "silent", "error", "warning", "info", "debug"] as const);
   const [kernelLevel, setKernelLevel] = createSignal("info");
   const [query, setQuery] = createSignal("");
   const [paused, setPaused] = createSignal(false);
@@ -62,6 +64,15 @@ export default function LogsPage(props: { logs: LogEntry[] }) {
   const kernelOptions = KERNEL_LEVELS.map((item) => ({ value: item, label: item }));
   const filterOptions = [{ value: "", label: t("logs.all") }, ...KERNEL_LEVELS.map((item) => ({ value: item, label: item }))];
 
+  const exportCSV = () => {
+    const rows: (string | number)[][] = [
+      [t("logs.thTime"), t("logs.thLevel"), t("logs.thMessage")],
+      ...filtered().map((log) => [fmtTime(Date.parse(log.time)), log.level, log.message]),
+    ];
+    downloadCSV(exportFilename("logs", "csv"), rows);
+    toast(t("logs.exported", { n: filtered().length }), "ok");
+  };
+
   return (
     <div class="page">
       <div class="page-head">
@@ -82,12 +93,15 @@ export default function LogsPage(props: { logs: LogEntry[] }) {
               <Select value={kernelLevel()} options={kernelOptions} size="sm" ariaLabel={t("logs.kernelLevel")} onChange={(value) => void applyLevel(value)} />
             </label>
             <Select value={level()} options={filterOptions} size="sm" ariaLabel={t("logs.filter")} onChange={setLevel} />
-            <Input size="sm" value={query()} icon="search" placeholder={t("logs.searchPlaceholder")} ariaLabel={t("logs.searchPlaceholder")} onInput={setQuery} />
+            <Input id="page-search" size="sm" value={query()} icon="search" placeholder={t("logs.searchPlaceholder")} ariaLabel={t("logs.searchPlaceholder")} onInput={setQuery} />
             <Button size="xs" variant={paused() ? "brand" : "ghost"} icon={paused() ? "play" : "pause"} onClick={togglePause}>
               {paused() ? t("logs.resume") : t("logs.pause")}
             </Button>
             <Button size="xs" variant="ghost" icon="trash" onClick={clear}>
               {t("logs.clear")}
+            </Button>
+            <Button size="xs" variant="ghost" icon="download" disabled={filtered().length === 0} onClick={exportCSV}>
+              {t("logs.export")}
             </Button>
             <span class="muted">{t("logs.count", { n: filtered().length })}</span>
             <Show when={paused()}>

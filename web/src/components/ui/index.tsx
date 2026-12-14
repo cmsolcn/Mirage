@@ -136,6 +136,7 @@ export type { IconName };
 
 /** 文本输入（受控，可带前置图标）。 */
 export function Input(props: {
+  id?: string;
   value: string;
   placeholder?: string;
   size?: "md" | "sm";
@@ -158,6 +159,7 @@ export function Input(props: {
         </span>
       </Show>
       <input
+        id={props.id}
         type={props.type ?? "text"}
         class={`input${props.size === "sm" ? " input-sm" : ""}`}
         autocomplete={props.autocomplete}

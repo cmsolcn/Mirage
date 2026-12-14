@@ -3,6 +3,8 @@ import { api } from "../api";
 import { t } from "../i18n";
 import { fmtAge, fmtClock, fmtRate, fmtTotal, ruleZh } from "../format";
 import { virtualRange } from "../virtual";
+import { downloadCSV, exportFilename } from "../export";
+import { persistedChoice } from "../persist";
 import { Badge, Button, DetailList, Dialog, EmptyState, Input, Select, toast } from "../components/ui";
 import type { Connection } from "../api";
 
@@ -30,7 +32,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
   const [hideAll, setHideAll] = createSignal(false);
   const [error, setError] = createSignal("");
   const [confirming, setConfirming] = createSignal(false);
-  const [sortMode, setSortMode] = createSignal("default");
+  const [sortMode, setSortMode] = persistedChoice("mirage.connections.sort", "default", ["default", "traffic", "duration"] as const);
 
   const visible = createMemo(() => {
     if (hideAll()) return [];
@@ -114,6 +116,31 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
     }
   };
 
+  const exportCSV = () => {
+    const rows: (string | number)[][] = [
+      [
+        t("connections.thTime"),
+        t("connections.thHost"),
+        t("connections.thRule"),
+        t("connections.thChains"),
+        t("connections.thSource"),
+        t("connections.thTarget"),
+        t("connections.thTraffic"),
+      ],
+      ...filtered().map((c) => [
+        fmtClock(c.start),
+        c.host || c.sniff_host || "",
+        ruleZh(c.rule ?? "", c.rule_payload),
+        (c.chains ?? []).join(" → "),
+        source(c),
+        dest(c),
+        `${t("connections.exportUp")} ${fmtTotalShort(c.upload)} / ${t("connections.exportDown")} ${fmtTotalShort(c.download)}`,
+      ]),
+    ];
+    downloadCSV(exportFilename("connections", "csv"), rows);
+    toast(t("connections.exported", { n: filtered().length }), "ok");
+  };
+
   return (
     <div class="page">
       <div class="page-head">
@@ -149,6 +176,9 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
                 {t("connections.closeFiltered")}
               </Button>
             </Show>
+            <Button size="xs" icon="download" disabled={filtered().length === 0} onClick={exportCSV}>
+              {t("connections.export")}
+            </Button>
             <Button
               variant="danger"
               size="xs"
@@ -162,6 +192,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
         </div>
         <div class="toolbar">
           <Input
+            id="page-search"
             value={search()}
             icon="search"
             placeholder={t("connections.search")}

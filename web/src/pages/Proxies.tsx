@@ -3,6 +3,7 @@ import { api, type Provider, type ProviderDetail, type Proxy } from "../api";
 import { t } from "../i18n";
 import { fmtTime } from "../format";
 import { Badge, Button, DetailList, Dialog, EmptyState, Input, Select, SkeletonRows, toast } from "../components/ui";
+import { persistedChoice } from "../persist";
 
 // 代理页：分组切换、节点测速、provider 更新/健康检查（P2 交互）。
 export default function ProxiesPage() {
@@ -13,7 +14,7 @@ export default function ProxiesPage() {
   const [error, setError] = createSignal("");
   const [loading, setLoading] = createSignal(true);
   const [query, setQuery] = createSignal("");
-  const [sortMode, setSortMode] = createSignal("default");
+  const [sortMode, setSortMode] = persistedChoice("mirage.proxies.sort", "default", ["default", "delay", "name"] as const);
   const [groupTesting, setGroupTesting] = createSignal("");
   const [detail, setDetail] = createSignal<ProviderDetail | null>(null);
   const [detailBusy, setDetailBusy] = createSignal("");
@@ -187,7 +188,7 @@ export default function ProxiesPage() {
         <div class="panel-head">
           <h2>{t("proxies.nodes")}</h2>
           <div class="toolbar-inline">
-            <Input size="sm" value={query()} icon="search" placeholder={t("proxies.filterPlaceholder")} ariaLabel={t("proxies.filterPlaceholder")} onInput={setQuery} />
+            <Input id="page-search" size="sm" value={query()} icon="search" placeholder={t("proxies.filterPlaceholder")} ariaLabel={t("proxies.filterPlaceholder")} onInput={setQuery} />
             <Select value={sortMode()} options={sortOptions} size="sm" ariaLabel={t("proxies.sortName")} onChange={setSortMode} />
             <span class="muted">{t("proxies.alive", { alive: aliveCount(), total: allNodes().length })}</span>
           </div>
