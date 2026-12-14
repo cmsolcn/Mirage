@@ -1246,3 +1246,18 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 - **加载态**：新增 `SkeletonRows({rows?,height?})`（`role=status`、`aria-label=t("common.loading")`）；Proxies/Rules/Config 增加 `loading` 信号，加载期间显示骨架、空态仅在 `!loading()` 时出现；Subscriptions 加载时显示骨架卡片；加载失败仍保留错误条。
 - **截图**：`docs/screenshots/o2/{settings-default,settings-accent-blue,overview-accent-blue,overview-dark-en-green}.png`。
 - **验证**：`npx tsc --noEmit`、`npm test`（17 用例）、`make web-check`（JS 71.7KB / CSS 12.5KB gzip，上限 120/15）、`make check` 全绿。
+
+
+### 16.17 O3：交互体验（2026-12-14）
+
+- **范围**：I1 hash 路由与筛选/排序持久化、I2 未保存守卫与应用前 diff 预览、I3 快捷键、I4 连接/日志导出（排期见 [`optimization-roadmap.md`](optimization-roadmap.md)）。
+- **hash 路由**：`web/src/persist.ts` 的 `readHashTab` 解析 `#/<tab>`；`App` 初始化从 `location.hash` 读取 tab；点击/键盘切换通过 `history.replaceState` 同步 hash，浏览器前进/后退由 `hashchange` 处理；非法或 Xray 不可用 tab 回退 `overview`；`skip-link` 的 `#/main`→`#main` 不参与路由。
+- **持久化**：`persistedChoice(key, fallback, allowed)` 带白名单校验写 `localStorage`（存储不可用/非法值静默回退）：连接排序 `mirage.connections.sort`、规则过滤/排序 `mirage.rules.filter` / `mirage.rules.sort`、代理排序 `mirage.proxies.sort`、日志级别 `mirage.logs.level`。
+- **未保存守卫**：`web/src/guard.ts` 模块级 `unsaved` 信号；配置页 `dirty = content() !== original()` 同步到守卫；切 tab（点击、键盘、hashchange）时若有未保存修改，弹出确认 Dialog（留在本页 / 放弃并离开）；`beforeunload` 同时拦截刷新/关闭；放弃离开后重置 dirty 与原文。
+- **应用前 diff 预览**：配置页点击「应用并热重载」时先请求 `POST /api/v1/config/diff`，在确认 Dialog（`size="lg"`）内展示 `+N / -M` 与 unified diff（`.apply-preview` / `.apply-diff`）；diff 获取失败不阻塞确认，仍由服务端校验兜底。
+- **快捷键**：`/` 聚焦当前页搜索框（`#page-search`；输入框/下拉/文本域内不触发，当前页无搜索框则忽略）；配置页 `Ctrl/Cmd+S` 触发校验（不应用，避免误触；弹窗/忙碌/加载中忽略）。
+- **导出**：`web/src/export.ts`（RFC4180 转义、UTF-8 BOM、`connections-YYYYMMDD-HHMMSS.csv` 文件名）；连接页导出当前筛选/排序结果（时间/主机/规则/链路/来源/目标/流量），日志页导出当前级别/搜索过滤结果（时间/级别/消息）；导出后 Toast 提示条数，不落盘、不上传。
+- **i18n**：新增 `unsaved.*`、`config.unsaved`、`config.previewDiff`、`connections.export/exported/thSource/thTarget/exportUp/exportDown`、`logs.export/exported/thTime/thLevel/thMessage`（zh/en）。
+- **测试**：`web/src/export.test.ts`、`web/src/persist.test.ts`（合计 11 用例，vitest 总 28）；CDP e2e 验证直达 hash、刷新保留 tab、未保存拦截（留/离）、`/` 聚焦、排序持久化、导出 CSV（BOM+中文表头）、应用前 diff 预览。
+- **截图**：`docs/screenshots/o3/{config-unsaved,unsaved-dialog,apply-preview,connections-export}.png`。
+- **验证**：`npx tsc --noEmit`、`npm test`（28）、`make web-check`（JS 73.6KB / CSS 12.6KB gzip，≤120/15）、`make check` 全绿。

@@ -382,3 +382,15 @@
 - **加载态**：`SkeletonRows`（`role=status` + `aria-label`）用于代理/规则/配置/订阅页首次加载；空态只在 `!loading()` 后出现，避免"先闪空态再出数据"；加载失败保留错误条。
 - **验证与截图**：`docs/screenshots/o2/`（`settings-default`、`settings-accent-blue`、`overview-accent-blue`、`overview-dark-en-green`；暗色英文 + 绿强调同时验证 i18n/主题/强调色三者组合）。
 - **Sprint 后续**：O3 交互（hash 路由、未保存提示、快捷键、导出）→ O4 功能（订阅复制、全局导出、写审计）→ O5 文档与 v0.3.0。
+
+
+## 21. O3：交互体验（2026-12-14）
+
+- **hash 路由**：tab 即地址（`#/overview`、`#/connections`、…）；刷新/收藏/直达链接保持当前页；Xray 模式非法 tab 回退总览；浏览器前进后退可用；`skip-link` 不触发路由。
+- **筛选与排序记忆**：连接排序（默认/按流量/按时长）、规则过滤与排序、代理排序、日志级别级别过滤写入 localStorage，刷新后保留；存储不可用（隐私模式）静默回退默认。
+- **未保存守卫**：配置编辑器有改动时工具条出现「未保存」Badge；切换 tab/刷新/关闭页面会拦截（可留在本页或放弃并离开）；离开后原文恢复；`Ctrl/Cmd+S` 触发校验（不直接应用）。
+- **应用前 diff 预览**：点「应用并热重载」先拉取 diff 并在确认弹窗内展示 `+N / -M` 与统一 diff；确认后才走 L1 + `mihomo -t` + 原子写 + 重载 + 探测 + 回滚。
+- **快捷键**：`/` 聚焦当前页搜索框（输入控件内不触发）；配置页 `Ctrl/Cmd+S` 校验。
+- **导出**：连接页「导出 CSV」（当前筛选/排序结果：时间/主机/规则/链路/来源/目标/流量）、日志页「导出 CSV」（当前级别/搜索过滤：时间/级别/消息）；UTF-8 BOM，Excel 打开中文不乱码；导出后 Toast 提示条数。
+- **截图**：`docs/screenshots/o3/`（`config-unsaved`、`unsaved-dialog`、`apply-preview`、`connections-export`）。
+- **验证**：`docs/plan.md §11.16`；`docs/design.md §16.17`。

@@ -1,6 +1,6 @@
 # Mirage 全项目优化排期（UI / 交互 / 功能 / 实用性）
 
-> 状态：**O1 已完成、O2 已完成**；O3–O5 待执行 · 最后更新：2026-12-14
+> 状态：**O1 / O2 / O3 已完成**；O4–O5 待执行 · 最后更新：2026-12-14
 > 依据：[panel-parity.md](panel-parity.md) 保持现状（仅增补）；[design.md](design.md) 为事实来源，冲突时先改 design；预算红线（JS gzip ≤120KB、CSS ≤15KB、浏览堆 ≤25MB@500、RSS ≤80MB@5k）不回退。
 > 背景：v0.2.2 之后又完成了 P8.6–P14（运行时设置、详情弹窗、Xray 配置下发、订阅/节点管理、UI 统一、用量、备份恢复、设置页、DNS 查询），但发布物、文档与「面板↔同步器」联动尚未收口。本排期按 **实用性 → UI → 交互 → 功能 → 发布** 推进。
 
@@ -64,7 +64,7 @@
 |---|---|---|---|---|---|---|
 | **O1** | 实用核心：面板↔同步器联动 + 探活 ✅ 已完成 | F1/F2/F3 | `panelcfg.sync`（state_dir/run_command/timeout）；`internal/panel/syncview`；`GET /api/v1/sync`、`POST /api/v1/sync/run`、`GET /healthz`；总览「同步状态」卡片（结果/时间/节点/sha/待重载 + 立即同步）；测试；设计/计划/文档；生产配置并验证 | 单测全绿；生产 GET 返回真实 state；受控触发 exit 0 并刷新 state；401/403/409/501 边界；`/healthz` 免鉴权 200；截图；预算不回退 | 1d | 已完成 |
 | **O2** | UI 一致性 ✅ 已完成 | U1/U2/U3/U4 | 修 i18n 硬编码（图表/Donut/Dialog）；删死代码；4 强调色主题；加载/空态统一 | 英文界面无中文残留；accent 切换亮/暗正确；截图；预算内 | 1d | 已完成 |
-| **O3** | 交互体验 | I1/I2/I3/I4 | hash 路由+tab/筛选持久化；配置未保存/离开确认/应用前 diff 预览；`/`、`Ctrl+S` 快捷键；连接/日志导出 | 刷新/直达链接生效；未保存拦截生效；导出文件正确；截图+测试 | 1.5d | 待开始 |
+| **O3** | 交互体验 ✅ 已完成 | I1/I2/I3/I4 | hash 路由+tab/筛选持久化；配置未保存/离开确认/应用前 diff 预览；`/`、`Ctrl+S` 快捷键；连接/日志导出 | 刷新/直达链接生效；未保存拦截生效；导出文件正确；截图+测试 | 1.5d | 已完成 |
 | **O4** | 功能补齐 | F4/F5/F6（+F7 按需） | 订阅复制；全局节点导出；写操作审计；错误文案补漏 | 单测+手测；审计文件不含凭据；文档 | 1–1.5d | 待开始 |
 | **O5** | 发布与文档 | U5/P1/P2/P3/P4/P6 | README 重写（P9–P14 + 截图）；CHANGELOG/发布说明/清单 v0.3.0；`docs/ops-runbook.md`；升级回滚演练；tag v0.3.0（需用户确认） | 文档链接/围栏校验；`make check`/CI；发布清单勾选；用户确认后打 tag | 0.5–1d | 待开始 |
 
@@ -81,4 +81,5 @@
 
 - O1：已完成（2026-12-14）——`panelcfg.sync`、`internal/panel/syncview`、`GET /healthz`、`GET /api/v1/sync`、`POST /api/v1/sync/run`、总览「同步器状态」卡片（`overview.sync.*`）、`docs/screenshots/o1/overview-sync.png`、生产 `panel.yaml` 配置 `sync.*` 并验证；实现与验证证据见 `docs/design.md §16.15`、`docs/plan.md §11.14`、`docs/panel-ui.md §19`。
 - O2：已完成（2026-12-14）——`theme.ts` 4 强调色（橙/蓝/绿/紫，`data-accent` + localStorage）；`i18n-extra` 增 `chart.*`/`common.loading`/`accent.*`/`settings.accent*`；`charts.tsx`/`Donut.tsx`/`Dialog` 去除硬编码中文；删除 `Card.tsx`/`UPlotChart.tsx`；`SkeletonRows` 加载态（Proxies/Rules/Config/Subscriptions）；截图 `docs/screenshots/o2/`；`make web-check` JS 71.7KB/CSS 12.5KB；证据见 `docs/design.md §16.16`、`docs/plan.md §11.15`、`docs/panel-ui.md §20`。
-- O3–O5：待开始（见上表）。
+- O3：已完成（2026-12-14）——`web/src/persist.ts`（hash 路由 + 白名单持久化）、`guard.ts`（未保存守卫）、`export.ts`（CSV/BOM/文件名）；`App` hash 路由 + 未保存离开确认 + `/` 聚焦搜索；配置页未保存 Badge/`beforeunload`/`Ctrl+S` 校验/应用前 diff 预览；连接/日志 CSV 导出；连接/规则/代理/日志筛选持久化；测试 `persist.test.ts`/`export.test.ts`（vitest 28 passed）；CDP e2e 验证全部交互；截图 `docs/screenshots/o3/`；`make web-check` JS 73.6KB/CSS 12.6KB；证据见 `docs/design.md §16.17`、`docs/plan.md §11.16`、`docs/panel-ui.md §21`。
+- O4–O5：待开始（见上表）。

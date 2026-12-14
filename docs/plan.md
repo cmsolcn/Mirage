@@ -957,3 +957,13 @@ O1 属于 [`docs/optimization-roadmap.md`](optimization-roadmap.md) 的排期项
 | 验收 | `tsc --noEmit` 通过；`npm test` 17 passed；`make web-check` JS 71.7KB/CSS 12.5KB（≤120/15）；`make check` 全绿；截图 `docs/screenshots/o2/`（默认橙、蓝强调、暗色英文绿强调） |
 | 风险 | 强调色仅覆盖 `--brand` 语义变量（按钮/选中态/链接/徽标/焦点），不改动 up/down/memory 图表色；已有用户 localStore 的旧值经 `normalizeAccent` 回退 orange；无新增依赖 |
 | 边界 | 不做每个主题独立图表配色、不做主题市场；语言仍为 zh/en |
+
+
+### 11.16 O3 交互体验（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | `web/src/persist.ts`（`readHashTab`/`persistedChoice`）、`guard.ts`、`export.ts`；`App` hash 路由 + 未保存离开确认 + `/` 快捷键；配置页未保存 Badge/`beforeunload`/`Ctrl+S` 校验/应用前 diff 预览；连接/日志 CSV 导出（UTF-8 BOM）；连接/规则/代理/日志筛选持久化 |
+| 验收 | `persist.test.ts`/`export.test.ts` 11 用例 + vitest 总 28 passed；`tsc --noEmit` 通过；`make web-check` JS 73.6KB/CSS 12.6KB（≤120/15）；`make check` 全绿；CDP e2e：直达 `#/connections`、切换/刷新保留 `#/config`、未保存弹窗（留：tab 不变/hash 不变；离：切到目标 tab 且 hash 同步）、`/` 聚焦 `#page-search`、排序写 localStorage、导出 `connections-*.csv` 含 BOM+中文表头、应用前 `.apply-diff` 命中新增行；截图 `docs/screenshots/o3/`；部署生产 `0.3.2-dev` 验证 healthz/UI/401 |
+| 风险 | hashchange 与 skip-link（`#main`）冲突 → 仅处理 `#/` 前缀；未保存拦截下浏览器后退会还原 hash 后弹确认；`/` 快捷键在输入控件内不触发；导出为当前筛选结果、不改变后端状态 |
+| 边界 | 不做多用户偏好同步、不做导出格式选择（固定 CSV）；不引入路由库；不做离开前自动保存 |
