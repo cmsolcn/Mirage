@@ -6,6 +6,7 @@
 
 ### Added
 
+- 功能补齐（O4）：订阅档案复制（`POST /api/v1/profiles/{id}/duplicate`，新 ID/新内置订阅 token、名称追加 ` (副本)`、副本独立）；全局节点导出（`GET /api/v1/profiles/export?format=yaml|json`，仅节点，不含订阅 URL/token/用量）；写操作审计（`internal/panel/audit`：环形 200 条 + `history_dir/actions.jsonl`，记录连接关闭/切换节点/规则启停/运行时设置/Provider 更新/缓存清理/订阅与节点变更/备份导入/配置应用/手动同步等 17 类写操作的成功与失败，`GET /api/v1/audit/actions`，不含请求体与凭据）；订阅页「复制」「导出全部节点」与设置页「操作审计」卡片。
 - 同步器状态与手动触发（O1）：总览新增「同步器状态」卡片（只读 `state.json`：结果/最近成功/节点数/SHA/待重载/错误），`panel.yaml` 新增 `sync.state_dir`/`sync.run_command`/`sync.timeout`；新增 `GET /healthz`（免鉴权探活）、`GET /api/v1/sync`、`POST /api/v1/sync/run`（固定 argv，不经 shell）。
 - UI 一致性与主题（O2）：4 种强调色（橙/蓝/绿/紫，亮/暗两套，设置页「外观与语言」单选卡 + localStorage）；图表系列/Donut aria/Dialog 默认文案走 i18n（英文界面无中文残留）；无引用的 `Card`/`UPlotChart` 组件清理；代理/规则/配置/订阅页加载骨架（`SkeletonRows`，读屏播报）。
 - 交互体验（O3）：tab 与 hash 路由联动（`#/connections` 可收藏/刷新保留、前进后退可用、Xray 非法页回退）；连接/规则/代理/日志筛选排序持久化；配置页「未保存」Badge、切换/刷新确认、`Ctrl/Cmd+S` 校验；应用前 diff 预览（`+N/-M` 与统一 diff）；`/` 聚焦当前页搜索框；连接/日志导出 CSV（UTF-8 BOM，Excel 中文不乱码）。

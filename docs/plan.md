@@ -1,6 +1,6 @@
 # Mirage 开发计划（v0.1 + 阶段二统一面板 v0.2）
 
-> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 进入阶段二并完成 P0–P14**：统一项目重构（面板 + 同步器），**v0.2.0 已发布（tag 已推送）**；真机验收/24h soak 作为发布后验证回填 · 最后更新 2026-12-14
+> 状态：v0.1 发布准备完成（未单独发布，内容并入 v0.2.0）；**2026-12-14 进入阶段二并完成 P0–P14 与 O1–O4**：统一项目重构（面板 + 同步器），**v0.2.0 已发布（tag 已推送）**；真机验收/24h soak 作为发布后验证回填 · 最后更新 2026-12-14
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [阶段二调研记录](panel-v2-proposal.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
@@ -967,3 +967,12 @@ O1 属于 [`docs/optimization-roadmap.md`](optimization-roadmap.md) 的排期项
 | 验收 | `persist.test.ts`/`export.test.ts` 11 用例 + vitest 总 28 passed；`tsc --noEmit` 通过；`make web-check` JS 73.6KB/CSS 12.6KB（≤120/15）；`make check` 全绿；CDP e2e：直达 `#/connections`、切换/刷新保留 `#/config`、未保存弹窗（留：tab 不变/hash 不变；离：切到目标 tab 且 hash 同步）、`/` 聚焦 `#page-search`、排序写 localStorage、导出 `connections-*.csv` 含 BOM+中文表头、应用前 `.apply-diff` 命中新增行；截图 `docs/screenshots/o3/`；部署生产 `0.3.2-dev` 验证 healthz/UI/401 |
 | 风险 | hashchange 与 skip-link（`#main`）冲突 → 仅处理 `#/` 前缀；未保存拦截下浏览器后退会还原 hash 后弹确认；`/` 快捷键在输入控件内不触发；导出为当前筛选结果、不改变后端状态 |
 | 边界 | 不做多用户偏好同步、不做导出格式选择（固定 CSV）；不引入路由库；不做离开前自动保存 |
+
+### 11.17 O4 功能补齐（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | F4 订阅复制（`POST /api/v1/profiles/{id}/duplicate`，新 ID/token、名称 ` (副本)`、副本独立）与全局节点导出（`GET /api/v1/profiles/export?format=yaml|json`，仅节点，不含 URL/token/用量）；F5 写操作审计（新包 `internal/panel/audit`：环形 200 + `history_dir/actions.jsonl`，记录 17 类写操作的成功/失败，`GET /api/v1/audit/actions`）；F6 规则越界等错误文案补漏；前端订阅页「复制」「导出全部节点」、设置页「操作审计」卡片 |
+| 验收 | `go test ./internal/panel/audit/ ./internal/panel/profiles/ ./internal/panel/server/` 全绿（audit 5 组、profiles 新增 3 组、server 新增 3 组，含凭据不落审计/导出不泄露 token/URL 断言）；`make check` 全绿；`npx tsc --noEmit`、`npm test`（28）、`make web-check`（JS 74.8KB / CSS 12.9KB gzip ≤120/15）；mock 冒烟：duplicate 201、export YAML/JSON 结构正确且 `token_leak=False`、5 条写操作审计（ok/error/detail）；截图 `docs/screenshots/o4/`；CI success；生产部署 `0.3.3-dev` 并验证 |
+| 风险 | 审计 detail 可能含节点名/延迟等运行信息但无凭据；`actions.jsonl` 只追加需人工轮转；全局导出不提供导入（由单档案导入/备份导入覆盖）；复制不校验名称唯一 |
+| 边界 | 不做审计远程汇聚/轮转；不做全局导出导入；不改 D15 安全下发；`make check` 只编译不产出根二进制，mock 验证前须 `make build` |

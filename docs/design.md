@@ -1261,3 +1261,18 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 - **测试**：`web/src/export.test.ts`、`web/src/persist.test.ts`（合计 11 用例，vitest 总 28）；CDP e2e 验证直达 hash、刷新保留 tab、未保存拦截（留/离）、`/` 聚焦、排序持久化、导出 CSV（BOM+中文表头）、应用前 diff 预览。
 - **截图**：`docs/screenshots/o3/{config-unsaved,unsaved-dialog,apply-preview,connections-export}.png`。
 - **验证**：`npx tsc --noEmit`、`npm test`（28）、`make web-check`（JS 73.6KB / CSS 12.6KB gzip，≤120/15）、`make check` 全绿。
+
+### 16.18 O4：功能补齐（2026-12-14）
+
+- **范围**：F4 订阅复制与全局节点导出、F5 写操作审计、F6 错误文案补漏（排期见 [`optimization-roadmap.md`](optimization-roadmap.md)）。
+- **订阅复制**：`POST /api/v1/profiles/{id}/duplicate` → 201 返回新 Detail（新 ID `p-<8hex>`、新内置订阅 token、名称追加 ` (副本)`；复制内容/类型/URL/UA/更新间隔/userinfo，创建与更新时间取当前，`last_error` 清空；副本与原件互不影响）。`profiles.Store` 增加 `Duplicate(id)`。
+- **全局节点导出**：`GET /api/v1/profiles/export?format=yaml|json`（默认 yaml）→ attachment `profiles-nodes.yaml|json`、no-store；结构 `NodesExport{Schema:1, Kind:"mirage-profiles-nodes", ExportedAt, Profiles:[{name,type,proxies}]}`；**只含节点 proxies**，不含订阅 URL、内置 token、用量与其它配置；空库返回空 `profiles: []`；非法格式 400。
+- **写操作审计**：新包 `internal/panel/audit`（`Entry{Time,Actor,Action,Target,Result,Detail}`；环形缓冲 200 条；`history_dir` 可用时追加 `actions.jsonl`（0600，重启后读尾部回显）；`Detail` ≤200、`Target` ≤120 rune，去换行；不记录请求体、凭据、配置内容）。
+  - 记录点：`connection.close`/`connection.close_all`、`proxy.select`、`provider.update`/`provider.healthcheck`、`rules.disable`、`configs.patch`、`runtime.patch`、`rule_provider.update`、`cache.flush`、`profile.create/update/delete/refresh/import_nodes/remove_node/duplicate`、`backup.import`、`config.apply`、`sync.run`；失败同样记录（result=error，detail 追加 ` | 错误原因`）。
+  - 操作者：已鉴权用户（auth 中间件写入 context）；未启用鉴权（本机直连）时为 `local`。
+  - 读取：`GET /api/v1/audit/actions?limit=50`（最大 200，新→旧）；鉴权保护；Xray 模式同样可用。旧的 `GET /api/v1/config/history` 保留为配置下发专用审计。
+- **F6 错误文案**：规则禁用越界/非法下标可读错误（`规则下标 9 越界`）；审计失败原因带可读文案；其余写操作沿用既有可读映射（400/404/409/501）。
+- **前端**：订阅页工具栏「导出全部节点」（格式选择 YAML/JSON + 空态提示 + Toast）与卡片「复制」图标按钮（复制后刷新列表 + Toast）；设置页新增「操作审计」卡片（最近 30 条：时间/操作者/操作/目标/结果 Badge/详情；刷新、空态、骨架、错误 banner；不展示请求体与凭据）。
+- **测试**：`audit_test.go`（Record/Recent/limit/默认值/截断/文件持久化/重启重载/环形上限）；`profiles/export_test.go`（复制独立性与写盘重读、全局导出 YAML/JSON 不含 URL/token/userinfo、空库、非法格式）；`server/audit_test.go`（写操作审计 ok/error、鉴权上下文 actor、复制/导出/审计、凭据不落审计、导出不泄露 token/URL）。CDP 核对截图与 mock 冒烟。
+- **截图**：`docs/screenshots/o4/{settings-audit,subscriptions-actions,subscription-duplicated}.png`。
+- **边界**：审计为单机轻量（内存 200 条 + 可选 JSONL，无 rotation/远程汇聚）；全局导出不导入（节点回灌通过单档案导入或备份导入）；订阅复制不做名称唯一性约束；不改变既有安全下发与鉴权边界。

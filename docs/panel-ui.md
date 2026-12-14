@@ -394,3 +394,12 @@
 - **导出**：连接页「导出 CSV」（当前筛选/排序结果：时间/主机/规则/链路/来源/目标/流量）、日志页「导出 CSV」（当前级别/搜索过滤：时间/级别/消息）；UTF-8 BOM，Excel 打开中文不乱码；导出后 Toast 提示条数。
 - **截图**：`docs/screenshots/o3/`（`config-unsaved`、`unsaved-dialog`、`apply-preview`、`connections-export`）。
 - **验证**：`docs/plan.md §11.16`；`docs/design.md §16.17`。
+
+## 22. O4 功能补齐（订阅复制 / 全局节点导出 / 操作审计）
+
+- **订阅页**：页头工具区新增「导出全部节点」（格式 Select `YAML`/`JSON` + 按钮；空库 Toast 提示）；卡片操作区新增「复制」图标按钮（`copy`，复制成功刷新列表并 Toast「已复制订阅：… (副本)」）；原「刷新订阅/节点管理/导出/编辑/删除」保持不变（次操作图标 + `title` 提示）。
+- **设置页**：在「备份与恢复」与「关于」之间新增「操作审计」卡片（`audit-table` 六列：时间/操作者/操作/目标/结果/详情）：结果用 `Badge`（`ok`=成功绿、`error`=失败红），操作名以等宽字体原样展示后端 action（如 `connection.close`、`runtime.patch`、`profile.duplicate`），目标缺省显示 `-`，详情单行省略带 `title`；右上「刷新」按钮；加载骨架 `SkeletonRows`、空态 `EmptyState`、错误 banner。
+- **接口**：`GET /api/v1/audit/actions?limit=30`（新→旧）；`POST /api/v1/profiles/{id}/duplicate`；`GET /api/v1/profiles/export?format=yaml|json`。
+- **文案**：`profiles.duplicate/duplicated/exportAll/exportAllHint/exportAllYaml/exportAllJson/exportAllEmpty/exportAllDone`、`settings.audit*`（zh/en）。
+- **测试与验证**：`audit_test.go`、`profiles/export_test.go`、`server/audit_test.go`（凭据/URL/token 不泄露断言）；`tsc`、vitest 28、`make web-check` JS 74.8KB/CSS 12.9KB gzip；mock + CDP 截图核对（复制后卡片 2→3、导出工具栏、审计六列）；截图 `docs/screenshots/o4/`。
+- **验证**：`docs/plan.md §11.17`；`docs/design.md §16.18`。
