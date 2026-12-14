@@ -14,6 +14,7 @@ const usageText = `Mirage — 把 3x-ui 订阅安全地同步成本机 mihomo �
 命令:
   init       生成输入配置模板（sources/overlay/patches）
   sync       拉取、合并、校验并下发配置
+  serve      启动自研管理面板（阶段二，mihomo/Xray）
   status     查看最近同步状态与 controller 健康
   rollback   回滚到 last-good 配置并重载
   version    打印版本信息
@@ -36,6 +37,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runInit(args[1:], stdin, stdout, stderr)
 	case "sync":
 		return runSync(args[1:], stdout, stderr)
+	case "serve":
+		return runServe(args[1:], stdout, stderr)
 	case "status":
 		return runStatus(args[1:], stdout, stderr)
 	case "rollback":

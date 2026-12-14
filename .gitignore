@@ -30,3 +30,9 @@
 state.json
 last-good.yaml
 config.yaml.tmp-*
+
+# 阶段二：前端构建产物与依赖（不进仓库）
+web/node_modules/
+web/dist/
+/internal/panel/webui/dist/*
+!/internal/panel/webui/dist/.keep

@@ -1,0 +1,95 @@
+package cli
+
+import (
+	"context"
+	"flag"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/cmsolcn/mirage/internal/log"
+	"github.com/cmsolcn/mirage/internal/model"
+	"github.com/cmsolcn/mirage/internal/panel"
+	"github.com/cmsolcn/mirage/internal/panel/adapters/mihomo"
+	"github.com/cmsolcn/mirage/internal/panel/core"
+	"github.com/cmsolcn/mirage/internal/panel/mock"
+	"github.com/cmsolcn/mirage/internal/panel/panelcfg"
+)
+
+// runServe 启动自研管理面板（阶段二，design D12/§16）。
+//
+// 默认只监听 127.0.0.1:8081；鉴权在 P6 接入前不得监听公网地址。
+func runServe(args []string, _ io.Writer, stderr io.Writer) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	listen := fs.String("listen", "", "监听地址（默认取 panel.yaml，缺省 127.0.0.1:8081）")
+	cfgPath := fs.String("panel-config", panelcfg.DefaultPath, "panel.yaml 路径（不存在时用默认配置）")
+	mockCore := fs.Bool("mock-core", false, "使用假内核（开发/演示，不连接真实 mihomo）")
+	verbose := fs.Bool("verbose", false, "输出调试日志")
+	if code, ok := parseFlags(fs, args, stderr); !ok {
+		return code
+	}
+
+	logger := log.New(stderr, *verbose)
+	cfg, err := panelcfg.Load(*cfgPath)
+	if err != nil {
+		logger.Error("加载面板配置失败", "error", err)
+		return ExitConfig
+	}
+	if *listen != "" {
+		cfg.Listen = *listen
+	}
+	if *mockCore {
+		cfg.Core.Kind = "mock"
+	}
+
+	var apiCore core.Core
+	switch cfg.Core.Kind {
+	case "mock":
+		apiCore = mock.New()
+	case "mihomo":
+		timeout := time.Duration(cfg.Core.TimeoutOr(model.Duration(10 * time.Second)))
+		adapter, err := mihomo.New(mihomo.Options{
+			Controller: cfg.Core.Controller,
+			Secret:     cfg.Core.Secret,
+			Timeout:    timeout,
+		})
+		if err != nil {
+			logger.Error("初始化 mihomo 适配器失败", "error", err)
+			return ExitConfig
+		}
+		apiCore = adapter
+	default:
+		logger.Error("不支持的 core.kind（P0 支持 mock/mihomo）", "kind", cfg.Core.Kind)
+		return ExitConfig
+	}
+	defer func() { _ = apiCore.Close() }()
+
+	app, err := panel.New(panel.Options{
+		Listen: cfg.Listen,
+		Title:  cfg.Title,
+		Core:   apiCore,
+		Logger: logger,
+	})
+	if err != nil {
+		logger.Error("初始化面板失败", "error", err)
+		return ExitSoftware
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	logger.Info("面板启动", "listen", cfg.Listen, "core", cfg.Core.Kind)
+	if err := app.Run(ctx); err != nil {
+		logger.Error("面板运行失败", "error", err)
+		return ExitIOErr
+	}
+	logger.Info("面板已停止")
+	return ExitOK
+}
+
+// 编译期断言：mihomo/mock 都实现 core.Core（防止接口漂移）。
+var (
+	_ core.Core = (*mihomo.Adapter)(nil)
+	_ core.Core = (*mock.Core)(nil)
+)

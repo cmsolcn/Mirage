@@ -1,0 +1,156 @@
+openapi: "3.0.3"
+info:
+  title: Mirage Panel API
+  description: |
+    阶段二自研面板的只读 API（P0/P1）。所有接口同源提供；
+    `/api/v1/events` 为统一 SSE 通道（traffic/memory/connections/log）。
+    配置写操作走安全下发流水线，P3 提供（design D15）。
+  version: "0.2.0-dev"
+servers:
+  - url: /api/v1
+paths:
+  /meta:
+    get:
+      summary: 内核身份与版本
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meta" }
+  /overview:
+    get:
+      summary: 总览快照（流量累计/连接数/内存）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
+  /connections:
+    get:
+      summary: 当前连接列表
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  connections:
+                    type: array
+                    items: { $ref: "#/components/schemas/Connection" }
+        "501":
+          description: 当前内核不支持连接列表（例如 Xray）
+  /proxies:
+    get:
+      summary: 代理与分组
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  proxies:
+                    type: array
+                    items: { $ref: "#/components/schemas/Proxy" }
+  /rules:
+    get:
+      summary: 规则列表
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rules:
+                    type: array
+                    items: { $ref: "#/components/schemas/Rule" }
+  /config:
+    get:
+      summary: 内核原始配置（敏感字段已脱敏为 ***）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /events:
+    get:
+      summary: 统一 SSE 事件流
+      description: |
+        事件类型：traffic、memory、connections、log。每 15s 发送 `: ping` 注释心跳。
+        客户端断线后按 `retry: 3000` 重连。
+      responses:
+        "200":
+          description: OK
+          content:
+            text/event-stream:
+              schema: { type: string }
+components:
+  schemas:
+    Meta:
+      type: object
+      properties:
+        kind: { type: string, example: mihomo }
+        version: { type: string, example: v1.19.34 }
+        started_at: { type: string, format: date-time }
+    Overview:
+      type: object
+      properties:
+        kind: { type: string }
+        version: { type: string }
+        mode: { type: string }
+        up: { type: integer, format: int64 }
+        down: { type: integer, format: int64 }
+        up_total: { type: integer, format: int64 }
+        down_total: { type: integer, format: int64 }
+        connections: { type: integer }
+        memory_inuse: { type: integer, format: int64 }
+        memory_limit: { type: integer, format: int64 }
+    Connection:
+      type: object
+      properties:
+        id: { type: string }
+        start: { type: string, format: date-time }
+        host: { type: string }
+        network: { type: string }
+        type: { type: string }
+        rule: { type: string }
+        rule_payload: { type: string }
+        chains:
+          type: array
+          items: { type: string }
+        source_ip: { type: string }
+        source_port: { type: string }
+        destination_ip: { type: string }
+        destination_port: { type: string }
+        upload: { type: integer, format: int64 }
+        download: { type: integer, format: int64 }
+    Proxy:
+      type: object
+      properties:
+        name: { type: string }
+        type: { type: string }
+        now: { type: string }
+        alive: { type: boolean }
+        delay: { type: integer }
+        group: { type: boolean }
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              time: { type: string, format: date-time }
+              delay: { type: integer }
+    Rule:
+      type: object
+      properties:
+        type: { type: string }
+        payload: { type: string }
+        proxy: { type: string }

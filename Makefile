@@ -9,7 +9,7 @@ LDFLAGS := -s -w \
 	-X '$(PKG)/internal/version.Commit=$(COMMIT)' \
 	-X '$(PKG)/internal/version.Date=$(DATE)'
 
-.PHONY: all build test vet fmt lint check clean
+.PHONY: all build test vet fmt lint check clean web-deps web-build web-check
 
 all: build
 
@@ -37,3 +37,17 @@ check:
 
 clean:
 	rm -f $(BIN)
+
+# ---- 阶段二：前端构建与体积门禁（design §16.4） ----
+web-deps:
+	cd web && npm ci --no-audit --no-fund
+
+web-build:
+	cd web && (test -d node_modules || npm ci --no-audit --no-fund)
+	cd web && npm run build
+	mkdir -p internal/panel/webui/dist
+	find internal/panel/webui/dist -mindepth 1 ! -name .keep -exec rm -rf {} +
+	cp -a web/dist/. internal/panel/webui/dist/
+
+web-check: web-build
+	node web/scripts/check-budgets.mjs

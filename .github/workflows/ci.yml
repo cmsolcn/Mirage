@@ -22,3 +22,20 @@ jobs:
         run: make check
       - name: cross build (linux/arm64)
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o /tmp/mirage-arm64 ./cmd/mirage
+
+  web:
+    name: web build / budgets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: install
+        run: cd web && npm ci --no-audit --no-fund
+      - name: build + size budgets
+        run: |
+          cd web && npm run build
+          node web/scripts/check-budgets.mjs

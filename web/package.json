@@ -1,0 +1,21 @@
+{
+  "name": "mirage-panel",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Mirage 自研管理面板前端（SolidJS + Vite，阶段二）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "budget": "node scripts/check-budgets.mjs"
+  },
+  "dependencies": {
+    "solid-js": "1.9.3"
+  },
+  "devDependencies": {
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vite-plugin-solid": "2.11.0"
+  }
+}
