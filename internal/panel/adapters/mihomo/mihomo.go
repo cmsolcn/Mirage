@@ -29,9 +29,10 @@ type Options struct {
 
 // Adapter 实现 core.Core。
 type Adapter struct {
-	base   string
-	secret string
-	client *http.Client
+	base      string
+	secret    string
+	client    *http.Client
+	startedAt time.Time
 }
 
 // New 创建适配器。
@@ -43,12 +44,17 @@ func New(opts Options) (*Adapter, error) {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 10 * time.Second
 	}
-	return &Adapter{base: base, secret: opts.Secret, client: &http.Client{Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		ResponseHeaderTimeout: opts.Timeout,
-		IdleConnTimeout:       90 * time.Second,
-		MaxIdleConnsPerHost:   4,
-	}}}, nil
+	return &Adapter{
+		base:      base,
+		secret:    opts.Secret,
+		startedAt: time.Now(),
+		client: &http.Client{Transport: &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			ResponseHeaderTimeout: opts.Timeout,
+			IdleConnTimeout:       90 * time.Second,
+			MaxIdleConnsPerHost:   4,
+		}},
+	}, nil
 }
 
 // Kind 实现 core.Core。
@@ -103,7 +109,8 @@ func (a *Adapter) Meta(ctx context.Context) (core.Meta, error) {
 	if err := a.doJSON(ctx, "/version", 5*time.Second, &v); err != nil {
 		return core.Meta{}, err
 	}
-	return core.Meta{Kind: "mihomo", Version: v.Version}, nil
+	// mihomo /version 不返回启动时间：以适配器建立时间近似（面板运行时长展示用）。
+	return core.Meta{Kind: "mihomo", Version: v.Version, StartedAt: a.startedAt}, nil
 }
 
 type connectionsResponse struct {

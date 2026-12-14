@@ -3,20 +3,39 @@ package mock
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/cmsolcn/mirage/internal/panel/core"
 )
 
+// Options 控制假内核的规模（P1 起用于 500/5000 连接渲染与预算验证）。
+type Options struct {
+	// Connections 是假连接数量；<=0 时使用默认 2 条。
+	Connections int
+	// Tick 是流量/内存流的推送间隔；<=0 时使用 1s。
+	Tick time.Duration
+}
+
 // Core 是确定性的假内核：数据固定，流按 tick 推送。
 type Core struct {
 	start time.Time
 	tick  time.Duration
+	conns int
 }
 
-// New 创建假内核。
-func New() *Core {
-	return &Core{start: time.Now().Add(-3 * time.Hour), tick: time.Second}
+// New 创建默认假内核（2 条连接）。
+func New() *Core { return NewWithOptions(Options{}) }
+
+// NewWithOptions 创建指定规模的假内核。
+func NewWithOptions(opts Options) *Core {
+	if opts.Connections <= 0 {
+		opts.Connections = 2
+	}
+	if opts.Tick <= 0 {
+		opts.Tick = time.Second
+	}
+	return &Core{start: time.Now().Add(-3 * time.Hour), tick: opts.Tick, conns: opts.Connections}
 }
 
 // Kind 实现 core.Core。
@@ -37,29 +56,46 @@ func (c *Core) Overview(context.Context) (core.Overview, error) {
 		Down:        8192,
 		UpTotal:     1024 * 1024,
 		DownTotal:   64 * 1024 * 1024,
-		Connections: 2,
+		Connections: c.conns,
 		MemoryInuse: 32 * 1024 * 1024,
 		MemoryLimit: 128 * 1024 * 1024,
 	}, nil
 }
 
-// Connections 实现 core.Core。
+// Connections 实现 core.Core：按 Options.Connections 生成确定性连接。
 func (c *Core) Connections(context.Context) ([]core.Connection, error) {
 	now := time.Now()
-	return []core.Connection{
-		{
-			ID: "mock-1", Start: now.Add(-30 * time.Second), Host: "www.gstatic.com:443",
-			Network: "tcp", Type: "HTTP", Rule: "Match", Chains: []string{"PROXY", "自动"},
-			SourceIP: "127.0.0.1", SourcePort: "41000", DestinationIP: "142.250.0.1",
-			DestinationPort: "443", Upload: 1024, Download: 8192,
-		},
-		{
-			ID: "mock-2", Start: now.Add(-2 * time.Minute), Host: "github.com:443",
-			Network: "tcp", Type: "HTTPS", Rule: "GeoIP", RulePayload: "CN",
-			Chains: []string{"PROXY", "自动"}, SourceIP: "127.0.0.1", SourcePort: "41002",
-			DestinationIP: "140.82.112.3", DestinationPort: "443", Upload: 4096, Download: 65536,
-		},
-	}, nil
+	type tmpl struct {
+		host, rule, payload, destIP, typ string
+		upload, download                 int64
+	}
+	templates := []tmpl{
+		{host: "www.gstatic.com:443", rule: "Match", payload: "", destIP: "142.250.0.1", typ: "HTTP", upload: 1024, download: 8192},
+		{host: "github.com:443", rule: "GeoIP", payload: "CN", destIP: "140.82.112.3", typ: "HTTPS", upload: 4096, download: 65536},
+		{host: "cdn.example.com:443", rule: "DomainSuffix", payload: "example.com", destIP: "203.0.113.10", typ: "HTTPS", upload: 2048, download: 32768},
+		{host: "api.telegram.org:443", rule: "RuleSet", payload: "telegram", destIP: "198.51.100.7", typ: "HTTPS", upload: 512, download: 16384},
+	}
+	out := make([]core.Connection, 0, c.conns)
+	for i := 0; i < c.conns; i++ {
+		t := templates[i%len(templates)]
+		out = append(out, core.Connection{
+			ID:              fmt.Sprintf("mock-%d", i+1),
+			Start:           now.Add(-time.Duration(30+i*7) * time.Second),
+			Host:            t.host,
+			Network:         "tcp",
+			Type:            t.typ,
+			Rule:            t.rule,
+			RulePayload:     t.payload,
+			Chains:          []string{"PROXY", "自动"},
+			SourceIP:        "127.0.0.1",
+			SourcePort:      fmt.Sprintf("%d", 41000+i%200),
+			DestinationIP:   t.destIP,
+			DestinationPort: "443",
+			Upload:          t.upload,
+			Download:        t.download,
+		})
+	}
+	return out, nil
 }
 
 // Proxies 实现 core.Core。

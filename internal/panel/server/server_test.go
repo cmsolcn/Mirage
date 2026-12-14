@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -143,4 +144,156 @@ func TestSSEEvents(t *testing.T) {
 		}
 	}
 	t.Fatalf("未收到 traffic SSE 事件（scanner err = %v）", scanner.Err())
+}
+
+// countingCore 统计上游流建立次数（验证"单例上游流"约束）。
+type countingCore struct {
+	core.Core
+	mu                                             sync.Mutex
+	trafficCalls, memoryCalls, connCalls, logCalls int
+}
+
+func (c *countingCore) TrafficStream(ctx context.Context) (<-chan core.Traffic, error) {
+	c.mu.Lock()
+	c.trafficCalls++
+	c.mu.Unlock()
+	return c.Core.TrafficStream(ctx)
+}
+
+func (c *countingCore) MemoryStream(ctx context.Context) (<-chan core.Memory, error) {
+	c.mu.Lock()
+	c.memoryCalls++
+	c.mu.Unlock()
+	return c.Core.MemoryStream(ctx)
+}
+
+func (c *countingCore) ConnectionsStream(ctx context.Context, interval time.Duration) (<-chan []core.Connection, error) {
+	c.mu.Lock()
+	c.connCalls++
+	c.mu.Unlock()
+	return c.Core.ConnectionsStream(ctx, interval)
+}
+
+func (c *countingCore) LogsStream(ctx context.Context, level string) (<-chan core.LogEntry, error) {
+	c.mu.Lock()
+	c.logCalls++
+	c.mu.Unlock()
+	return c.Core.LogsStream(ctx, level)
+}
+
+func (c *countingCore) counts() (traffic, memory, conns, logs int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.trafficCalls, c.memoryCalls, c.connCalls, c.logCalls
+}
+
+// readSSEEvent 读取 SSE 直到出现指定事件名（或 ctx 超时）。
+func readSSEEvent(t *testing.T, ctx context.Context, url, event string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatalf("构造 SSE 请求: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("连接 SSE: %v", err)
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		if strings.TrimSpace(sc.Text()) == "event: "+event {
+			return
+		}
+	}
+	if err := sc.Err(); err != nil && ctx.Err() == nil {
+		t.Fatalf("读取 SSE: %v", err)
+	}
+}
+
+func TestSingleUpstreamStream(t *testing.T) {
+	counting := &countingCore{Core: mock.NewWithOptions(mock.Options{Connections: 3, Tick: 50 * time.Millisecond})}
+	s := New(Options{Core: counting, Title: "test", Logger: discardLogger()})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.Start(ctx)
+	defer s.Close()
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	// 两个并发 SSE 客户端：上游流仍应各只有一条。
+	clientCtx, clientCancel := context.WithTimeout(ctx, 5*time.Second)
+	defer clientCancel()
+	done := make(chan struct{}, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			readSSEEvent(t, clientCtx, ts.URL+"/api/v1/events", "traffic")
+			done <- struct{}{}
+		}()
+	}
+	for i := 0; i < 2; i++ {
+		<-done
+	}
+
+	traffic, memory, conns, logs := counting.counts()
+	if traffic != 1 || memory != 1 || conns != 1 || logs != 1 {
+		t.Errorf("上游流建立次数 traffic=%d memory=%d conns=%d logs=%d，期望各 1（多客户端不得放大上游流）",
+			traffic, memory, conns, logs)
+	}
+}
+
+func TestConnectionsFilter(t *testing.T) {
+	s := New(Options{Core: mock.NewWithOptions(mock.Options{Connections: 5}), Title: "test", Logger: discardLogger()})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	code, body := getJSON(t, ts.URL+"/api/v1/connections?search=github&limit=1")
+	if code != http.StatusOK {
+		t.Fatalf("connections: code=%d", code)
+	}
+	list, _ := body["connections"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("search+limit 后 connections = %d，期望 1", len(list))
+	}
+	conn, _ := list[0].(map[string]any)
+	if !strings.Contains(strings.ToLower(conn["host"].(string)), "github") {
+		t.Errorf("过滤结果 host = %v，期望包含 github", conn["host"])
+	}
+}
+
+func TestLogsEndpoint(t *testing.T) {
+	s := New(Options{Core: mock.New(), Title: "test", Logger: discardLogger()})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	for i := 0; i < 5; i++ {
+		s.appendLog(core.LogEntry{Time: time.Now(), Level: "info", Message: "hello"})
+	}
+	s.appendLog(core.LogEntry{Time: time.Now(), Level: "error", Message: "boom"})
+
+	code, body := getJSON(t, ts.URL+"/api/v1/logs")
+	if code != http.StatusOK {
+		t.Fatalf("logs: code=%d", code)
+	}
+	list, _ := body["logs"].([]any)
+	if len(list) != 6 {
+		t.Fatalf("logs = %d，期望 6", len(list))
+	}
+
+	code, body = getJSON(t, ts.URL+"/api/v1/logs?level=error")
+	if code != http.StatusOK {
+		t.Fatalf("logs level: code=%d", code)
+	}
+	list, _ = body["logs"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("level=error logs = %d，期望 1", len(list))
+	}
+
+	code, body = getJSON(t, ts.URL+"/api/v1/logs?limit=2")
+	if code != http.StatusOK {
+		t.Fatalf("logs limit: code=%d", code)
+	}
+	list, _ = body["logs"].([]any)
+	if len(list) != 2 {
+		t.Fatalf("limit=2 logs = %d，期望 2", len(list))
+	}
 }

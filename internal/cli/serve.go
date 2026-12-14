@@ -26,6 +26,7 @@ func runServe(args []string, _ io.Writer, stderr io.Writer) int {
 	listen := fs.String("listen", "", "监听地址（默认取 panel.yaml，缺省 127.0.0.1:8081）")
 	cfgPath := fs.String("panel-config", panelcfg.DefaultPath, "panel.yaml 路径（不存在时用默认配置）")
 	mockCore := fs.Bool("mock-core", false, "使用假内核（开发/演示，不连接真实 mihomo）")
+	mockConns := fs.Int("mock-connections", 2, "假内核连接数（配合 --mock-core，用于压力/预算验证）")
 	verbose := fs.Bool("verbose", false, "输出调试日志")
 	if code, ok := parseFlags(fs, args, stderr); !ok {
 		return code
@@ -47,7 +48,7 @@ func runServe(args []string, _ io.Writer, stderr io.Writer) int {
 	var apiCore core.Core
 	switch cfg.Core.Kind {
 	case "mock":
-		apiCore = mock.New()
+		apiCore = mock.NewWithOptions(mock.Options{Connections: *mockConns})
 	case "mihomo":
 		timeout := time.Duration(cfg.Core.TimeoutOr(model.Duration(10 * time.Second)))
 		adapter, err := mihomo.New(mihomo.Options{

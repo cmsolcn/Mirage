@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,9 @@ type Options struct {
 	ConnectionsInterval time.Duration
 }
 
+// LogRingSize 是服务器保留的最近日志条数（供 GET /api/v1/logs 与页面回填）。
+const LogRingSize = 500
+
 // Server 持有核心连接与广播器。
 type Server struct {
 	core   core.Core
@@ -37,6 +41,9 @@ type Server struct {
 	memory  *hub.Hub[core.Memory]
 	conns   *hub.Hub[[]core.Connection]
 	logs    *hub.Hub[core.LogEntry]
+
+	logMu   sync.RWMutex
+	logRing []core.LogEntry
 
 	mu     sync.Mutex
 	ctx    context.Context
@@ -60,6 +67,7 @@ func New(opts Options) *Server {
 		memory:  hub.New[core.Memory](4),
 		conns:   hub.New[[]core.Connection](4),
 		logs:    hub.New[core.LogEntry](16),
+		logRing: make([]core.LogEntry, 0, LogRingSize),
 	}
 }
 
@@ -72,6 +80,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/proxies", s.handleProxies)
 	mux.HandleFunc("GET /api/v1/rules", s.handleRules)
 	mux.HandleFunc("GET /api/v1/config", s.handleConfig)
+	mux.HandleFunc("GET /api/v1/logs", s.handleLogs)
 	mux.HandleFunc("GET /api/v1/events", s.handleEvents)
 	mux.Handle("/", s.web)
 	return mux
@@ -172,7 +181,7 @@ func (s *Server) pumpLogs() {
 				return
 			}
 			s.logs.Publish(v)
-			s.logger.Debug("内核日志", "level", v.Level, "message", v.Message)
+			s.appendLog(v)
 		}
 	}
 }
@@ -201,7 +210,42 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
+	conns = filterConnections(conns, r.URL.Query().Get("search"), queryInt(r, "limit", 0, 100000))
 	writeJSON(w, http.StatusOK, map[string]any{"connections": conns})
+}
+
+// handleLogs 返回最近日志（环形缓冲）：?level=&limit=。
+func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	level := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("level")))
+	limit := queryInt(r, "limit", 100, LogRingSize)
+
+	s.logMu.RLock()
+	entries := make([]core.LogEntry, len(s.logRing))
+	copy(entries, s.logRing)
+	s.logMu.RUnlock()
+
+	out := make([]core.LogEntry, 0, len(entries))
+	for _, e := range entries {
+		if level != "" && !logLevelMatch(e.Level, level) {
+			continue
+		}
+		out = append(out, e)
+	}
+	if len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"logs": out})
+}
+
+func (s *Server) appendLog(e core.LogEntry) {
+	s.logMu.Lock()
+	if len(s.logRing) == LogRingSize {
+		copy(s.logRing, s.logRing[1:])
+		s.logRing[len(s.logRing)-1] = e
+	} else {
+		s.logRing = append(s.logRing, e)
+	}
+	s.logMu.Unlock()
 }
 
 func (s *Server) handleProxies(w http.ResponseWriter, r *http.Request) {
@@ -315,6 +359,59 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	enc := json.NewEncoder(w)
 	_ = enc.Encode(v)
+}
+
+// queryInt 解析正整数查询参数，非法/缺省返回 def，并限制在 [1,max] 内（def 为 0 表示不限）。
+func queryInt(r *http.Request, key string, def, max int) int {
+	raw := strings.TrimSpace(r.URL.Query().Get(key))
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return def
+	}
+	if max > 0 && n > max {
+		return max
+	}
+	return n
+}
+
+// filterConnections 按 search 子串过滤（host/process/rule/链/来源/目标），limit<=0 表示不限。
+func filterConnections(conns []core.Connection, search string, limit int) []core.Connection {
+	needle := strings.ToLower(strings.TrimSpace(search))
+	if needle != "" {
+		filtered := make([]core.Connection, 0, len(conns))
+		for _, c := range conns {
+			fields := []string{
+				c.Host, c.Process, c.Rule, c.RulePayload,
+				c.SourceIP, c.DestinationIP, strings.Join(c.Chains, " "),
+			}
+			haystack := strings.ToLower(strings.Join(fields, " "))
+			if strings.Contains(haystack, needle) {
+				filtered = append(filtered, c)
+			}
+		}
+		conns = filtered
+	}
+	if limit > 0 && len(conns) > limit {
+		conns = conns[:limit]
+	}
+	return conns
+}
+
+// logLevelMatch 判断 level 是否达到请求的最低级别（debug<info<warning<error）。
+func logLevelMatch(level, want string) bool {
+	rank := map[string]int{"debug": 0, "info": 1, "warning": 2, "warn": 2, "error": 3}
+	got, ok := rank[strings.ToLower(level)]
+	if !ok {
+		return false
+	}
+	min, ok := rank[want]
+	if !ok {
+		return true
+	}
+	return got >= min
 }
 
 var sensitiveKeys = map[string]bool{
