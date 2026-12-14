@@ -6,9 +6,34 @@ import {
   type ProfileDetail,
   type ProfileInput,
   type ProfileSummary,
+  type ProfileUsage,
 } from "../api";
 import { Badge, Button, Dialog, EmptyState, Input, toast } from "../components/ui";
+import { fmtTotal } from "../format";
 import { t } from "../i18n";
+
+/** 已用流量（上传 + 下载）。 */
+function usedBytes(usage: ProfileUsage): number {
+  return usage.upload + usage.download;
+}
+
+/** 已用百分比（0–100；total 未知时返回 0）。 */
+function usagePercent(usage: ProfileUsage): number {
+  if (!usage.total || usage.total <= 0) return 0;
+  return Math.min(100, Math.round((usedBytes(usage) / usage.total) * 100));
+}
+
+/** 到期剩余天数；null 表示长期有效，<=0 表示已过期。 */
+function remainingDays(expire: number): number | null {
+  if (!expire || expire <= 0) return null;
+  return Math.ceil((expire * 1000 - Date.now()) / 86400000);
+}
+
+function expiryText(days: number | null): string {
+  if (days === null) return t("profiles.usageNoExpire");
+  if (days <= 0) return t("profiles.usageExpired", { days: Math.abs(days) });
+  return t("profiles.usageRemaining", { days });
+}
 
 type FormMode = "create" | "edit";
 
@@ -279,6 +304,42 @@ export default function SubscriptionsPage() {
                     : t("profiles.never")}
                 </span>
               </div>
+              <Show when={profile.usage}>
+                {(u) => {
+                  const pct = usagePercent(u());
+                  const days = remainingDays(u().expire);
+                  const expired = days !== null && days <= 0;
+                  return (
+                    <div class="usage">
+                      <div
+                        class="usage-bar"
+                        role="progressbar"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow={pct}
+                        aria-label={t("profiles.usagePercent", { pct })}
+                      >
+                        <span
+                          classList={{ warn: pct >= 80 && pct < 95 && !expired, danger: pct >= 95 || expired }}
+                          style={`width:${pct}%`}
+                        />
+                      </div>
+                      <div class="usage-meta">
+                        <span class="usage-pct">{t("profiles.usagePercent", { pct })}</span>
+                        <Show
+                          when={u().total > 0}
+                          fallback={<span>{t("profiles.usageUsedOnly", { used: fmtTotal(usedBytes(u())) })}</span>}
+                        >
+                          <span>{t("profiles.usageUsed", { used: fmtTotal(usedBytes(u())), total: fmtTotal(u().total) })}</span>
+                        </Show>
+                        <span classList={{ "usage-warn": expired }}>{expiryText(days)}</span>
+                        <span class="usage-up">{t("profiles.usageUpload", { v: fmtTotal(u().upload) })}</span>
+                        <span class="usage-down">{t("profiles.usageDownload", { v: fmtTotal(u().download) })}</span>
+                      </div>
+                    </div>
+                  );
+                }}
+              </Show>
               <Show when={profile.last_error}>
                 <div class="profile-error">{t("profiles.lastError", { msg: profile.last_error ?? "" })}</div>
               </Show>

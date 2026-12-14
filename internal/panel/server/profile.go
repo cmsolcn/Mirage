@@ -46,16 +46,16 @@ func (s *Server) profileStore(w http.ResponseWriter) profiles.Store {
 	return s.profiles
 }
 
-// fetchProfileContent 拉取远程订阅；网络类错误映射为 502。
-func (s *Server) fetchProfileContent(w http.ResponseWriter, r *http.Request, rawURL, userAgent string) ([]byte, bool) {
-	content, err := profiles.FetchContent(r.Context(), profiles.FetchOptions{
+// fetchProfileContent 拉取远程订阅（正文+响应头元数据）；网络类错误映射为 502。
+func (s *Server) fetchProfileContent(w http.ResponseWriter, r *http.Request, rawURL, userAgent string) (*profiles.FetchResult, bool) {
+	result, err := profiles.FetchSubscription(r.Context(), profiles.FetchOptions{
 		Doer:      profileFetchClient,
 		URL:       rawURL,
 		UserAgent: userAgent,
 		Timeout:   profileFetchTimeout,
 	})
 	if err == nil {
-		return content, true
+		return result, true
 	}
 	if errors.Is(err, profiles.ErrInvalid) {
 		s.writeError(w, err)
@@ -95,12 +95,14 @@ func (s *Server) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 		kind = profiles.TypeManual
 	}
 	var content []byte
+	var userinfo string
 	if kind == profiles.TypeRemote {
 		fetched, ok := s.fetchProfileContent(w, r, payload.URL, payload.UserAgent)
 		if !ok {
 			return
 		}
-		content = fetched
+		content = fetched.Body
+		userinfo = fetched.Meta.Userinfo
 	} else {
 		content = []byte(payload.Content)
 	}
@@ -111,6 +113,7 @@ func (s *Server) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 		UserAgent:     payload.UserAgent,
 		IntervalHours: payload.IntervalHours,
 		Content:       content,
+		Userinfo:      userinfo,
 	})
 	if err != nil {
 		s.writeError(w, err)
@@ -184,11 +187,11 @@ func (s *Server) handleProfileRefresh(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, fmt.Errorf("%w: 仅 remote 类型支持刷新", profiles.ErrInvalid))
 		return
 	}
-	content, ok := s.fetchProfileContent(w, r, detail.URL, detail.UserAgent)
+	fetched, ok := s.fetchProfileContent(w, r, detail.URL, detail.UserAgent)
 	if !ok {
 		return
 	}
-	detail, err = store.ReplaceContent(detail.ID, content)
+	detail, err = store.ReplaceContent(detail.ID, fetched.Body, fetched.Meta.Userinfo)
 	if err != nil {
 		s.writeError(w, err)
 		return

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,8 +25,31 @@ type FetchOptions struct {
 	Timeout   time.Duration
 }
 
+// SubscriptionMeta 是订阅响应头中的非正文元数据。
+type SubscriptionMeta struct {
+	// Userinfo 是 Subscription-Userinfo 原始值（流量/到期，可能为空）。
+	Userinfo string
+	// IntervalHours 是 Profile-Update-Interval（小时），0 表示未提供。
+	IntervalHours int
+}
+
+// FetchResult 是一次远程订阅拉取的结果。
+type FetchResult struct {
+	Body []byte
+	Meta SubscriptionMeta
+}
+
 // FetchContent 拉取远程订阅内容（上限 MaxContentBytes；拒绝 HTML 响应）。
 func FetchContent(ctx context.Context, opts FetchOptions) ([]byte, error) {
+	res, err := FetchSubscription(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return res.Body, nil
+}
+
+// FetchSubscription 拉取远程订阅内容并返回响应头元数据（流量/更新间隔）。
+func FetchSubscription(ctx context.Context, opts FetchOptions) (*FetchResult, error) {
 	if err := validateURL(opts.URL); err != nil {
 		return nil, err
 	}
@@ -71,5 +95,13 @@ func FetchContent(ctx context.Context, opts FetchOptions) ([]byte, error) {
 		strings.Contains(strings.ToLower(response.Header.Get("Content-Type")), "text/html") {
 		return nil, fmt.Errorf("%w: 订阅返回了 HTML（检查 URL 是否有效）", ErrInvalid)
 	}
-	return body, nil
+	meta := SubscriptionMeta{
+		Userinfo: strings.TrimSpace(response.Header.Get("Subscription-Userinfo")),
+	}
+	if raw := strings.TrimSpace(response.Header.Get("Profile-Update-Interval")); raw != "" {
+		if hours, err := strconv.Atoi(raw); err == nil && hours > 0 {
+			meta.IntervalHours = hours
+		}
+	}
+	return &FetchResult{Body: body, Meta: meta}, nil
 }

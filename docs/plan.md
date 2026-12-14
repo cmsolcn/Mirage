@@ -895,3 +895,12 @@ $ WEB_LOCALE=zh SHOT_THEME=dark  node scripts/ui-shots.mjs http://127.0.0.1:1809
 | 验收 | `make check`；`make web-check`（JS 64.5KB/CSS 11.2KB gzip）；截图 `docs/screenshots/p10/` 8 张；生产部署冒烟 |
 | 风险 | 旧 `.panel/.rule-*/.vt-*` 样式与 v2 层叠加，靠追加覆盖收敛；后续新增页必须复用 card/page-head 体系 |
 | 边界 | 不改交互语义/接口；样式回归以截图核对为准 |
+
+### 11.9 P11 订阅用量与到期展示（2026-12-14）
+
+| 项 | 内容 |
+|---|---|
+| 交付 | 解析 `Subscription-Userinfo`，档案持久化 userinfo，`Summary.usage`；订阅卡片用量条（百分比/已用/剩余天数/上下行，80%/95% 警示）；刷新时同步更新 |
+| 验收 | `go test ./internal/panel/profiles/ ./internal/panel/server/`（解析表驱动、响应头元数据、持久化/刷新/清空、mock 与手动档案）；`tsc`/`npm run build`；`make check`；`make web-check`；mock 截图 |
+| 边界 | 仅展示；manual 无 usage；缺失头不报错；不参与 sync/下发 |
+| 后续 | P12 全局导入/导出（设置/订阅/规则 Provider 整包备份恢复） |

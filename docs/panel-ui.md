@@ -322,3 +322,10 @@
   - 日志：page-head；卡头「实时日志」+ 内核级别/过滤/搜索/暂停/清空/计数单行排布。
   - 配置：page-head；「配置编辑器」与校验/diff/应用/恢复按钮同卡（textarea 全宽、去双层边框）；运行时设置卡、diff 卡、审计卡统一卡头；审计表加滚动容器。
 - **校验**：`make check` 全绿；`make web-check` JS gzip 64.5KB / CSS 11.2KB（上限 120/15）；亮色 1440×1000 截图 8 张（`docs/screenshots/p10/`）。
+
+### 16.1 订阅用量条（P11）
+
+- 订阅卡片新增用量区域：`.usage-bar`（6px 圆角进度条，80–94% 橙色、≥95% 或已过期红色）+ `.usage-meta`（百分比、已用/总量、剩余天数/已过期/长期有效、上传/下载）。
+- `total=0` 只显示已用；`expire=0` 显示长期有效；无 `userinfo` 的档案不渲染该区域。
+
+![订阅用量条](screenshots/p11/subscriptions.png)

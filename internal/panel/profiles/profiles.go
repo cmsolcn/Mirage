@@ -49,6 +49,8 @@ type Summary struct {
 	NodeCount     int    `json:"node_count"`
 	// SubPath 是面板内置订阅地址（相对路径，形如 /sub/<token>）。
 	SubPath string `json:"sub_path"`
+	// Usage 是订阅流量/到期信息（来自 Subscription-Userinfo 响应头，可能为空）。
+	Usage *Usage `json:"usage,omitempty"`
 }
 
 // Node 是节点摘要。
@@ -71,6 +73,8 @@ type Input struct {
 	UserAgent     string
 	IntervalHours int
 	Content       []byte
+	// Userinfo 是 Subscription-Userinfo 响应头原始值（仅 remote 拉取时提供）。
+	Userinfo string
 }
 
 // Update 是更新订阅档案的参数（nil 表示不变）。
@@ -95,8 +99,8 @@ type Store interface {
 	Create(in Input) (Detail, error)
 	Update(id string, in Update) (Detail, error)
 	Delete(id string) error
-	// ReplaceContent 用新拉取的订阅内容替换快照（remote 刷新）。
-	ReplaceContent(id string, content []byte) (Detail, error)
+	// ReplaceContent 用新拉取的订阅内容与响应头元数据替换快照（remote 刷新）。
+	ReplaceContent(id string, content []byte, userinfo string) (Detail, error)
 	AddNodes(id string, nodeYAML []byte, replace bool) (AddResult, error)
 	RemoveNode(id, name string) (Detail, error)
 	// ExportNodes 导出节点列表：format=json|yaml。
@@ -118,6 +122,7 @@ type record struct {
 	CreatedAt     string `json:"created_at"`
 	UpdatedAt     string `json:"updated_at,omitempty"`
 	LastError     string `json:"last_error,omitempty"`
+	Userinfo      string `json:"userinfo,omitempty"`
 	SubToken      string `json:"sub_token"`
 	Content       []byte `json:"content"`
 }
@@ -127,6 +132,7 @@ func (r *record) summary() Summary {
 		ID: r.ID, Name: r.Name, Type: r.Type, URL: r.URL, UserAgent: r.UserAgent,
 		IntervalHours: r.IntervalHours, UpdatedAt: r.UpdatedAt, CreatedAt: r.CreatedAt,
 		LastError: r.LastError, NodeCount: countNodes(r.Content), SubPath: "/sub/" + r.SubToken,
+		Usage: ParseSubscriptionUserinfo(r.Userinfo),
 	}
 }
 

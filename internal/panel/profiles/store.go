@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // base 是内存态仓库；FileStore/MockStore 通过嵌入复用其逻辑。
@@ -90,6 +92,7 @@ func (b *base) Create(in Input) (Detail, error) {
 		ID: id, Name: name, Type: kind, URL: strings.TrimSpace(in.URL),
 		UserAgent: strings.TrimSpace(in.UserAgent), IntervalHours: in.IntervalHours,
 		CreatedAt: now, UpdatedAt: now, SubToken: token, Content: in.Content,
+		Userinfo: strings.TrimSpace(in.Userinfo),
 	}
 	b.mu.Lock()
 	b.records[id] = rec
@@ -155,7 +158,7 @@ func (b *base) Delete(id string) error {
 }
 
 // ReplaceContent 用新内容替换快照（订阅刷新）。
-func (b *base) ReplaceContent(id string, content []byte) (Detail, error) {
+func (b *base) ReplaceContent(id string, content []byte, userinfo string) (Detail, error) {
 	if _, _, err := parseContent(content); err != nil {
 		return Detail{}, err
 	}
@@ -166,6 +169,7 @@ func (b *base) ReplaceContent(id string, content []byte) (Detail, error) {
 		return Detail{}, fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
 	rec.Content = content
+	rec.Userinfo = strings.TrimSpace(userinfo)
 	rec.UpdatedAt = nowUTC()
 	rec.LastError = ""
 	if b.onSave != nil {
@@ -404,6 +408,8 @@ func NewMock() *MockStore {
 		URL: "https://example.com/sub/mock", IntervalHours: 12,
 		CreatedAt: now, UpdatedAt: now, SubToken: "00112233445566778899aabb",
 		Content: []byte(mockContent),
+		Userinfo: "upload=1342177280; download=21474836480; total=107374182400; expire=" +
+			strconv.FormatInt(time.Now().Add(20*24*time.Hour).Unix(), 10),
 	}
 	return store
 }

@@ -183,3 +183,34 @@ func TestProfileUpdateAndRefreshErrors(t *testing.T) {
 		t.Fatalf("detail after failed refresh: %d %v", code, detail)
 	}
 }
+
+func TestProfilesUsage(t *testing.T) {
+	ts := newProfileTestServer(t)
+	code, body := getJSON(t, ts.URL+"/api/v1/profiles")
+	if code != http.StatusOK {
+		t.Fatalf("profiles: code=%d", code)
+	}
+	list, _ := body["profiles"].([]any)
+	first, _ := list[0].(map[string]any)
+	usage, _ := first["usage"].(map[string]any)
+	if usage == nil || usage["total"].(float64) <= 0 || usage["expire"].(float64) <= 0 {
+		t.Fatalf("usage = %v", first["usage"])
+	}
+	if usage["upload"].(float64) <= 0 || usage["download"].(float64) <= 0 {
+		t.Fatalf("usage rates = %v", usage)
+	}
+
+	// 手动订阅没有 userinfo，不应带 usage 字段。
+	create := map[string]any{
+		"name":    "手动",
+		"type":    "manual",
+		"content": "proxies:\n  - name: m1\n    type: vless\n    server: 127.0.0.1\n    port: 443\n",
+	}
+	code, created := postJSON(t, ts.URL+"/api/v1/profiles", create)
+	if code != http.StatusCreated {
+		t.Fatalf("create: code=%d body=%v", code, created)
+	}
+	if _, ok := created["usage"]; ok {
+		t.Fatalf("manual profile should not have usage: %v", created["usage"])
+	}
+}

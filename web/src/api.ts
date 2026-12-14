@@ -1,6 +1,14 @@
 // 面板 API 客户端（P1 只读 + P2 交互；P3 配置下发后续扩展）。
 
 /** ProfileSummary 是订阅档案列表项（P9）。 */
+/** ProfileUsage 是订阅流量/到期信息（解析自 Subscription-Userinfo 响应头）。 */
+export interface ProfileUsage {
+  upload: number;
+  download: number;
+  total: number;
+  expire: number;
+}
+
 export interface ProfileSummary {
   id: string;
   name: string;
@@ -13,6 +21,7 @@ export interface ProfileSummary {
   last_error?: string;
   node_count: number;
   sub_path: string;
+  usage?: ProfileUsage;
 }
 
 export interface ProfileNode {
