@@ -231,7 +231,7 @@ export default function ProxiesPage() {
         open={detail() !== null}
         title={t("proxies.providerDetailTitle")}
         confirmLabel={t("dialog.close")}
-        cancelLabel={t("dialog.cancel")}
+        hideCancel
         onCancel={() => setDetail(null)}
         onConfirm={() => setDetail(null)}
       >

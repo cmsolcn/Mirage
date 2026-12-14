@@ -223,7 +223,7 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
         open={detail() !== null}
         title={t("connections.detailTitle")}
         confirmLabel={t("dialog.close")}
-        cancelLabel={t("dialog.cancel")}
+        hideCancel
         onCancel={() => setDetail(null)}
         onConfirm={() => setDetail(null)}
       >

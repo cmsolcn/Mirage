@@ -227,6 +227,7 @@ export function Dialog(props: {
   cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
+  hideCancel?: boolean;
   onCancel?: () => void;
   onConfirm?: () => void;
 }) {
@@ -276,9 +277,11 @@ export function Dialog(props: {
           <h3>{props.title}</h3>
           <div class="dialog-body">{props.children}</div>
           <div class="dialog-actions">
+            <Show when={!props.hideCancel}>
             <Button variant="ghost" size="sm" onClick={props.onCancel}>
               {props.cancelLabel ?? "取消"}
             </Button>
+            </Show>
             <Button variant={props.danger ? "danger" : "brand"} size="sm" disabled={props.busy} onClick={props.onConfirm}>
               {props.confirmLabel ?? "确定"}
             </Button>
