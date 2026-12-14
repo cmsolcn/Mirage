@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"io"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"github.com/cmsolcn/mirage/internal/model"
 	"github.com/cmsolcn/mirage/internal/panel"
 	"github.com/cmsolcn/mirage/internal/panel/adapters/mihomo"
+	"github.com/cmsolcn/mirage/internal/panel/adapters/xray"
 	"github.com/cmsolcn/mirage/internal/panel/configstore"
 	"github.com/cmsolcn/mirage/internal/panel/core"
 	"github.com/cmsolcn/mirage/internal/panel/mock"
@@ -64,8 +66,25 @@ func runServe(args []string, _ io.Writer, stderr io.Writer) int {
 			return ExitConfig
 		}
 		apiCore = adapter
+	case "xray":
+		timeout := time.Duration(cfg.Core.TimeoutOr(model.Duration(3 * time.Second)))
+		adapter, err := xray.New(xray.Options{
+			APIAddr:    cfg.Core.API,
+			Binary:     cfg.ConfigFile.Binary,
+			ConfigPath: cfg.ConfigFile.LivePath,
+			Timeout:    timeout,
+		})
+		if err != nil {
+			if errors.Is(err, xray.ErrNotCompiled) {
+				logger.Error("当前二进制未包含 Xray 支持", "hint", "使用 `make build-xray`（-tags xray）重新构建")
+				return ExitConfig
+			}
+			logger.Error("初始化 Xray 适配器失败", "error", err)
+			return ExitConfig
+		}
+		apiCore = adapter
 	default:
-		logger.Error("不支持的 core.kind（P0 支持 mock/mihomo）", "kind", cfg.Core.Kind)
+		logger.Error("不支持的 core.kind（支持 mock/mihomo/xray）", "kind", cfg.Core.Kind)
 		return ExitConfig
 	}
 	defer func() { _ = apiCore.Close() }()

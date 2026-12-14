@@ -56,6 +56,8 @@ type Core struct {
 	Controller string `yaml:"controller"`
 	// Secret 是 controller 的 Bearer secret。
 	Secret string `yaml:"secret"`
+	// API 是 Xray gRPC API 地址（xray 模式，默认 127.0.0.1:10085）。
+	API string `yaml:"api"`
 	// Timeout 是单次请求超时。
 	Timeout model.Duration `yaml:"timeout"`
 }
@@ -108,6 +110,14 @@ func (c *Config) Validate() error {
 	switch c.Core.Kind {
 	case "mock":
 		return nil
+	case "xray":
+		if strings.TrimSpace(c.Core.API) == "" {
+			c.Core.API = "127.0.0.1:10085"
+		}
+		if !strings.Contains(c.Core.API, ":") {
+			return fmt.Errorf("core.api 必须是 host:port（如 127.0.0.1:10085）")
+		}
+		return nil
 	case "mihomo":
 		if strings.TrimSpace(c.Core.Controller) == "" {
 			return fmt.Errorf("core.kind=mihomo 时必须提供 core.controller")
@@ -119,10 +129,8 @@ func (c *Config) Validate() error {
 		if u.Scheme != "http" && u.Scheme != "https" {
 			return fmt.Errorf("core.controller 仅支持 http/https")
 		}
-	case "xray":
-		return fmt.Errorf("core.kind=xray 将在 P4 提供")
 	default:
-		return fmt.Errorf("不支持的 core.kind %q（可选 mock/mihomo）", c.Core.Kind)
+		return fmt.Errorf("不支持的 core.kind %q（可选 mock/mihomo/xray）", c.Core.Kind)
 	}
 	return nil
 }
@@ -131,7 +139,9 @@ func (c *Config) Validate() error {
 func (c *ConfigFile) Validate() error {
 	c.LivePath = strings.TrimSpace(c.LivePath)
 	if c.LivePath == "" {
-		c.Binary, c.WorkDir, c.Group, c.HistoryDir = "", "", "", ""
+		// xray 模式可能需要 binary 读取版本；LivePath 为空时保留 binary，其余清空。
+		c.Binary = strings.TrimSpace(c.Binary)
+		c.WorkDir, c.Group, c.HistoryDir = "", "", ""
 		c.ValidateTimeout = 0
 		return nil
 	}

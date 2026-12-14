@@ -13,6 +13,9 @@ LDFLAGS := -s -w \
 
 all: build
 
+build-xray: $(shell find cmd internal -name '*.go')
+	CGO_ENABLED=0 go build -tags xray -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/mirage
+
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/mirage
 

@@ -20,6 +20,8 @@ jobs:
           cache: true
       - name: make check
         run: make check
+      - name: xray build / vet（xray build tag）
+        run: go build -tags xray ./... && go vet -tags xray ./...
       - name: cross build (linux/arm64)
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o /tmp/mirage-arm64 ./cmd/mirage
 

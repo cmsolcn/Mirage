@@ -1033,6 +1033,14 @@ P3 落地细节（2026-12-14）：
 - 配置应用：`xray run -test -c <tmp>` → 原子写 → `systemctl restart xray`（命令可配置）→ 健康探测 → 失败回滚。
 - 构建：`xray` build tag 引入 grpc/protobuf；无 tag 构建时面板显示"未编译 Xray 支持"。
 
+P4 落地（v1 统计，2026-12-14）：
+
+- 依赖策略：不依赖 `xray-core` 模块（GPL + 依赖面过大）；手写最小 wire-compatible proto（`api/xray/stats/v1/stats.proto`：StatsService/QueryStats/GetStats/GetSysStats），`protoc` 生成代码并加 `//go:build xray`；仅 `google.golang.org/grpc` + `google.golang.org/protobuf` 两个直接依赖，且只在 `-tags xray` 构建中编译。默认 `make build` 保持轻量；Xray 能力构建用 `make build-xray`（或 `make build-xray BIN=mirage-xray`）。
+- 统计口径：`QueryStats(pattern)` 服务端为子串匹配；汇总 `>>>traffic>>>uplink|downlink`，优先只计 `inbound>>>` 计数，**排除 `inbound>>>api>>>`**（面板轮询自身经 API 入站产生的流量，否则形成自我放大）；无 inbound 计数时回退全部。`GetSysStats` 提供 Alloc/Sys 作为内存指标。
+- 版本探测：优先 `config.binary`（或 `PATH` 中的 `xray`）执行 `xray version` 取首行；失败回退 `xray(unknown)`。
+- 降级：连接列表、连接流、代理分组、规则、日志推送均返回 `core.ErrUnsupported`（HTTP 501，可读错误）；前端在 `kind=xray` 时只保留「总览/流量」页并显示降级提示。
+- 配置下发/重启（`xray run -test -c`、原子写、restart、探测、回滚）在 P4.2 实现；P4 v1 的 `config.live_path` 仅用于只读展示（RawConfig）。
+
 ### 16.7 里程碑 P0–P8（合计约 22–31 人日，详见 plan §11）
 
 | 里程碑 | 交付 | 验收 | 估时 |

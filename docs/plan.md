@@ -34,7 +34,7 @@
 | **P1** | hub + mihomo 只读（总览/流量/连接/代理/规则/日志）+ SSE + 前端总览/连接/流量 | 单上游流；500 连接渲染预算；mock 集成测试 | ✅ 完成（340143d） |
 | **P2** | 交互操作（关连接/切换/测速/provider/规则禁用/日志级别） | 操作幂等、错误可读、UI 状态一致 | ✅ 完成（d97e3e2，见 §11.5） |
 | **P3** | mihomo 配置安全下发（双模式编辑、`-t`、diff、apply、回滚） | 坏配置不落 live；回滚三场景 | ✅ 完成（cc475b8，见 §11.5） |
-| **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | 未开始 |
+| **P4** | Xray v1（gRPC 统计、配置校验/应用/重启、降级） | 沙盒 xray-core 集成 | 🟡 进行中（gRPC 统计完成；配置下发/重启待 P4.2） |
 | **P5** | 体验（主题/i18n/移动端/可访问性） | 移动端可用、对比度检查 | 未开始 |
 | **P6** | 安全运维（auth/TOTP/限流/审计、systemd、install.sh） | 安全清单、systemd 沙箱 | 未开始 |
 | **P7** | 性能专项（5k 压测、24h soak、预算门禁） | 全部预算达标 | 未开始 |
@@ -698,3 +698,26 @@ $ go test ./internal/panel/configstore/... -count=1   # 坏 L1、内核失败、
 ```
 
 - 已知边界：P3 无鉴权（默认仅 127.0.0.1，P6 加 session/TOTP）；面板编辑的是 live 配置，下次 `mirage sync` 会按输入层重新渲染覆盖；审计 actor 固定 `local`；diff 为行级近似；`--mock-core` 的 apply 只改内存 Store、不调用真实内核。
+
+**P4（v1 统计）Xray gRPC 适配（2026-12-14，进行中）**
+
+- 交付：`api/xray/stats/v1/stats.proto`（最小 wire-compatible 定义）+ 生成绑定（`//go:build xray`）；`internal/panel/adapters/xray`（`core.Core` 只读：Meta/Overview/TrafficStream/MemoryStream/RawConfig；连接/代理/规则/日志返回带说明的 `ErrUnsupported`；无 tag 时 `ErrNotCompiled` 占位）；`panel.yaml core.kind=xray`（`core.api`，默认 127.0.0.1:10085；`config.binary` 用于版本）；`make build-xray`；server 错误映射改用 `errors.Is(core.ErrUnsupported)→501`；前端 xray 模式只保留总览/流量并显示降级提示；CI 增加 `go build/vet -tags xray`。
+- 验收证据：
+
+```bash
+$ make check && (cd web && npm test)        # 22 包全绿；vitest 11 passed
+$ go build -tags xray ./... && go vet -tags xray ./...   # 通过
+$ go test -tags xray ./internal/panel/adapters/xray/... -count=1   # ok（fake gRPC StatsService）
+$ make web-check
+JS 合计 35.7 KB / 上限 120 KB  OK
+CSS 合计 2.7 KB / 上限 15 KB  OK
+
+# 沙盒 Xray-core v26.11.9（/tmp/xray-sandbox：api 入站 10085 + socks 11080 + freedom）
+$ ./bin/xray api statsquery --server=127.0.0.1:10085 -pattern 'inbound>>>'
+  inbound>>>socks-in>>>traffic>>>uplink ... → 经面板 /overview 可见累计增长
+$ ./mirage-xray serve --panel-config panel.yaml
+# meta: {"kind":"xray","version":"Xray 26.11.9 ..."}；overview up_total/down_total/内存正常；
+# /connections /proxies /rules → 501 可读原因；SSE 收到 traffic/memory
+```
+
+- 已知边界：无配置下发/重启（P4.2）；无连接列表/tag 聚合视图（Xray API 限制，P4.2 用 stats 按 tag 聚合）；日志仅占位。

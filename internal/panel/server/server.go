@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -369,7 +370,7 @@ func sse(w http.ResponseWriter, f http.Flusher, event string, data any) bool {
 
 func (s *Server) writeError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
-	if err == core.ErrUnsupported {
+	if errors.Is(err, core.ErrUnsupported) {
 		status = http.StatusNotImplemented
 	}
 	s.logger.Debug("面板 API 错误", "error", err)

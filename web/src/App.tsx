@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import {
   api,
   subscribeEvents,
@@ -40,6 +40,17 @@ export default function App() {
   const [connections, setConnections] = createSignal<Connection[]>([]);
   const [logs, setLogs] = createSignal<LogEntry[]>([]);
   const [error, setError] = createSignal("");
+
+  // Xray 无连接列表 / 代理分组 / 规则 / 配置写 API：能力降级时只保留统计页面（D16/§16.6）。
+  const isXray = () => meta()?.kind === "xray";
+  const visibleTabs = () =>
+    isXray() ? TABS.filter((t) => t.id === "overview" || t.id === "traffic") : TABS;
+
+  createEffect(() => {
+    if (isXray() && !["overview", "traffic"].includes(tab())) {
+      setTab("overview");
+    }
+  });
 
   const refreshOverview = () => {
     api
@@ -105,7 +116,7 @@ export default function App() {
           </div>
         </div>
         <nav class="tabs">
-          <For each={TABS}>
+          <For each={visibleTabs()}>
             {(t) => (
               <button
                 classList={{ tab: true, active: tab() === t.id }}
@@ -123,6 +134,12 @@ export default function App() {
         <div class="error-banner">{error()}</div>
       </Show>
 
+      <Show when={isXray()}>
+        <div class="notice">
+          Xray 模式：当前展示流量与内存统计（gRPC StatsService）。连接列表、代理/规则、配置下发受
+          Xray API 限制，处于降级状态（design §16.6）。
+        </div>
+      </Show>
       <main class="app-main">
         <Show when={tab() === "overview"}>
           <OverviewPage meta={meta()} overview={overview()} points={points()} />

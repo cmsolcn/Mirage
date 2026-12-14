@@ -537,3 +537,14 @@ a {
   background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.4); color: #9af0cd;
 }
 .cell-ellipsis { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid #3b4a63;
+  border-radius: 8px;
+  background: rgba(96, 165, 250, 0.08);
+  color: var(--text-muted, #9aa7bb);
+  font-size: 13px;
+  line-height: 1.5;
+}

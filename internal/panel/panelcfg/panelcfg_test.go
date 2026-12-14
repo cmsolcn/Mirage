@@ -50,7 +50,7 @@ core:
 func TestLoadRejects(t *testing.T) {
 	cases := map[string]string{
 		"未知字段":         "listen: 127.0.0.1:1\nunknown: true\n",
-		"xray 未实现":     "core:\n  kind: xray\n",
+		"xray api 非法":  "core:\n  kind: xray\n  api: no-port\n",
 		"缺 controller": "core:\n  kind: mihomo\n",
 		"非法 URL":       "core:\n  kind: mihomo\n  controller: not-a-url\n",
 		"未知 kind":      "core:\n  kind: clash\n",
@@ -113,5 +113,33 @@ func TestConfigFileValidation(t *testing.T) {
 				t.Fatalf("期望校验失败")
 			}
 		})
+	}
+}
+
+func TestLoadXray(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "panel.yaml")
+	body := "core:\n  kind: xray\nconfig:\n  live_path: " + filepath.Join(dir, "config.json") + "\n  binary: /usr/local/bin/xray\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("写 panel.yaml: %v", err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Core.Kind != "xray" || cfg.Core.API != "127.0.0.1:10085" {
+		t.Fatalf("xray 配置 = %+v", cfg.Core)
+	}
+	body2 := "core:\n  kind: xray\n  api: 127.0.0.1:12345\n"
+	path2 := filepath.Join(dir, "panel2.yaml")
+	if err := os.WriteFile(path2, []byte(body2), 0o600); err != nil {
+		t.Fatalf("写 panel.yaml: %v", err)
+	}
+	cfg2, err := Load(path2)
+	if err != nil {
+		t.Fatalf("Load2: %v", err)
+	}
+	if cfg2.Core.API != "127.0.0.1:12345" {
+		t.Fatalf("API = %q", cfg2.Core.API)
 	}
 }

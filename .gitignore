@@ -36,3 +36,6 @@ web/node_modules/
 web/dist/
 /internal/panel/webui/dist/*
 !/internal/panel/webui/dist/.keep
+
+# Xray 能力构建产物
+/mirage-xray
