@@ -25,6 +25,8 @@ git clone https://github.com/cmsolcn/Mirage.git && cd Mirage
 make build                       # 或 make build-xray 获取含 Xray 适配的构建
 sudo scripts/install.sh --init --non-interactive --url 'https://<面板>/mihomo/<sub-id>'
 sudo scripts/install.sh --panel  # 安装 mirage-panel.service 与 /etc/mirage/panel.yaml 模板
+# Xray 能力变体（含 gRPC 统计/配置下发）：make build-xray BIN=mirage-xray
+sudo scripts/install.sh --xray --panel --enable
 ```
 
 启用鉴权（推荐，尤其 `listen` 不是 127.0.0.1 时）：

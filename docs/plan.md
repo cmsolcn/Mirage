@@ -839,5 +839,6 @@ $ ./dist/mirage-linux-amd64 version && qemu-aarch64 ./dist/mirage-linux-arm64 ve
 ```
 
 - 预算/交付判定：后端 RSS@5k ✅（23–41MB）；首屏体积 ✅（JS gzip 42.2KB）；浏览器 JS 堆 ✅ 开发机实测（2.4 MiB@500、5.2 MiB@5000，预算 25MB；`scripts/ui-shots.mjs` 可复现）；24h soak ⏳ 目标机；截图 ✅（10 张真实截图，含 Xray 沙盒 2 张，见 `docs/screenshots/`）；tag ⏳ 待用户确认。
-- 截图/浏览器堆补测（2026-12-14）：新增 `scripts/ui-shots.mjs`（通过 Chrome DevTools Protocol 设视口、切页、截图并读 `Runtime.getHeapUsage`），修复截图过程中发现的头部对比度、虚拟表格行定位（`.vt-row` 绝对定位导致行重叠）、图表固定 2 分钟窗口等 UI 问题；`make release` 重新产出产物（commit `0ea3f73`，SHA256：amd64 `b3db4c5c…`、amd64-xray `852d77b9…`、arm64 `685c1efc…`、arm64-xray `4ea58c25…`）。
+- 发布收尾（2026-12-14）：Xray 标签流量为空时前端展示统计前置条件提示（policy.system.stats*，design §16.6）；`scripts/install.sh` 新增 `--xray`（安装 Xray 能力变体并提示能力）；重新产出产物（commit `573df24`）并同步哈希；`make check`/`make web-check`/vitest 全绿。
+- 截图/浏览器堆补测（2026-12-14）：新增 `scripts/ui-shots.mjs`（通过 Chrome DevTools Protocol 设视口、切页、截图并读 `Runtime.getHeapUsage`），修复截图过程中发现的头部对比度、虚拟表格行定位（`.vt-row` 绝对定位导致行重叠）、图表固定 2 分钟窗口等 UI 问题；`make release` 重新产出产物（commit `573df24`，SHA256：amd64 `115d3529…`、amd64-xray `78fa09bd…`、arm64 `0bc15164…`、arm64-xray `cf814969…`）。
 - 已知边界：仓库无 Release 正文自动发布步骤（由用户按清单执行 `git tag`/上传附件）；`v0.1.0` 不单独发布，其同步器内容随 v0.2.0 交付。

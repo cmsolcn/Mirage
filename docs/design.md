@@ -1039,6 +1039,7 @@ P4 落地（v1 统计，2026-12-14）：
 - 统计口径：`QueryStats(pattern)` 服务端为子串匹配；汇总 `>>>traffic>>>uplink|downlink`，优先只计 `inbound>>>` 计数，**排除 `inbound>>>api>>>`**（面板轮询自身经 API 入站产生的流量，否则形成自我放大）；无 inbound 计数时回退全部。`GetSysStats` 提供 Alloc/Sys 作为内存指标。
 - 版本探测：优先 `config.binary`（或 `PATH` 中的 `xray`）执行 `xray version` 取首行；失败回退 `xray(unknown)`。
 - 降级：连接列表、连接流、代理分组、规则、日志推送均返回 `core.ErrUnsupported`（HTTP 501，可读错误）；前端在 `kind=xray` 时只保留「总览/流量」页并显示降级提示。
+- 统计前置条件：Xray 需在配置中开启 `policy.system.statsInboundUplink/Downlink` 与 `statsOutboundUplink/Downlink`（v26.11.9 默认关闭；否则统计为空）。面板在 `kind=xray` 且标签为空时展示提示（i18n 中英文），避免误判为面板故障。
 - 配置下发/重启（`xray run -test -c`、原子写、restart、探测、回滚）在 P4.2 实现；P4 v1 的 `config.live_path` 仅用于只读展示（RawConfig）。
 
 P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：

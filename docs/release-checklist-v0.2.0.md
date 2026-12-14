@@ -15,7 +15,7 @@
 | 6 | `systemd-analyze verify`（sync/panel/mihomo 示例） | ✅ | 临时副本替换 ExecStart 路径后 verify exit 0 |
 | 7 | 日志/state/ps/仓库无凭据 | ✅ | 冒烟 `grep -i secret` 通过；`git log -p --all` 扫描真实 IP/UUID/pbk/sub-id 无命中；state.json 无 secret；`.gitignore` 排除输入与 `dist/` |
 | 8 | 文档 | ✅ | README（安装/面板/鉴权/故障排查）、design §16/§16.1–§16.11、plan §11.5、CHANGELOG、[v0.2.0 发布说明](release-notes-v0.2.0.md)、[性能报告](perf-report.md)、本清单 |
-| 9 | 发布产物（amd64+arm64） | ✅ 本地 / ⏳ 上传 | `make release`（commit `0ea3f73`）产出 4 个静态二进制 + `dist/SHA256SUMS`（版本 `0.2.0`）：amd64 `b3db4c5c…`、amd64-xray `852d77b9…`、arm64 `685c1efc…`、arm64-xray `4ea58c25…`；arm64 已用 `qemu-aarch64 version` 冒烟；**GitHub Release 附件待上传** |
+| 9 | 发布产物（amd64+arm64） | ✅ 本地 / ⏳ 上传 | `make release`（commit `573df24`）产出 4 个静态二进制 + `dist/SHA256SUMS`（版本 `0.2.0`）：amd64 `115d3529…`、amd64-xray `78fa09bd…`、arm64 `0bc15164…`、arm64-xray `cf814969…`；`scripts/install.sh --xray` 可安装 Xray 变体；arm64 已用 `qemu-aarch64 version` 冒烟；**GitHub Release 附件待上传** |
 | 10 | 截图 | ✅ | 真实 Chromium（headless + CDP，`scripts/ui-shots.mjs`，1440×1000）：mock 500 连接 7 张（[总览](screenshots/panel-overview.png)/[连接](screenshots/panel-connections.png)/[流量](screenshots/panel-traffic.png)/[代理](screenshots/panel-proxies.png)/[规则](screenshots/panel-rules.png)/[日志](screenshots/panel-logs.png)/[配置](screenshots/panel-config.png)）+ [登录页](screenshots/panel-login.png) + Xray 沙盒 2 张（[总览](screenshots/xray-overview.png)/[流量](screenshots/xray-traffic.png)） |
 | 11 | 真机验收（POC-4/POC-5） | ⏳ 待用户 | 同 v0.1.0：Debian 12 arm64 上 `scripts/e2e-real.sh`（含 TUN 冒烟、安装/重启/timer、故障演练），结果回填 [design §12.5/§12.7](design.md) 与本清单 |
 | 12 | tag 与 GitHub Release | ⏳ 待用户确认 | 见「版本关系」与「发布步骤」 |

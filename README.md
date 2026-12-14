@@ -146,6 +146,8 @@ make build                     # 重新链接，把 web/dist 嵌入二进制
 
 # 安装面板 unit（会播种 /etc/mirage/panel.yaml 示例，0600）
 sudo scripts/install.sh --panel --enable
+# Xray 能力变体（先 make build-xray BIN=mirage-xray）：安装 mirage-xray 为面板/同步器二进制
+sudo scripts/install.sh --xray --panel --enable
 sudo vi /etc/mirage/panel.yaml # 填 core.controller/secret、config.live_path 等
 
 # 开启鉴权（面板对外暴露前必须；默认只监听 127.0.0.1:8081）
