@@ -12,7 +12,7 @@
 | 项目 | **Mirage** —— 「面板 + 同步器」统一项目：sync 把 3x-ui 订阅安全同步成本机 mihomo 配置；`mirage serve` 提供自研 mihomo/Xray 管理面板（阶段二） |
 | 技术栈 | **Go 1.24+**；单静态二进制（`CGO_ENABLED=0`）；sync 依赖 `gopkg.in/yaml.v3`；阶段二面板：Go 标准库 + SolidJS/Vite/uPlot（Node 仅构建期）；Xray 适配依赖（grpc/protobuf）仅 `xray` build tag |
 | 目标平台 | Linux + systemd（amd64 / arm64） |
-| 当前状态 | **v0.1 发布准备完成**（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 进入阶段二**：统一项目重构（面板 + 同步器，P7 完成 / P8 发布产物就绪：mihomo/Xray 面板、配置安全下发、主题/i18n/移动端、鉴权/CSRF/TOTP/限流、性能专项与预算证据已落地；`make release` 产物与 v0.2.0 发布清单已就绪，tag 待用户确认与真机验收） |
+| 当前状态 | **v0.1 发布准备完成**（待 VPS 真机验收后打 v0.1.0 tag）；**2026-12-14 进入阶段二**：统一项目重构（面板 + 同步器，P7 完成 / P8 发布产物就绪：mihomo/Xray 面板、配置安全下发、主题/i18n/移动端、鉴权/CSRF/TOTP/限流、性能专项与预算证据已落地；`make release` 产物与 v0.2.0 发布清单已就绪，截图/浏览器堆证据（7 张真实截图、JS 堆 2.4MiB@500）已落地，tag 待用户确认与真机验收） |
 | 事实来源 | [`docs/design.md`](docs/design.md)（架构、决策 D1–D16、行为规范、§16 统一面板） |
 | 计划 | [`docs/plan.md`](docs/plan.md)（M0–M8 已完成/发布准备 + 阶段二 P0–P8、验收标准、风险） |
 | 用户文档 | [`README.md`](README.md)；阶段二调研记录 [`docs/panel-v2-proposal.md`](docs/panel-v2-proposal.md) |
@@ -84,6 +84,7 @@ make fmt
 make lint         # gofmt -l + go vet；可选 staticcheck
 make web-build    # 构建前端并生成 embed 资源（Node 仅构建期；P0 起）
 make web-check    # 前端类型/构建 + 首屏 gzip 体积门禁（P0 起）
+node scripts/ui-shots.mjs http://127.0.0.1:18099 docs/screenshots 1440 1000  # 截图/浏览器堆（需 chromium --remote-debugging-port=9333）
 
 # 提交前（必须全绿）
 go build ./... && go vet ./... && go test ./... -count=1 && test -z "$(gofmt -l .)"

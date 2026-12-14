@@ -565,7 +565,7 @@ Mirage/
 2. P0 已完成（`a91f9aa`，证据见 §11.2）→ P1 已完成（`340143d`）→ P2 已完成（`d97e3e2`）→ P3 已完成（`cc475b8`）→ P4 已完成（`b7d9275`）→ P5 已完成（`f2bf6a7`）→ P6 已完成（`4944968`）→ P7 已完成（见 §11.5 P7 证据）→ 现在进入 P8（v0.2.0 发布：发布清单/截图/CHANGELOG/Release amd64+arm64）。
 3. 与 v0.1 发布并行：v0.1.0 tag 仍等用户 VPS 真机验收（§7.2），不阻塞 P 系列。
 4. P8 当前状态（2026-12-14）：`make release` 已产出 linux/amd64+arm64（普通与 xray）二进制与 `dist/SHA256SUMS`；[v0.2.0 发布说明](release-notes-v0.2.0.md)/[发布清单](release-checklist-v0.2.0.md)/CHANGELOG/本证据块已就绪；登录页真实截图已入库。
-5. P8 剩余（需用户/目标机）：①**24h soak 与浏览器 JS 堆 ≤25MB@500 连接**在目标机执行并回填清单；②仪表盘截图用真实浏览器补拍（开发机无头 Chromium 在 uPlot 页面挂起）；③VPS 真机验收（POC-4/POC-5、安装/重启/timer，同 v0.1 §7.2）；④确认后打 `v0.2.0` tag 并发 GitHub Release（`v0.1.0` 不单独发布，见发布清单「版本关系」）。
+5. P8 剩余（需用户/目标机）：①**24h soak 与浏览器 JS 堆 ≤25MB@500 连接**在目标机执行并回填清单；②~~仪表盘截图用真实浏览器补拍~~ 已完成（2026-12-14 CDP 截图 7 张，见 `docs/screenshots/`）；③VPS 真机验收（POC-4/POC-5、安装/重启/timer，同 v0.1 §7.2）；④确认后打 `v0.2.0` tag 并发 GitHub Release（`v0.1.0` 不单独发布，见发布清单「版本关系」）。
 
 ---
 
@@ -838,5 +838,6 @@ $ ./dist/mirage-linux-amd64 version && qemu-aarch64 ./dist/mirage-linux-arm64 ve
 # mirage 0.2.0 (commit 3f5fb56, built 2026-12-14T04:54:46Z)（arm64 同样输出）
 ```
 
-- 预算/交付判定：后端 RSS@5k ✅（23–41MB）；首屏体积 ✅；24h soak/浏览器堆 ⏳ 目标机；截图 🟡（登录页 ✅，仪表盘待真实浏览器）；tag ⏳ 待用户确认。
+- 预算/交付判定：后端 RSS@5k ✅（23–41MB）；首屏体积 ✅（JS gzip 42.2KB）；浏览器 JS 堆 ✅ 开发机实测（2.4 MiB@500、5.2 MiB@5000，预算 25MB；`scripts/ui-shots.mjs` 可复现）；24h soak ⏳ 目标机；截图 ✅（7 张真实截图，见 `docs/screenshots/`）；tag ⏳ 待用户确认。
+- 截图/浏览器堆补测（2026-12-14）：新增 `scripts/ui-shots.mjs`（通过 Chrome DevTools Protocol 设视口、切页、截图并读 `Runtime.getHeapUsage`），修复截图过程中发现的头部对比度、虚拟表格行定位（`.vt-row` 绝对定位导致行重叠）、图表固定 2 分钟窗口等 UI 问题；`make release` 重新产出产物（commit `1b90da6`，SHA256：amd64 `670f712b…`、amd64-xray `80c1777c…`、arm64 `50b562ab…`、arm64-xray `7f14168d…`）。
 - 已知边界：仓库无 Release 正文自动发布步骤（由用户按清单执行 `git tag`/上传附件）；`v0.1.0` 不单独发布，其同步器内容随 v0.2.0 交付。

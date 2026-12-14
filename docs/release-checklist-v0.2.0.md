@@ -9,14 +9,14 @@
 |---|---|---|---|
 | 1 | `make check` 全绿（build/vet/test/gofmt，含 `-tags xray`） | ✅ | 2026-12-14：全部包通过；`go vet -tags xray ./...` 通过；`gofmt -l` 空；`make check` 无警告 |
 | 2 | 前端构建与体积门禁 | ✅ | `make web-check`：JS gzip ≈42.2KB（预算 120KB）、CSS gzip ≈3.6KB（预算 15KB）；vitest 16 passed |
-| 3 | 性能预算（5k 连接 / SSE 放大 / soak） | ✅ 开发机 / ⏳ 目标机 | 修复订阅者逐 marshal 后峰值 RSS 99–114MB → 23–41MB、CPU ~8%；120–300s soak 无泄漏趋势；**24h soak 与浏览器 JS 堆 ≤25MB@500 连接待目标机执行**（步骤见 [perf-report.md](perf-report.md)） |
+| 3 | 性能预算（5k 连接 / SSE 放大 / soak / 浏览器堆） | ✅ 开发机 / ⏳ 24h 目标机 | 修复订阅者逐 marshal 后峰值 RSS 99–114MB → 23–41MB、CPU ~8%；120–300s soak 无泄漏趋势；**浏览器 JS 堆实测 2.4 MiB@500 / 5.2 MiB@5000**（Chrome 156 + CDP，≤25MB）；**24h soak 待目标机**（步骤见 [perf-report.md](perf-report.md)） |
 | 4 | 鉴权与安全默认值 | ✅ | 未启用鉴权时日志 WARN 仅本机；argon2id/会话/CSRF/Origin/TOTP/限流/锁定/审计单测与 e2e（401/403/204/429）通过；安全响应头 nosniff/frame/deny/referrer/CSP |
 | 5 | 配置安全下发（mihomo + Xray） | ✅ 沙箱 | 坏配置 400 且 live 不变；重启/探测失败 500 `rolled_back=true`（恢复备份并重启）；回滚失败提示人工；审计 recorded |
 | 6 | `systemd-analyze verify`（sync/panel/mihomo 示例） | ✅ | 临时副本替换 ExecStart 路径后 verify exit 0 |
 | 7 | 日志/state/ps/仓库无凭据 | ✅ | 冒烟 `grep -i secret` 通过；`git log -p --all` 扫描真实 IP/UUID/pbk/sub-id 无命中；state.json 无 secret；`.gitignore` 排除输入与 `dist/` |
 | 8 | 文档 | ✅ | README（安装/面板/鉴权/故障排查）、design §16/§16.1–§16.11、plan §11.5、CHANGELOG、[v0.2.0 发布说明](release-notes-v0.2.0.md)、[性能报告](perf-report.md)、本清单 |
-| 9 | 发布产物（amd64+arm64） | ✅ 本地 / ⏳ 上传 | `make release` 产出 4 个静态二进制 + `dist/SHA256SUMS`（版本 `0.2.0`、commit 3f5fb56）；arm64 已用 `qemu-aarch64 version` 冒烟；**GitHub Release 附件待上传** |
-| 10 | 截图 | 🟡 登录页 ✅ / 仪表盘 ⏳ | [登录页](screenshots/panel-login.png) 为真实截图；开发机无头 Chromium 在 uPlot 仪表盘页面挂起（疑似图表生命周期），仪表盘截图建议用真实浏览器补拍，不编造 |
+| 9 | 发布产物（amd64+arm64） | ✅ 本地 / ⏳ 上传 | `make release`（commit `1b90da6`）产出 4 个静态二进制 + `dist/SHA256SUMS`（版本 `0.2.0`）：amd64 `670f712b…`、amd64-xray `80c1777c…`、arm64 `50b562ab…`、arm64-xray `7f14168d…`；arm64 已用 `qemu-aarch64 version` 冒烟；**GitHub Release 附件待上传** |
+| 10 | 截图 | ✅ | 真实 Chromium（headless + CDP，`scripts/ui-shots.mjs`，1440×1000，mock 500 连接）截取：[总览](screenshots/panel-overview.png)、[连接](screenshots/panel-connections.png)、[流量](screenshots/panel-traffic.png)、[代理](screenshots/panel-proxies.png)、[日志](screenshots/panel-logs.png)、[配置](screenshots/panel-config.png)、[登录页](screenshots/panel-login.png) |
 | 11 | 真机验收（POC-4/POC-5） | ⏳ 待用户 | 同 v0.1.0：Debian 12 arm64 上 `scripts/e2e-real.sh`（含 TUN 冒烟、安装/重启/timer、故障演练），结果回填 [design §12.5/§12.7](design.md) 与本清单 |
 | 12 | tag 与 GitHub Release | ⏳ 待用户确认 | 见「版本关系」与「发布步骤」 |
 

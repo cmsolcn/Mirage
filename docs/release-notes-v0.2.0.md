@@ -5,11 +5,13 @@
 
 Mirage 现在是**一个仓库、一个二进制、两种角色**：`mirage serve` 常驻自研管理面板，`mirage sync` 仍是一次性同步器（systemd timer 周期触发，失败不炸线）。面板不重写协议栈，只通过 mihomo REST/流 与 Xray gRPC 适配内核，前端资源内嵌进二进制。
 
-![登录页](screenshots/panel-login.png)
+![总览](screenshots/panel-overview.png)
+
+更多截图：[连接](screenshots/panel-connections.png) · [流量](screenshots/panel-traffic.png) · [代理](screenshots/panel-proxies.png) · [日志](screenshots/panel-logs.png) · [配置](screenshots/panel-config.png) · [登录页](screenshots/panel-login.png)（真实 Chromium 无头 + CDP 截取，1440×1000；`scripts/ui-shots.mjs` 可复现）
 
 ## 亮点
 
-- **自研低占用面板**：Go 标准库后端 + SolidJS/Vite/uPlot 前端；首屏 JS gzip ≈42KB（预算 120KB），`connections` 快照单例序列化后 SSE 广播（5k 连接 + 10 客户端峰值 RSS 23–41MB，预算 80MB）。
+- **自研低占用面板**：Go 标准库后端 + SolidJS/Vite/uPlot 前端；首屏 JS gzip ≈42KB（预算 120KB），浏览器 JS 堆实测 2.4MB@500 连接 / 5.2MB@5000（预算 25MB）；`connections` 快照单例序列化后 SSE 广播（5k 连接 + 10 客户端峰值 RSS 23–41MB，预算 80MB）。
 - **mihomo 全功能**：总览/实时流量/连接（搜索、虚拟表格、单条与批量关闭）/分组切换/测速/provider 更新与健康检查/规则临时启停/日志级别热更；配置双模式编辑（表单+原文）→ L1 + `mihomo -t` → diff → 原子写 → 重载 → 探测 → `last-good` 回滚 + 审计。
 - **Xray 适配（`xray` build tag）**：gRPC 统计（inbound/outbound/user 标签聚合、内存、版本）与配置安全下发（`xray run -test` → 原子写 → 重启 → 探测 → 回滚）；无连接列表 API 的能力以 501 明确降级，前端自动收起不可用页签。
 - **安全**：argon2id 密码、会话 Cookie（HttpOnly/SameSite）、CSRF token + Origin 双校验、可选 TOTP、登录限流与锁定、审计日志；未启用鉴权时强制提示仅监听本机。

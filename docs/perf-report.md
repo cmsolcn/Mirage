@@ -76,12 +76,12 @@ RSS 在数分钟内进入 **22–41 MB 区间波动**（240s 采样序列 22→2
 | 首屏 CSS gzip | ≤15 KB | **3.5 KB** | ✅ |
 | 后端 RSS@5k 连接 | ≤80 MB | **23–39 MB** | ✅ |
 | 空闲/负载 CPU | ≤1% 空闲 | 空闲 <0.5%，5k+10SSE 约 8.4% | ✅（负载口径） |
-| 浏览器 JS 堆@500 连接 | ≤25 MB | 未用真实浏览器实测（见 §8） | ⏳ P8 发布清单 |
+| 浏览器 JS 堆@500 连接 | ≤25 MB | **2.4 MiB**（Chrome 156 headless + CDP 实测，1440×1000）；5000 连接 5.2 MiB | ✅（开发机，目标机可复测） |
 | 24h soak 内存漂移 | ≤5% | 短时 soak 无泄漏趋势，24h 待目标机 | ⏳ P8 发布清单 |
 
 ## 8. 已知限制与后续
 
-- **浏览器堆**需要真实浏览器（Chrome DevTools/Performance monitor）在 500 连接场景测量；前端已用固定行高虚拟化（仅渲染可视区约 20 行）与 120 点环形流量缓冲，理论驻留远低于 25 MB。此项与 24h soak 一起列入 P8 发布清单。
+- **浏览器堆**已用真实 Chromium（headless + CDP，`scripts/ui-shots.mjs`）实测：500 连接 2.4 MiB、5000 连接 5.2 MiB，均低于 25 MB 预算（前端固定行高虚拟化 + 120 点环形缓冲）。目标机如需复测，用同一脚本即可。24h soak 仍待目标机执行。
 - mock 内核的连接数据为确定性合成，真实 mihomo 的 JSON 字段更多（如进程路径），单条连接体积略大；压测结论按同一量级保守看待。
 - 微基准数字为开发机（i7-12700H）结果，不同 CPU 会有比例差异；预算判定以 RSS/体积为主，历次回归用 `scripts/perf.sh` 同参数对比。
 
@@ -93,6 +93,14 @@ go test ./internal/panel/server -run '^$' -bench . -benchmem
 bash scripts/perf.sh --connections 500  --duration 8
 bash scripts/perf.sh --connections 5000 --duration 10 --soak 300
 bash scripts/perf.sh --connections 5000 --duration 10 --soak 86400   # 24h，目标机
+```
+
+浏览器 JS 堆实测（P8，需本机 chromium 以 `--remote-debugging-port=9333` 启动）：
+
+```bash
+./mirage serve --mock-core --mock-connections 500 --listen 127.0.0.1:18099 &
+node scripts/ui-shots.mjs http://127.0.0.1:18099 docs/screenshots 1440 1000
+# 输出每页 heap：overview 约 2.4 MiB、connections 约 2.1 MiB（含截图）
 ```
 
 `scripts/perf.sh` 参数：`--connections/--duration/--soak/--sse-clients/--port/--out`；退出码与 `mirage` 约定一致，压测失败返回非 0。
