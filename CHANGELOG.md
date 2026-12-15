@@ -2,9 +2,33 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
-## [Unreleased] — 2026-12-15 第二轮：通用订阅格式、简化部署、UI/图表优化与真机验收
+## [Unreleased] — 2026-12-15 第三轮：UI v3（Cloudflare 风格壳层、代理/订阅/规则增强、内存减负）
 
-> **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。本小节与下方 `[Unreleased]` 第一轮收尾、`[0.3.0]` 共同构成发布候选。代码 HEAD **`3c439d8`**；生产运行 **`mirage 0.3.4-dev`（`3c439d8`，built 2026-12-15T05:05:28Z）**，标准布局两服务；旧 `/home/Mirage` 停用归档。已在 `3c439d8` 上验证 `make release RELVER=0.3.0`（4 二进制 + `SHA256SUMS`），`dist/` 收尾清理、不入库；**最终 tag 确认后需在最终 tag 提交上重新执行 `make release RELVER=0.3.0` 重建**。真实订阅/节点/口令/主机名/IP 不入库。
+> **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。本小节与下方第二轮、第一轮收尾、`[0.3.0]` 共同构成发布候选。代码 HEAD **`b543ef6`**；生产已重新部署为 **`mirage 0.3.4-dev`（commit `b543ef6`，built 2026-12-15T06:51:48Z = 14:51 +08）**，标准布局两服务。发布验证构建此前在第二轮代码 HEAD `3c439d8` 上完成（早于第三轮 `b3ff71f`/`b543ef6`）；**最终构建必须包含第三轮改动，并在最终 tag 提交上重新执行/验证**（`dist/` 不入库）。真实数据/凭据不入库。
+
+### Added
+
+- **Cloudflare 风格壳层（`b3ff71f`）**：左侧固定分组导航（236px）：概览（总览、流量）/ 网络（连接、代理、订阅）/ 策略与系统（规则、日志、配置、设置），当前项浅底 + 品牌色标记；顶栏含面包屑（Mirage / 分组 / 页面）、`⌘K` 命令面板（页面跳转 + 主题/语言命令，过滤、↑↓、Enter、Esc/遮罩）、内核状态 chip（kind/version/mode）、主题/语言 segmented、用户 chip/退出；细边框 + 无重阴影 + 更多留白；移动端（≤1080px）侧栏变抽屉（菜单/遮罩/Esc/导航后自动关闭）；页脚保留预算提示。保留 `#tab-*` id、`role=tablist/tab`、`aria-selected`、←/→ 键盘切换、`#/<tab>` hash 路由与 `/` 搜索聚焦；新增 `web/src/styles/shell.css`，`ui.css`/页面样式收敛。
+- **代理页增强**：KPI 4 卡（分组/节点/可用/中位延迟）；分组卡（当前出口、Select 切换、分组测速）；虚拟化节点表（搜索、类型筛选、收藏 localStorage `mirage.proxies.favorites`、排序：默认收藏+延迟/延迟/名称/类型、全选/多选、**并发 4 批量测速**带进度/分批写入、节点详情 Dialog、单测速）；Provider 表 + 详情 Dialog（类型/vehicle/test_url/更新时间/节点列表）+ 更新 + 健康检查。
+- **订阅页增强**：KPI 4 卡（档案/节点/平均用量/临近到期）；类型筛选 + 排序（更新时间/名称/节点数）；**顺序批量刷新远程档案**；档案卡用量/到期/节点类型分布；虚拟化节点管理（搜索/类型筛选/全选/批量删除/导入导出）；全局导出 YAML/JSON、复制订阅链接、新建/编辑/删除、备份入口保持。
+- **规则页增强**：KPI 4 卡（总数/启用/禁用/累计命中）；搜索 + 状态/类型筛选 + 排序（默认/命中）；虚拟化规则表（复选框/开关/命中条形图/详情 Dialog/复制 payload）；**批量启停**（一次 `PATCH /api/v1/rules/disable` 提交 `{index: disabled}` map）；规则 Provider 更新；无 Xray 规则页。
+- **浏览器内存减负**：新增纯函数 `web/src/summary.ts`（`summarizeConnections` 协议计数 + Top N 代理、`summarizeEgress`、`topRulesByHits`；不保留输入对象）与 `summary.test.ts`（4 例）；Overview 只消费摘要；完整 `connections` 数组仅在 Connections tab 活跃时保留、离开即清空；Logs 仅在 Logs tab 活跃时拉取/保留（上限 200）；Proxies/Rules/Subscriptions 节点管理统一 `virtualRange` 固定行高虚拟化。Chromium CDP GC 后（mock 5000 连接）：总览 4137→2154KiB（-48%）、连接 4208→4148（-1%，完整列表保留、虚拟渲染 19 行）、代理 4084→2199、订阅 4119→2247、规则 4136→2308、日志 4162→2317、流量 4251→2384、离开连接页回总览 4507→2674（-41%）；DOM 213–469（v2 147–426，功能增多）；500 连接 2.15–3.16MiB；24 连接演示 3.5–4.7MiB；@5000 目标机复测仍 ⏳。
+- **测试/截图**：vitest **8 文件 37 passed**（新增 `summary.test.ts`）；19 张截图重拍（2026-12-15 14:34–14:47 CST；总览 1440×1450、登录 1440×1000、其余桌面 1440×1100、移动 390×844；`SHOT_STRICT=1` console 0/溢出 0）；`docs/screenshots/README.md` 与 `docs/kumo-reference.md` §8 更新。
+
+### Changed
+
+- 前端预算：`make web-check` JS gzip **89.4KB**（≤120KB）、CSS gzip **14.3KB**（≤15KB；第二轮 80.3/13.9KB）；无新运行时依赖/无 ECharts/CDN；无 Go 路由/API/OpenAPI 变更（新增 `api.setRulesDisabled(patch)` 仅复用现有 `PATCH /api/v1/rules/disable` map；批量操作在客户端顺序/受限并发调用现有端点）。
+- 生产重部署为 `b543ef6`（14:51 +08）并完成 CDP 复核：`/healthz` 返回 `0.3.4-dev`/`b543ef6`；登录 200；9 tab 全部存在且可切换；总览/代理/订阅/规则正常渲染；console error/warning 0；横向溢出 0；面板 RSS 登录后约 17.8MB；两服务 active、端口/配置/状态不变（`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`）。
+- 文档：README/AGENTS/CHANGELOG/design（§16.4、§16.9.3、§16.10、§16.11、§16.20.8）/plan（§14 第三轮）/perf-report/panel-ui/panel-parity/optimization-roadmap/release notes/checklist/ops-runbook/runtime-architecture/security-totp 同步第三轮；历史记录仅保留状态标注。
+
+### Fixed
+
+- **面板登录后 RSS 偏高（`b543ef6`）**：argon2id 校验按 `m=64MiB` 临时分配，Go 堆页未及时归还 OS，登录后面板 RSS 曾达 **≈98MB**（旧面板约 20.5MB）。在 `internal/panel/auth/middleware.go` 的 `VerifyPassword` 后调用 `debug.FreeOSMemory()` 归还临时内存（登录低频，代价可接受）；登录后 RSS **15–17MB**（当前观测约 18MB 波动，低于旧基线）。不改变哈希参数/会话/CSRF/限流/审计语义；登录失败路径同样归还。
+- 迁移后首轮 `ExecStartPre` chown 失败（`CAP_CHOWN`，`3c439d8`）、小写 `country.mmdb`（`52c0fe5`）、`text/html` + base64 订阅误判（`7bd6ed4`）等第二轮修复保留。
+
+## [Unreleased] — 2026-12-15 第二轮：通用订阅格式、简化部署、UI/图表优化与真机验收（历史记录）
+
+> **第二轮记录（历史）**：以下为 2026-12-15 第二轮（D17/D18/Kumo 图表/本机真机验收）的变更；当前代码 HEAD 为 `b543ef6`、生产运行 `b543ef6`（第三轮已重部署，见上一小节）。第二轮代码 HEAD 为 `3c439d8`；曾于 `3c439d8` 上验证 `make release RELVER=0.3.0`（4 二进制 + `SHA256SUMS`，早于第三轮 UI/内存提交）；**最终 tag 确认后需在最终 tag 提交上重新执行 `make release RELVER=0.3.0` 重建**。真实订阅/节点/口令/主机名/IP 不入库。
 
 ### Added
 

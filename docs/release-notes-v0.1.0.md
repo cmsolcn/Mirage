@@ -1,7 +1,7 @@
 # Mirage v0.1.0 发布说明（历史记录）
 
 > 历史版本状态：**未单独发布**（2026-12-15 核对）。`v0.1.0` 最终**未创建 tag**；本文是 2026-12-04 发布候选时的内容与验证记录，其同步器能力随首个正式发布版本 [v0.2.0](release-notes-v0.2.0.md)（2026-12-14，annotated tag `v0.2.0`）一并交付。
-> 阅读提示：本文保留历史事实与当时路径（`/etc/mirage`、`/var/lib/mirage`）；**当前生产为标准布局、运行 `0.3.4-dev`（`3c439d8`，2026-12-15 第二轮迁移后）**，旧 `/home/Mirage` 布局（`ec5e061`）已停用归档；最新正式 tag 为 `v0.2.2`，v0.3.0 为发布候选。当前状态见 [CHANGELOG.md](../CHANGELOG.md)、[design.md](design.md) §16.20 与 [release-notes-v0.2.0.md](release-notes-v0.2.0.md)。
+> 阅读提示：本文保留历史事实与当时路径（`/etc/mirage`、`/var/lib/mirage`）；**当前生产为标准布局、运行 `0.3.4-dev`（`b543ef6`，2026-12-15 第三轮重部署；第二轮曾为 `3c439d8`）**，旧 `/home/Mirage` 布局（`ec5e061`）已停用归档；最新正式 tag 为 `v0.2.2`，v0.3.0 为发布候选。当前状态见 [CHANGELOG.md](../CHANGELOG.md)、[design.md](design.md) §16.20 与 [release-notes-v0.2.0.md](release-notes-v0.2.0.md)。
 > 仓库：<https://github.com/cmsolcn/Mirage>
 
 Mirage 把 **3x-ui 订阅**安全地同步成本机 **mihomo 配置**：拉取 → overlay 合并 → 节点补丁 → 本地检查 → `mihomo -t` 内核校验 → 原子写入 → 热重载 → 探测 → 失败自动回滚。它是一个 oneshot CLI，由 systemd timer 周期触发，不常驻、不监听端口。

@@ -9,7 +9,7 @@
 | 2 | 前端类型/构建/预算 | ✅ | `make web-check`：JS gzip≈58.6KB（≤120KB）、CSS gzip≈9.1KB（≤15KB）；vitest 16 passed（均为发布时数据；当前 75.0KB / 12.6KB、vitest 33，见 [perf-report.md](perf-report.md)） |
 | 3 | 面板功能沙盒验证 | ✅ | provider 详情/连接详情 API 与页面、配置应用进度提示 |
 | 4 | Xray 配置下发沙盒验证 | ✅ | 正常 apply 真实重启、坏 JSON 400 live 不变、注入重启失败 500 rolled_back、审计 rollback-failed（沙盒 Xray-core v26.11.9；非真机部署） |
-| 5 | 生产部署验证 | ✅ | 旧生产 `/home/Mirage` 升级 v0.2.2，登录/meta/providers/configs-runtime 200（历史记录；当前生产为标准布局 `0.3.4-dev`/`3c439d8`，旧 `/home/Mirage` 已归档，见 [ops-runbook.md](ops-runbook.md)） |
+| 5 | 生产部署验证 | ✅ | 旧生产 `/home/Mirage` 升级 v0.2.2，登录/meta/providers/configs-runtime 200（历史记录；当前生产为标准布局 `0.3.4-dev`/`b543ef6`，旧 `/home/Mirage` 已归档，见 [ops-runbook.md](ops-runbook.md)） |
 | 6 | 文档同步 | ✅ | CHANGELOG/发布说明/panel-ui/design/plan；2026-12-15 补充历史状态与有效链接 |
 | 7 | 产物与校验 | ✅ 历史 | `dist/` 4 个二进制 + `SHA256SUMS`（构建产物不入库，已清理；可从 `v0.2.2` tag 重建） |
 | 8 | tag | ✅ | annotated `v0.2.2` 已推送 |

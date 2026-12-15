@@ -1,24 +1,25 @@
 # Mirage 开发计划与验收记录（M0–M8 / P0–P14 / O1–O5）
 
-> 状态：**2026-12-15 第二轮收口** · 同步器 v0.1 规范冻结 + 面板 v0.3（P0–P14、O1–O5 全部完成）+ 第二轮（D17 通用订阅格式、D18 简化部署、Kumo 风格图表/布局、本机真机验收）· 最新正式 tag **v0.2.2**；**v0.3.0 发布候选，tag / Release 待用户确认** · 代码 HEAD **`3c439d8`**；生产运行 **0.3.4-dev（commit `3c439d8`，built 2026-12-15T05:05:28Z，标准布局）** · 文档提交由 lead 随后收口 · 最后更新 2026-12-15
+> 状态：**2026-12-15 第三轮 UI v3 收口** · 同步器 v0.1 规范冻结 + 面板 v0.3（P0–P14、O1–O5 全部完成）+ 第一/二轮（D17 通用订阅格式、D18 简化部署、Kumo 图表、本机真机验收）+ **第三轮**（Cloudflare 风格壳层、代理/订阅/规则增强、浏览器与面板内存减负）· 最新正式 tag **v0.2.2**；**v0.3.0 发布候选，tag / Release 待用户确认** · 代码 HEAD **`b543ef6`**；生产运行 **0.3.4-dev（commit `b543ef6`，built 2026-12-15T06:51:48Z = 14:51 +08，标准布局）** · 文档提交由 lead 随后收口 · 最后更新 2026-12-15
 >
 > 配套文档：[设计方案（事实来源）](design.md) · [面板 UI 规范](panel-ui.md) · [截图索引](screenshots/README.md) · [优化排期](optimization-roadmap.md) · [性能报告](perf-report.md) · [运维手册](ops-runbook.md) · [AGENTS.md](../AGENTS.md) · [README](../README.md)
 >
 > 原则：**文档驱动、小步提交、每个里程碑可独立验证、不引入未验证依赖**；不虚构测试/生产/E2E/soak/真机结果，未执行项保持 ⏳。
-> 本文按"当前状态 → 历史验收记录 → 2026-12-15 第一/二轮验收"组织：2026-12-14 的实测与部署记录保留为历史；当前状态以顶部、§1、§11–§13 为准。第一轮（§12）保留为历史记录；第二轮（§13）为当前事实。
+> 本文按"当前状态 → 历史验收记录 → 2026-12-15 第一/二/三轮验收"组织：2026-12-14 的实测与部署记录保留为历史；当前状态以顶部、§1、§11–§14 为准。第一轮（§12）保留为历史记录；第二轮（§13）保留为第二轮记录；**第三轮（§14）为当前事实**。
 
 ---
 
 ## 1. 当前状态与里程碑总览
 
-**当前状态（2026-12-15 第二轮）**
+**当前状态（2026-12-15 第三轮 UI v3）**
 
-- 代码/契约：HEAD = **`3c439d8`**；第二轮代码提交 5 个：`7bd6ed4`（D17 subconv）、`d76b661`（D18 原生 HTTPS/调度/部署）、`52c0fe5`（E2E geodata/工作目录）、`03cffdb`（Kumo 图表/布局/截图）、`3c439d8`（kernel unit 补 `CAP_CHOWN`，生产迁移修复）；文档与验收回填由 lead 另提交（docs-only）。上一基线 HEAD `c13aaff`；第一轮收尾提交至 `c022916`（§12.1，历史）。
-- 版本：最新正式 tag **v0.2.2**；**v0.3.0 候选 = P9–P14 + O1–O5 + 2026-12-15 第二轮**，tag 与 GitHub Release 待用户确认；`v0.1.0` 未单独打 tag（内容并入 `v0.2.0`）。
-- 生产：已从旧 `/home/Mirage`（www + nginx + timer，0.3.4-dev `ec5e061`，已停用归档）迁移到**标准布局**（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）；**仅两服务 `mirage-kernel` + `mirage-panel` active**；面板**原生 HTTPS `:8443`**；内置 30m 调度；`--no-tun`；mihomo `7891/9091`；无 nginx/timer/8081/6060；运行 **`mirage 0.3.4-dev`（`3c439d8`）**（§13.1–§13.3）。
-- 生产订阅/验收：通用格式真实订阅（base64 URI：1 SS + 5 VLESS Reality，6 节点）；真实 E2E **PASS=13**；生产同步 `last_result=no-op`（首次 `reloaded`）、`proxy_count=6`、live 与 `last-good` 同 sha（`22079a39…`）；6/6 延迟 **102–192ms**；代理 204（约 48ms）；面板 9 tab、401/403/CSRF、登录、浏览器无 console error/横向溢出；旧初始密码文件已删除（§13.4–§13.5）。
-- 发布产物：已在最终代码 HEAD `3c439d8` 上验证 `make release RELVER=0.3.0`（4 二进制 linux/amd64+arm64 × 普通/xray + `SHA256SUMS`，version `0.3.0`、commit `3c439d8`）；**dist 收尾清理、不入库；最终 tag 确认后需在 tag 提交上重建**。
-- 未完成回填：v0.3.0 tag/Release、24h soak、Debian 12 arm64 VPS 真机（含 POC-4 TUN/POC-5）、浏览器 JS 堆@5000 复测、Xray 真机、旧 `/home/Mirage` 归档/非 git 文档处置、新布局二进制回滚备份/演练（§13.7、§14）。
+- 代码/契约：HEAD = **`b543ef6`**；第三轮代码提交 2 个：`b3ff71f`（UI v3 壳层/三页增强/浏览器内存优化/19 张截图 + `kumo-reference.md` §8/`screenshots/README.md`）、`b543ef6`（登录后 `debug.FreeOSMemory()` 归还 argon2id 临时内存）；文档与验收回填由 lead 另提交（docs-only）。第二轮代码 HEAD `3c439d8`（历史）；文档提交 `9ad2b0c`；上一基线 `c13aaff`、第一轮 `c022916`（历史）。
+- 版本：最新正式 tag **v0.2.2**；**v0.3.0 候选 = P9–P14 + O1–O5 + 2026-12-15 第一/二/三轮**，tag 与 GitHub Release 待用户确认；`v0.1.0` 未单独打 tag（内容并入 `v0.2.0`）。
+- 生产：标准布局（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）；**仅两服务 `mirage-kernel` + `mirage-panel` active**；面板**原生 HTTPS `:8443`**；内置 30m 调度；`--no-tun`；mihomo `7891/9091`；无 nginx/timer/8081/6060；**第三轮 14:51 重部署 `b543ef6`**（`/healthz`、登录、浏览器 CDP、RSS 复核见 §14）；旧 `/home/Mirage`（`ec5e061`）归档（§13.1–§13.3、§14.2）。
+- 生产订阅/验收：通用格式真实订阅（base64 URI：1 SS + 5 VLESS Reality，6 节点）；真实 E2E **PASS=13**；生产同步 `last_result=no-op`（首次 `reloaded`）、`proxy_count=6`、live 与 `last-good` 同 sha（`22079a39…`）；6/6 延迟 **102–192ms**；代理 204（约 48ms）；旧初始密码文件已删除（§13.4）。
+- **第三轮 UI/内存**：Cloudflare 风格壳层 + 代理/订阅/规则增强；浏览器 5000 连接 JS 堆总览 4137→2154KiB（-48%）等（§14.1）；面板 RSS 登录后 15–17MB（修复前 ≈98MB；旧面板 ≈20.5MB；生产 CDP 实测约 17.8MB）；JS/CSS 89.4/14.3KB；vitest 8 文件 37 passed；19 张截图重拍（总览 1440×1450）；生产 CDP 9 tab 全部可切换、console 0/横向溢出 0（§14.2）。
+- 发布产物：`make release RELVER=0.3.0` 此前在第二轮代码 HEAD `3c439d8` 上验证（4 二进制 + `SHA256SUMS`）；**第三轮 `b3ff71f`/`b543ef6` 尚未进入任何发布验证构建；最终 tag 确认后须在 tag 提交上重建并包含第三轮**。
+- 未完成回填：v0.3.0 tag/Release、24h soak、Debian 12 arm64 VPS 真机（含 POC-4 TUN/POC-5）、浏览器 JS 堆@5000 目标机复测、Xray 真机、旧 `/home/Mirage` 归档/非 git 文档处置、新布局二进制回滚备份/演练（§14.4、§15）。
 
 ### 1.1 第一阶段（同步器 v0.1）：M0–M8
 
@@ -118,8 +119,9 @@
   - P13 时期生产 `0.2.12-dev`；O3 时期生产 `0.3.2-dev`（commit `e7b5a66`）；O4/O5 时期生产 `0.3.3-dev`（`c5fe4bb`）；
   - O5 演练（历史，旧布局四服务）：生产 `0.3.2-dev` ↔ `0.3.3-dev` 二进制回滚+再升级，`healthz`/bundle/登录/旧四服务恢复；`cp` 覆盖运行中二进制报 ETXTBSY，改用 `install`（记录在 ops-runbook）；
   - **2026-12-15 第一轮生产（历史，已归档）**：旧 `/home/Mirage` 运行 `0.3.4-dev`（`ec5e061`），回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`（`0.3.3-dev`，`c5fe4bb`）；已停用归档。
-  - **2026-12-15 第二轮当前生产**：标准布局两服务，运行 `mirage 0.3.4-dev`（`3c439d8`，built 2026-12-15T05:05:28Z）；旧 `/home/Mirage` 归档；生命周期与验收见 §13。
-- 版本语义：当前生产 `0.3.4-dev`（`3c439d8`）与发布验证构建 `0.3.0`（同一提交 `3c439d8`）是不同构建标签，不是两个代码版本；旧 `ec5e061`/`c022916` 为第一轮历史基线；`v0.3.0` tag 创建后禁止改写历史。
+  - **2026-12-15 第二轮生产（历史，已升级）**：标准布局两服务，运行 `mirage 0.3.4-dev`（`3c439d8`，built 2026-12-15T05:05:28Z）；生命周期与验收见 §13。
+  - **2026-12-15 第三轮当前生产**：标准布局两服务，运行 `mirage 0.3.4-dev`（`b543ef6`，built 2026-12-15T06:51:48Z = 14:51 +08）；生产 CDP 复核 9 tab/console 0/溢出 0、RSS ≈17.8MB；见 §14。
+- 版本语义：当前生产 `0.3.4-dev`（`b543ef6`）与未来的 `0.3.0` 发布构建（在最终 tag 提交上重建）是不同构建标签，不是两个代码版本；旧发布验证构建在 `3c439d8`（不含第三轮 UI v3/内存修复），不可充当最终产物；旧 `ec5e061`/`c022916` 为第一轮历史基线；`v0.3.0` tag 创建后禁止改写历史。
 
 ---
 
@@ -199,7 +201,7 @@
 
 ### 7.3 v0.3.0 发布 Gate（当前候选）
 
-逐项证据见 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)；摘要：本地检查/前端预算/真实 E2E（真实订阅）/生产迁移与验收（标准布局、两服务、原生 HTTPS、真实同步/延迟/代理/9 tab）/第一轮升级回滚演练/文档/安全审计均已完成；**tag、Release、产物重建（在最终 tag 提交上）、24h soak、Debian 12 arm64 VPS 真机/TUN、浏览器 JS 堆@5000 待完成**；旧上游证书事件为历史（旧布局已归档，§13）。
+逐项证据见 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)；摘要：本地检查/前端预算/真实 E2E（真实订阅）/生产迁移与验收（标准布局、两服务、原生 HTTPS、真实同步/延迟/代理/9 tab）/第一轮升级回滚演练/第三轮 UI v3（生产 CDP 9 tab、console 0、溢出 0、RSS ≈17.8MB）/浏览器 5000 连接堆 2.15–4.15MiB/文档/安全审计均已完成；**tag、Release、产物重建（在最终 tag 提交上，须包含 `b3ff71f`/`b543ef6`）、24h soak、Debian 12 arm64 VPS 真机/TUN、浏览器 JS 堆@5000 目标机复测待完成**；旧上游证书事件为历史（旧布局已归档，§13）。
 
 ---
 
@@ -413,9 +415,51 @@
 
 ---
 
-## 14. 相关文档
+## 14. 2026-12-15 第三轮：UI v3 / 三页增强 / 浏览器与面板内存减负
 
-- 设计事实来源：[design.md](design.md)（D1–D18、§7.2/§7.5/§7.6、§13 退出码、§16 面板、§16.19 第一轮、§16.20 第二轮）
+> 用户第三轮要求：参考 Cloudflare 控制台进一步美化 UI、降低内存占用，重点丰富代理/订阅/规则三页。无 Go 路由/API/OpenAPI 变更、无新依赖；浏览器端 `web/**` + 截图/参考文档（UI agent）；后端仅 `b543ef6` 4 行。真实数据/凭据不入库；截图全部 mock + 合成数据。详见 [design §16.20.8](design.md#16208-第三轮-ui-v3cloudflare-风格壳层三页增强与内存减负2026-12-15-14481451) 与 [perf-report §5](perf-report.md)。
+
+### 14.1 提交、生产重部署与验证
+
+| 项 | 结果 |
+|---|---|
+| 提交 | `b3ff71f`（`feat(web)`：UI v3 壳层/三页/内存优化/19 截图 + docs/screenshots + kumo §8）；`b543ef6`（`fix(panel)`：登录后 `debug.FreeOSMemory()`）；文档由 lead docs 提交收口 |
+| 生产重部署 | 2026-12-15 14:51 +08 替换 `/opt/mirage/mirage` 并重启两服务；`mirage 0.3.4-dev`（`b543ef6`，built 2026-12-15T06:51:48Z）；`/healthz` commit=`b543ef6`；两服务 active；端口/配置/同步状态不变（`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`） |
+| 生产浏览器 CDP | `https://<host>:8443/` 登录 200；9 tab 全部存在且可切换（overview/traffic/connections/proxies/subscriptions/rules/logs/config/settings）；总览/代理/订阅/规则页面正常渲染；console error/warning 0；横向溢出 0 |
+| 面板 RSS | 登录后约 **17.8MB**（部署后实测；当前观测约 18MB 波动）；修复前 ≈98MB；旧面板 ≈20.5MB；mihomo ≈62.5MB（当前 65.6MB 波动）属内核进程、不计入 |
+| 发布构建 | 旧 `make release RELVER=0.3.0` 验证在 `3c439d8`（不含 UI v3/内存修复）；**最终 tag 提交上重建并验证** |
+
+### 14.2 UI v3 壳层与三页增强
+
+- 壳层：左侧分组导航（概览：总览/流量；网络：连接/代理/订阅；策略与系统：规则/日志/配置/设置）+ 顶栏面包屑/⌘K 命令面板/内核状态/主题语言用户 + 移动抽屉（≤1080px）；细边框/无重阴影/留白；9 tab 全部可达，保留 `#tab-*`/role=tab/键盘/hash；`⌘K` 在 mock 浏览器验证筛选/↑↓/Enter 跳转与移动抽屉。
+- 代理：KPI 4 卡、分组卡、虚拟化节点表（搜索/类型/收藏/排序/多选/并发 4 批量测速/详情）、Provider 表 + 详情/更新/健康检查。
+- 订阅：KPI 4 卡、类型筛选/排序、顺序批量刷新远程、用量/到期/节点类型分布、虚拟化节点管理（搜索/类型/全选/批量删除）、导入导出、复制订阅链接。
+- 规则：KPI 4 卡、搜索/状态/类型/排序、虚拟化表（复选框/开关/命中条形图/详情/复制 payload）、批量启停（一次 `PATCH /api/v1/rules/disable` map）、Provider 更新。
+- 无新 API 路由（`api.setRulesDisabled` 复用现有 PATCH map）；批量操作客户端顺序/受限并发调用现有端点，失败逐项提示；写审计仍由服务端记录。
+
+### 14.3 本地验证与预算（第三轮最终树）
+
+- 前端：vitest **8 文件 37 passed**（新增 `summary.test.ts` 4 例）；`make web-check`：JS gzip **89.4KB**（≤120）、CSS gzip **14.3KB**（≤15；余量约 0.7KB）；`tsc --noEmit` 与 Vite 构建通过。
+- 浏览器 JS 堆（mock，Chromium CDP GC 后）：**5000 连接**：总览 4137→**2154**KiB（-48%）、连接 4208→4148（-1%，完整列表仅此页保留、虚拟渲染 19 行）、代理 4084→**2199**、订阅 4119→**2247**、规则 4136→**2308**、日志 4162→2317、流量 4251→2384、离开连接页回总览 4507→**2674**KiB（-41%）；**500 连接** 2.15–3.16MiB；24 连接演示 3.5–4.7MiB；DOM 213–469（v2 147–426）；v2 基线用 worktree 从 `9ad2b0c` 同脚本测得；@5000 目标机复测仍 ⏳。
+- 截图：19 张重拍（2026-12-15 14:34–14:47 CST；浅色中文 10 含 login、深色 4、移动 3、英文 2；桌面 1440×1100、总览 1440×1450、登录 1440×1000、移动 390×844）；`SHOT_STRICT=1` console 0/溢出 0；`screenshots/README.md`、`kumo-reference.md` §8 由 UI agent 更新。
+- 后端：仅 `b543ef6` 4 行（`runtime/debug`）；Go 测试基线沿用第二轮（425 函数：默认 412 / xray 423；本轮未新增 Go 测试，最终树已由 lead 复核通过）；perf 5000/10s 未重跑（沿用第一轮数据）。
+- 生产 CDP（已复核）：登录 200；9 tab 全部存在且可切换；总览/代理/订阅/规则正常渲染；console error/warning 0；横向溢出 0；RSS ≈17.8MB；两服务 active、端口/同步状态不变；`⌘K` 命令面板筛选/Enter 跳转（mock 浏览器验证）；三页批量操作与图表交互沿用/抽样验证。
+
+### 14.4 未完成项（保持 ⏳，不得写成已完成）
+
+1. **v0.3.0 tag 与 GitHub Release**：待用户确认；确认后在最终 tag 提交上重建产物（**必须包含 `b3ff71f`/`b543ef6`**）、打 annotated tag、推送、网页创建 Release。
+2. **Debian 12 arm64 VPS 真机验收**（安装/重启/内置调度/POC-4 TUN/POC-5）：本机参考验收不等同。
+3. **24h soak**：`scripts/perf.sh --connections 5000 --soak 86400`，回填 [perf-report.md](perf-report.md)。
+4. **浏览器 JS 堆@5000 目标机/真实规模复测**：本轮为 mock 5000（2.15–4.15MiB）；预算 25MB@500。
+5. **第三轮 5000/10s 后端 perf 复测**（未重跑；沿用第一轮数据）。
+6. **TUN 真机、Xray 真机/生产启用、旧 `/home/Mirage` 归档/备份 tar 处置、新布局回滚演练**（同 §13.7）。
+7. **既有候选**：自适应同步周期、节点自动分组、只读账号/多用户、live 配置结构化表单、审计轮转等。
+
+---
+
+## 15. 相关文档
+
+- 设计事实来源：[design.md](design.md)（D1–D18、§7.2/§7.5/§7.6、§13 退出码、§16 面板、§16.19 第一轮、§16.20 第二/三轮（§16.20.8））
 - UI：[panel-ui.md](panel-ui.md)、[kumo-reference.md](kumo-reference.md)、[screenshots/README.md](screenshots/README.md)、[panel-parity.md](panel-parity.md)
 - 运维与运行态：[ops-runbook.md](ops-runbook.md)、[runtime-architecture.md](runtime-architecture.md)、[security-totp.md](security-totp.md)
 - 优化与性能：[optimization-roadmap.md](optimization-roadmap.md)、[perf-report.md](perf-report.md)

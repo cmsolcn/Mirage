@@ -6,22 +6,24 @@
 
 > 仓库：<https://github.com/cmsolcn/Mirage> · 许可证：[MIT](LICENSE) · 目标平台：Linux + systemd（amd64 / arm64）
 
-## 版本与当前状态（2026-12-15 第二轮）
+## 版本与当前状态（2026-12-15 第三轮：UI v3）
 
 | 项 | 当前事实 |
 |---|---|
 | 最新正式 tag | **`v0.2.2`**（2026-12-14，annotated tag；含同步器与面板 P0–P8.7） |
-| 发布候选 | **`v0.3.0`**：v0.2.2 之后的 P9–P14 + O1–O5，**加上 2026-12-15 第二轮**（D17 通用订阅/节点格式、D18 简化部署、UI 布局与 Kumo 风格图表、本机真机验收参考）；annotated tag 与 GitHub Release **待用户确认，尚未创建/发布** |
-| 生产运行 | **标准布局**（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）：两个常驻服务 `mirage-kernel` + `mirage-panel`（均 active），面板**原生 HTTPS `:8443`**、内置 30m 调度、`--no-tun`；**`mirage 0.3.4-dev`（commit `3c439d8`，built 2026-12-15T05:05:28Z，linux/amd64）**；无 nginx、无 sync timer、无 8081/6060 |
+| 发布候选 | **`v0.3.0`**：v0.2.2 之后的 P9–P14 + O1–O5，**加上 2026-12-15 第一轮收尾、第二轮**（D17 通用订阅/节点格式、D18 简化部署、Kumo 风格图表、本机真机验收参考）与**第三轮 UI v3**（Cloudflare 风格壳层、代理/订阅/规则增强、浏览器与面板内存减负）；annotated tag 与 GitHub Release **待用户确认，尚未创建/发布** |
+| 生产运行 | **标准布局**（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）：两个常驻服务 `mirage-kernel` + `mirage-panel`（均 active），面板**原生 HTTPS `:8443`**、内置 30m 调度、`--no-tun`；**`mirage 0.3.4-dev`（commit `b543ef6`，built 2026-12-15T06:51:48Z = 14:51 +08，linux/amd64；第三轮已重新部署）**；无 nginx、无 sync timer、无 8081/6060；面板登录后 RSS 约 15–18MB |
+| 历史生产基线 | 第二轮生产 `0.3.4-dev`（`3c439d8`，第三轮前）；第一轮旧 `/home/Mirage` 运行 `0.3.4-dev`（`ec5e061`，已归档） |
 | 旧布局归档 | 旧 `/home/Mirage`（www 用户 + nginx + `mirage-sync.timer` + `mirage-dashboard`）在 2026-12-15 第二轮迁移后**停用并保留为归档/回滚参考**（旧目录、二进制、配置、证书与非 git 部署文档未删；旧 unit 另存备份）；迁移前备份 `/root/mirage-prod-backup-20261215.tar.gz`（仓库外，仅本机；含旧 unit/配置/TLS/nginx 配置/旧 live） |
 | 旧生产基线 | 归档前 `/home/Mirage` 运行 `0.3.4-dev`（commit `ec5e061`）；旧回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`（`0.3.3-dev`，`c5fe4bb`）；旧二进制仍在 `/home/Mirage/bin/` 归档 |
 | `v0.1.0` | 未单独打 tag；同步器内容随 `v0.2.0` 一并交付 |
 | 版本号约定 | `Makefile` 默认 `VERSION=0.3.4-dev`、`RELVER=0.3.0`；通过 `-ldflags -X` 注入。生产使用 main 上的开发版本号；发布产物用 `RELVER` 覆盖为 `0.3.0` |
 | 发布文档 | [v0.3.0 发布说明](docs/release-notes-v0.3.0.md) · [v0.3.0 发布清单](docs/release-checklist-v0.3.0.md) · [CHANGELOG](CHANGELOG.md) |
 
-- **`v0.3.0` 候选内容**：订阅档案与节点管理（P9）、全页面 UI 统一（P10）、订阅用量与到期（P11）、整包备份/恢复（P12）、设置页与面板信息（P13）、DNS 查询测试（P14）；同步器联动（O1）、主题与 UI 一致性（O2）、交互体验（O3）、功能补齐与写操作审计（O4）、运维手册与发布文档（O5）；2026-12-15 第一轮收尾（登录页/图标/TLS 诊断/订阅间隔修复、xray 标签测试与 CI、OpenAPI 全量契约、文档与截图重写）；**2026-12-15 第二轮**：通用订阅/节点格式（D17）、简化部署（D18）、Kumo 风格图表与全页对齐/间距优化、本机真机验收参考（真实订阅 + 真实 mihomo + 标准布局生产，TUN 关闭）。
+- **`v0.3.0` 候选内容**：订阅档案与节点管理（P9）、全页面 UI 统一（P10）、订阅用量与到期（P11）、整包备份/恢复（P12）、设置页与面板信息（P13）、DNS 查询测试（P14）；同步器联动（O1）、主题与 UI 一致性（O2）、交互体验（O3）、功能补齐与写操作审计（O4）、运维手册与发布文档（O5）；2026-12-15 第一轮收尾（登录页/图标/TLS 诊断/订阅间隔修复、xray 标签测试与 CI、OpenAPI 全量契约、文档与截图重写）；**2026-12-15 第二轮**：通用订阅/节点格式（D17）、简化部署（D18）、Kumo 风格图表与全页对齐/间距优化、本机真机验收参考（真实订阅 + 真实 mihomo + 标准布局生产，TUN 关闭）；**2026-12-15 第三轮 UI v3**：Cloudflare 风格左侧分组导航/顶栏面包屑/⌘K 命令面板/移动抽屉，代理/订阅/规则三页增强，浏览器 JS 堆与面板 RSS 减负（5000 连接各页堆 4.1–4.5MiB→2.2–4.1MiB；登录后 RSS 98MB→15–17MB）。
 - **待用户确认 / 目标环境（⏳，不得写成已完成）**：`v0.3.0` tag 与 GitHub Release；Debian 12 arm64 VPS 真机验收（本机参考验收已执行，VPS 仍待）；24h soak；浏览器 JS 堆@5000 复测；TUN 真机；Xray 真机；旧 `/home/Mirage` 归档/非 git 文档处置；新布局二进制回滚备份/演练。详见 [AGENTS.md](AGENTS.md) 与 [发布清单](docs/release-checklist-v0.3.0.md)。
-- **生产同步现状（2026-12-15 第二轮）**：生产已改用**通用格式真实订阅**（base64 URI 列表：1 个旧式 SS + 5 个 VLESS Reality，共 6 节点；真实凭据仅存生产 0600 配置，不入库/不入文档/不进截图）。真实内核 E2E（真实订阅 + 真实 mihomo v1.19.34，TUN 关闭）**PASS=13 / FAIL=0**；生产 6/6 节点延迟 **102–192ms**（临时沙箱早期 346–1735ms 仅参考）；经 `127.0.0.1:7891` 访问 `generate_204` 返回 **204（约 48ms）**。生产 `state.json`：首次完整同步 `reloaded`、当前 `last_result=no-op`、`proxy_count=6`、`http_status=200`、`controller v1.19.34`、live 与 `last-good` sha 一致（`22079a39…`，live 3612 字节）、`reload_pending=false`、`last_error` 空；面板「立即同步」exit 0（约 0.9s）；`/healthz` 返回 `0.3.4-dev`/`3c439d8`；`/` 200、`/ui` 302、未登录 `/api/v1/meta` 401；登录 200、无 CSRF 写 403、带 CSRF 同步 run 200；真实 Chromium 登录 → 9 tab 全部可切换、无 console error/横向溢出。第一轮遇到的旧 3x-ui 上游证书过期（退出 69、失败不炸线）已作为历史事件保留在 [ops-runbook](docs/ops-runbook.md) 与 [design §16.19.4](docs/design.md#16194-生产升级清理与事件2026-12-15)。
+- **生产运行现状（2026-12-15 第三轮）**：生产已重新部署 **`0.3.4-dev`（`b543ef6`，built 2026-12-15T06:51:48Z）**；`/healthz` 返回 `version=0.3.4-dev`、`commit=b543ef6`；两服务 active、端口/配置/同步状态不变（`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`）；真实 Chromium CDP 复核生产：登录 200、9 tab 全部存在且可切换、总览/代理/订阅/规则正常渲染、console error/warning 0、横向溢出 0；登录后日志 `login ok`、RSS 约 17.8MB（区间 15–18MB；第三轮修复前曾 ≈98MB）。UI v3 三页能力与内存前后对比见下文「面板能力与截图」与 [perf-report](docs/perf-report.md)。发布验证构建此前在 `3c439d8` 上完成（早于第三轮）；**最终构建须包含 `b3ff71f`/`b543ef6` 并在最终 tag 提交上重新执行/验证**。
+- **生产同步现状（2026-12-15 第二轮起；第三轮部署后复核不变）**：生产已改用**通用格式真实订阅**（base64 URI 列表：1 个旧式 SS + 5 个 VLESS Reality，共 6 节点；真实凭据仅存生产 0600 配置，不入库/不入文档/不进截图）。真实内核 E2E（真实订阅 + 真实 mihomo v1.19.34，TUN 关闭）**PASS=13 / FAIL=0**；生产 6/6 节点延迟 **102–192ms**（临时沙箱早期 346–1735ms 仅参考）；经 `127.0.0.1:7891` 访问 `generate_204` 返回 **204（约 48ms）**。生产 `state.json`：首次完整同步 `reloaded`、当前 `last_result=no-op`、`proxy_count=6`、`http_status=200`、`controller v1.19.34`、live 与 `last-good` sha 一致（`22079a39…`，live 3612 字节）、`reload_pending=false`、`last_error` 空；面板「立即同步」exit 0（约 0.9s）；`/healthz` 返回 `0.3.4-dev`/`3c439d8`；`/` 200、`/ui` 302、未登录 `/api/v1/meta` 401；登录 200、无 CSRF 写 403、带 CSRF 同步 run 200；真实 Chromium 登录 → 9 tab 全部可切换、无 console error/横向溢出。第一轮遇到的旧 3x-ui 上游证书过期（退出 69、失败不炸线）已作为历史事件保留在 [ops-runbook](docs/ops-runbook.md) 与 [design §16.19.4](docs/design.md#16194-生产升级清理与事件2026-12-15)。
 
 ## 能力总览
 
@@ -56,13 +58,15 @@ SolidJS + Vite + uPlot 前端内嵌进 Go 单二进制；SSE 单上游流、低�
 | 能力域 | 内容 | 里程碑 |
 |---|---|---|
 | 页签与体验 | 总览、连接、流量、代理、订阅、规则、日志、配置、设置 9 个页签 + 登录页；明/暗/跟随系统、4 种强调色、中/英文、移动端断点、键盘与读屏可访问性、加载骨架；hash 路由、筛选排序持久化、配置未保存守卫与应用前 diff 预览、`/` 与 `Ctrl/Cmd+S` 快捷键、连接/日志 CSV 导出 | P0–P2、P5、P10、O2、O3 |
-| 图表与布局（2026-12-15 第二轮） | 参考 [Kumo Charts](https://kumo-ui.com/charts/) 重做图表：语义色/分类色、渐变面积、平滑线、淡网格、无重轴边框、hover 十字线 + tooltip、图例当前值与点击隐藏/恢复、内存阈值参考线、连接趋势柱状、Donut 重做、加载骨架/空态；9 页 + 登录 + 顶栏的图标/文案/对齐与间距统一，清理历史冗余 CSS；**不引入 ECharts/新依赖/CDN**（uPlot+SVG） | 第二轮 |
+| **UI v3 壳层与三页增强（第三轮）** | **Cloudflare 风格壳层**：左侧分组导航（概览：总览/流量；网络：连接/代理/订阅；策略与系统：规则/日志/配置/设置）+ 顶栏面包屑 + `⌘K` 命令面板（页面/主题/语言，过滤、↑↓、Enter）+ 内核状态 chip + 主题/语言/用户；细边框、无重阴影、更多留白；移动端抽屉（≤1080px）；保留 `#tab-*`/role=tab/键盘/hash。**代理**：KPI/分组卡/虚拟化节点表（搜索/类型/收藏/排序/多选/并发 4 批量测速/详情）/Provider 详情与操作。**订阅**：KPI/筛选排序/批量刷新远程/用量到期/节点类型分布/虚拟化节点管理（搜索/类型/全选/批量删除）/导入导出/复制订阅链接。**规则**：KPI/搜索状态类型筛选排序/虚拟化表/批量启停（一次 PATCH map）/详情与复制 payload/命中条形图/Provider 更新 | 第三轮（`b3ff71f`） |
+| 图表与布局（第二轮） | 参考 [Kumo Charts](https://kumo-ui.com/charts/) 重做图表：语义色/分类色、渐变面积、平滑线、淡网格、无重轴边框、hover 十字线 + tooltip、图例当前值与点击隐藏/恢复、内存阈值参考线、连接趋势柱状、Donut 重做、加载骨架/空态；9 页 + 登录 + 顶栏的图标/文案/对齐与间距统一，清理历史冗余 CSS；**不引入 ECharts/新依赖/CDN**（uPlot+SVG） | 第二轮 |
+| **内存与 RSS（第三轮）** | 浏览器（mock 5000 连接，CDP GC 后）：总览 4137→2154KiB（-48%）、代理/订阅/规则/日志/流量各降 44–46%、离开连接页回总览 4507→2674KiB；连接页 4208→4148KiB（完整列表仅此页保留、虚拟渲染 19 行）；Overview 只保留聚合摘要（`summary.ts`），连接/日志按 tab 活跃持有，长列表虚拟化。面板 RSS：登录后 15–17MB（修复前 argon2id 64MiB 临时分配曾致 ≈98MB；旧面板 ≈20.5MB）；mihomo ≈62.5MB 属内核进程、不计入面板预算 | 第三轮（`b3ff71f`/`b543ef6`） |
 | mihomo 运行态 | 总览指标与趋势、连接（搜索/排序/虚拟列表/详情/单条与批量关闭/CSV）、代理（分组与节点切换、单节点/分组测速、Provider 列表/详情/更新/健康检查）、规则（命中统计/排序/临时启停/Provider 更新）、日志（级别过滤/搜索/暂停/清空/自动滚动/CSV）、运行时设置（模式/日志级别/混合端口/监听地址/allow-lan/IPv6/TCP 并发/统一延迟，即时生效、不落盘）、FakeIP/DNS 缓存清理 | P2、P8.6、P8.7、O3 |
 | 配置安全下发 | live 原文编辑 → L1 + 内核原生校验（`mihomo -t` / `xray run -test`）→ diff → 原子写 → 热重载/重启 → 探测 → 失败回滚 `last-good` + 审计；配置备份/历史。运行时设置表单（模式/日志级别/端口等）即时生效、不落盘、不走 D15；live 的结构化表单编辑未实现（见 design D15/§16.5） | P3 |
 | Xray 适配 | gRPC 统计（inbound/outbound/user 标签聚合、内存、版本）、标签流量表、配置校验/下发/重启/回滚；连接/代理/规则/日志等无 API 能力以 `501` 明确降级；新版 Xray 需在核心配置开启 `policy.system.stats*` 才有统计 | P4、P8.7 |
-| 鉴权与安全 | 单管理员 + 可选 TOTP、argon2id 密码、`HttpOnly; SameSite=Lax` 会话 Cookie、`X-CSRF-Token` + Origin 双校验、登录限流（10 次/分钟）与 5 次失败锁定 5 分钟；默认仅监听 `127.0.0.1`；**原生 HTTPS（`tls.*`）启用时强制 `cookie_secure=true`** | P6、D18 |
+| 鉴权与安全 | 单管理员 + 可选 TOTP、argon2id 密码（登录校验约 64MiB 瞬时内存，**登录后 `debug.FreeOSMemory()` 归还 OS**——第三轮降低面板 RSS）、`HttpOnly; SameSite=Lax` 会话 Cookie、`X-CSRF-Token` + Origin 双校验、登录限流（10 次/分钟）与 5 次失败锁定 5 分钟；默认仅监听 `127.0.0.1`；**原生 HTTPS（`tls.*`）启用时强制 `cookie_secure=true`** | P6、D18、第三轮 |
 | 简化部署（D18） | 一条 `install.sh` 命令完成安装/配置/启用；`mirage-kernel` + `mirage-panel` 两服务；原生 HTTPS 直接对外（TLS 1.2+、HTTP/2；证书加载失败退出 78）；`/ui`、`/ui/` 302 到 `/`；内置定时同步 `sync.auto_interval`（默认 30m，与手动触发互斥、不写 actions 审计/不更新 `last_run`）；无 nginx、无 timer（sync-only 仍可用 timer） | 第二轮 |
-| 订阅档案与节点 | 远程/手动档案（内容支持 Clash YAML / base64 URI / 明文 URI / 单节点 URI，写入时自动规范化）、节点增删与导入/导出（支持 `proxies` 映射、裸数组、URI 列表）、内置订阅链接 `GET /sub/{token}`（输出规范化 Clash YAML）、订阅复制、全局节点导出（仅节点）、用量/到期条（`Subscription-Userinfo`）、`Profile-Update-Interval` 落库、整包备份/恢复（仅档案；merge/replace） | P9、P11、P12、O4、D17 |
+| 订阅档案与节点 | 远程/手动档案（内容支持 Clash YAML / base64 URI / 明文 URI / 单节点 URI，写入时自动规范化）、节点增删与导入/导出（支持 `proxies` 映射、裸数组、URI 列表）、内置订阅链接 `GET /sub/{token}`（输出规范化 Clash YAML）、订阅复制、全局节点导出（仅节点）、用量/到期条（`Subscription-Userinfo`）、`Profile-Update-Interval` 落库、整包备份/恢复（仅档案；merge/replace）；**第三轮**：KPI/筛选排序/批量刷新远程/节点类型分布/虚拟化节点管理（搜索/类型/全选/批量删除） | P9、P11、P12、O4、D17、第三轮 |
 | 设置与运维工具 | 主题/强调色/语言、备份与恢复、DNS 查询测试（经内核 `/dns/query`，Xray `501` 降级）、操作审计、关于/面板信息（`GET /api/v1/panel`） | P13、P14、O4、O5 |
 | 同步器联动 | 总览「同步器状态」卡片、免鉴权 `GET /healthz`、`GET /api/v1/sync`、`POST /api/v1/sync/run`（固定 argv、不经 shell、带超时与并发锁）、`panel.yaml sync.*`（含内置 `auto_interval`） | O1、D18 |
 | 写操作审计 | 17 类写操作的成功/失败记录（连接关闭、切节点、规则启停、运行时设置、Provider 更新/健康检查、缓存清理、订阅/节点变更、备份导入、配置应用、手动同步等）；内存 200 条 + `history_dir/actions.jsonl`，不含请求体与凭据；定时同步不写审计 | O4 |
@@ -285,7 +289,7 @@ curl -sk https://127.0.0.1:8443/healthz            # {"status":"ok","version":".
 - 审计归档：`actions.jsonl`/`audit.jsonl` 只追加、无自动轮转；按需归档旧文件并重启面板。
 - 备份：订阅档案整包备份（含节点凭据，按密钥保管）；另建议备份 `/etc/mirage`、`/var/lib/mirage`、live 与 `panel-history/`。
 - pprof：生产未启用（6060 已关闭）；需要压测时使用 `scripts/perf.sh` 的临时 mock 实例（自带 `--pprof`），或临时加 `--pprof` 仅绑定 `127.0.0.1:6060`。
-- 升级/回滚：见 [docs/ops-runbook.md](docs/ops-runbook.md) 与 [v0.3.0 发布说明](docs/release-notes-v0.3.0.md)；不要用 `cp` 覆盖运行中的二进制（ETXTBSY），用 `install` 或 `mv`。旧 `/home/Mirage` 归档与迁移前备份是回滚参考。
+- 升级/回滚：见 [docs/ops-runbook.md](docs/ops-runbook.md) 与 [v0.3.0 发布说明](docs/release-notes-v0.3.0.md)；不要用 `cp` 覆盖运行中的二进制（ETXTBSY），用 `install` 或 `mv`。**第三轮（UI v3 + 登录内存归还）为纯二进制/内嵌前端更新**：无配置、API 或数据 schema 变更，替换 `/opt/mirage/mirage` 后 `systemctl restart mirage-panel` 即可（2026-12-15 14:51 生产已重部署 `b543ef6`）；升级前仍建议备份旧二进制。旧 `/home/Mirage` 归档与迁移前备份是旧布局回滚参考。
 
 ## 同步器联动
 
@@ -322,7 +326,7 @@ sync:
 
 ## 面板能力与截图
 
-当前 UI 截图全部来自 **mock 内核 + 合成数据**（`*.example.com`、全零 UUID、临时 `state.json`），2026-12-15 第二轮重拍（12:50–12:55 CST），基于 Kumo 风格图表与对齐/间距优化后的 UI；不包含真实订阅、节点凭据或生产数据。旧的分阶段验收截图已清理，只保留以下 19 张与索引说明：[docs/screenshots/README.md](docs/screenshots/README.md)（含复现方法与演示数据写入方式）。
+当前 UI 截图全部来自 **mock 内核 + 合成数据**（`*.example.com`、全零 UUID、临时 `state.json`），**2026-12-15 第三轮重拍（14:34–14:47 CST）**，为 **UI v3（Cloudflare 风格壳层 + 代理/订阅/规则增强 + Kumo 风格图表）** 后的版本；不包含真实订阅、节点凭据或生产数据。旧的分阶段验收截图已清理，只保留以下 19 张与索引说明：[docs/screenshots/README.md](docs/screenshots/README.md)（含复现方法与演示数据写入方式）。
 
 ![面板总览（浅色中文）](docs/screenshots/panel-overview.png)
 
@@ -330,9 +334,11 @@ sync:
 
 ![设置页（浅色中文）](docs/screenshots/panel-settings.png)
 
+> 桌面 1440×1100（总览 1440×1450）、登录 1440×1000、移动 390×844；全部为 UI v3 壳层。
+
 | 页面 | 浅色 · 中文 | 深色 · 中文 | 移动端 · 中文 | 英文 · 浅色 |
 |---|---|---|---|---|
-| 总览 | [panel-overview.png](docs/screenshots/panel-overview.png) | [panel-dark-overview.png](docs/screenshots/panel-dark-overview.png) | [panel-mobile-overview.png](docs/screenshots/panel-mobile-overview.png) | [panel-en-overview.png](docs/screenshots/panel-en-overview.png) |
+| 总览（1440×1450） | [panel-overview.png](docs/screenshots/panel-overview.png) | [panel-dark-overview.png](docs/screenshots/panel-dark-overview.png) | [panel-mobile-overview.png](docs/screenshots/panel-mobile-overview.png) | [panel-en-overview.png](docs/screenshots/panel-en-overview.png) |
 | 连接 | [panel-connections.png](docs/screenshots/panel-connections.png) | [panel-dark-connections.png](docs/screenshots/panel-dark-connections.png) | [panel-mobile-connections.png](docs/screenshots/panel-mobile-connections.png) | — |
 | 流量 | [panel-traffic.png](docs/screenshots/panel-traffic.png) | — | — | — |
 | 代理 | [panel-proxies.png](docs/screenshots/panel-proxies.png) | — | — | — |
@@ -343,9 +349,14 @@ sync:
 | 设置 | [panel-settings.png](docs/screenshots/panel-settings.png) | [panel-dark-settings.png](docs/screenshots/panel-dark-settings.png) | [panel-mobile-settings.png](docs/screenshots/panel-mobile-settings.png) | [panel-en-settings.png](docs/screenshots/panel-en-settings.png) |
 | 登录 | [panel-login.png](docs/screenshots/panel-login.png) | — | — | — |
 
-- **图表与布局（第二轮）**：总览/流量/连接趋势等图表参考 [Kumo Charts](https://kumo-ui.com/charts/) 重做——语义色/分类色、渐变面积、平滑线、淡网格、无重轴边框、hover 十字线 + tooltip、可交互图例（当前值/点击隐藏或恢复）、内存阈值参考线、连接趋势柱状、Donut 重做、加载骨架/空态；9 页 + 登录 + 顶栏对齐与间距统一，清理冗余 CSS。未引入 ECharts/新依赖/CDN，继续 uPlot+SVG。
-- **体积与浏览器堆**：`make web-check` JS gzip **80.3KB**（≤120）、CSS gzip **13.9KB**（≤15）；24 连接演示数据 JS 堆 3.4–4.4 MiB；**500 连接** CDP 实测总览 ≈4.7 MiB / 连接页 ≈4.3 MiB（虚拟列表仅渲染 19 行）；5000 连接复测仍 ⏳（预算 25MB@500，历史 5.2MiB@5000 为 2026-12-14 记录，仅参考）。
-- 交互特性：主题跟随系统/浅色/深色 + 4 种强调色（橙/蓝/绿/紫）；中/英文；移动端断点；`#/connections` 等 hash 直达与刷新保留；筛选排序按浏览器记忆；配置未保存守卫与 diff 预览；`/` 聚焦搜索、`Ctrl/Cmd+S` 校验；连接/日志 CSV 导出（UTF-8 BOM）。
+- **UI v3 壳层（第三轮）**：Cloudflare 风格左侧分组导航（概览：总览/流量；网络：连接/代理/订阅；策略与系统：规则/日志/配置/设置）+ 顶栏面包屑 + `⌘K` 命令面板（输入过滤、↑↓ 选择、Enter 跳转；含页面/主题/语言命令）+ 内核状态 chip + 主题/语言/用户；1px 细边框、无重阴影、更多留白；移动端（≤1080px）侧栏变抽屉（菜单/遮罩/Esc/导航后自动关闭）；页脚保留预算提示。保留 `#tab-*`、`role=tab`、←/→ 键盘切换与 `#/<tab>` hash 直达。
+- **三页增强（第三轮）**：
+  - **代理**：KPI 4 卡（分组/节点/可用/中位延迟）、分组卡（切换/全组测速）、虚拟化节点表（搜索/类型/收藏/排序/多选/并发 4 批量测速/节点详情/单测速）、Provider 表 + 详情（类型/vehicle/test_url/更新时间/节点列表）+ 更新 + 健康检查。
+  - **订阅**：KPI 4 卡（档案/节点/平均用量/临近到期）、类型筛选 + 排序、批量刷新远程档案、用量/到期/节点类型分布、虚拟化节点管理（搜索/类型/全选/批量删除/导入导出）、全局导出、复制订阅链接、新建/编辑/删除。
+  - **规则**：KPI 4 卡（总数/启用/禁用/累计命中）、搜索 + 状态/类型筛选 + 排序、虚拟化规则表（复选框/开关/命中条形图/详情/复制 payload）、批量启停（一次 `PATCH /api/v1/rules/disable` map）、规则 Provider 更新。
+- **图表与布局（第二轮）**：总览/流量/连接趋势等图表参考 [Kumo Charts](https://kumo-ui.com/charts/) 重做——语义色/分类色、渐变面积、平滑线、淡网格、无重轴边框、hover 十字线 + tooltip、可交互图例（当前值/点击隐藏或恢复）、内存阈值参考线、连接趋势柱状、Donut 重做、加载骨架/空态；9 页 + 登录对齐与间距统一。未引入 ECharts/新依赖/CDN，继续 uPlot+SVG。
+- **体积与浏览器堆/RSS（第三轮）**：`make web-check` JS gzip **89.4KB**（≤120）、CSS gzip **14.3KB**（≤15；第二轮 80.3/13.9KB）；**mock 5000 连接**（Chromium CDP GC 后）：总览 **4137→2154KiB（-48%）**、代理 4084→2199、订阅 4119→2247、规则 4136→2308、日志 4162→2317、流量 4251→2384、离开连接页回总览 4507→2674KiB；连接页 4208→4148KiB（完整列表仅此页保留、虚拟渲染 19 行）；500 连接 2.15–3.16MiB；24 连接演示 3.5–4.7MiB；DOM 213–469；全部远低于 25MB@500 预算；**@5000 目标机复测仍 ⏳**。面板 RSS：旧约 20.5MB；第三轮修复前登录后曾 ≈98MB（argon2id 64MiB 临时分配），`b543ef6` 登录后 `debug.FreeOSMemory()` 归还 OS → **登录后 15–17MB**（当前观测约 18MB 波动）；mihomo ≈62.5MB 属内核进程、不计入面板预算。
+- 交互特性：主题跟随系统/浅色/深色 + 4 种强调色（橙/蓝/绿/紫）；中/英文；移动端抽屉与响应式；`#/connections` 等 hash 直达与刷新保留；筛选排序按浏览器记忆；配置未保存守卫与 diff 预览；`/` 聚焦搜索、`Ctrl/Cmd+K` 命令面板、`Ctrl/Cmd+S` 校验；连接/日志 CSV 导出（UTF-8 BOM）；批量测速并发 4、批量刷新/删除顺序请求、失败逐项提示。
 - 写操作审计与「操作审计」卡片、DNS 查询测试、订阅复制、全局节点导出、备份恢复等均可在对应页面完成，截图索引中有逐页说明。
 
 复现命令与演示数据写入步骤见 [docs/screenshots/README.md](docs/screenshots/README.md)；UI 规范与验收记录见 [docs/panel-ui.md](docs/panel-ui.md)，Kumo 参考与 Charts 落地见 [docs/kumo-reference.md](docs/kumo-reference.md)，MetaCubeXD 功能对照见 [docs/panel-parity.md](docs/panel-parity.md)，性能与预算证据见 [docs/perf-report.md](docs/perf-report.md)。
@@ -356,11 +367,11 @@ sync:
 - **管理员口令**：只由部署者设置（`install.sh --admin-password` 经 stdin 生成哈希，或手写 `panel-users.yaml`）；仓库与文档不包含任何真实口令/哈希；未传时生成随机强密码仅安装输出显示一次。改密码后旧会话在面板重启后失效。
 - **日志与状态脱敏**：URL 只输出 scheme+host+路径前段（sub-id 打码）；`source.url` 为节点 URI 或 `source.nodes` 时错误/日志只含行号/协议/字段名，**不回显 URI/UUID/密码/公钥**；`state.json` 不含 secret；审计不含请求体/凭据/配置正文；全局节点导出不含订阅 URL/token/用量。
 - **TLS 分层**：订阅拉取始终校验证书，不提供跳过校验或自定义 CA 配置项（系统信任库或 `SSL_CERT_FILE` 可影响 Go 根证书）；节点 URI 的 `allowInsecure` 仅影响 mihomo 对该节点的 TLS 校验并产生警告，与订阅拉取无关；生产验收样本未使用 `allowInsecure`。
-- **面板认证与传输**：原生 HTTPS（`tls.*`）直接对外，TLS 1.2+、HTTP/2；`auth.enabled=true` 后所有 `/api/v1/*`（登录/会话端点除外）需要登录，非 GET 还需 `X-CSRF-Token` 与同源 Origin；argon2id 密码（登录校验有 64MiB 瞬时内存峰值，不是常驻泄漏）；`mirage_session` Cookie 为 `HttpOnly; SameSite=Lax`（HTTPS 时 `Secure`，原生 TLS 下强制 `cookie_secure=true`）；可选 TOTP；登录限流 10 次/分钟、5 次失败锁定 5 分钟（内存态，重启复位）。`auth.enabled=true` 但缺 `auth.file` 时启动即失败（78），不静默降级。
+- **面板认证与传输**：原生 HTTPS（`tls.*`）直接对外，TLS 1.2+、HTTP/2；`auth.enabled=true` 后所有 `/api/v1/*`（登录/会话端点除外）需要登录，非 GET 还需 `X-CSRF-Token` 与同源 Origin；argon2id 密码（登录校验有约 64MiB 瞬时内存峰值，不是常驻泄漏；**登录处理完成后调用 `debug.FreeOSMemory()` 归还 OS**，第三轮后面板登录后 RSS 15–17MB，修复前曾 ≈98MB）；`mirage_session` Cookie 为 `HttpOnly; SameSite=Lax`（HTTPS 时 `Secure`，原生 TLS 下强制 `cookie_secure=true`）；可选 TOTP；登录限流 10 次/分钟、5 次失败锁定 5 分钟（内存态，重启复位）。`auth.enabled=true` 但缺 `auth.file` 时启动即失败（78），不静默降级。
 - **默认最小暴露**：面板默认仅监听 `127.0.0.1`；对外必须原生 HTTPS（或 TLS 反代）+ 鉴权 + `cookie_secure: true`；非 loopback 明文 HTTP 被安装脚本禁止；`--no-auth` 仅允许 loopback；`/healthz` 免鉴权仅版本/时间；`/sub/{token}` 免鉴权、token 即凭据，请按密码同等保护。
 - **TUN**：生产与本机验收均 `--no-tun`；启用 TUN 时内核 unit 需要 `CAP_NET_ADMIN`/`CAP_NET_RAW` 与 `DeviceAllow=/dev/net/tun`（见 [deploy/mirage-kernel.service](deploy/mirage-kernel.service)），属于可选能力，真机待验证。
 - **旧布局**：旧 `/home/Mirage` 已停用归档，不对外服务；旧非 git 部署文档与旧配置/证书保留未改，按需处置归档；**旧初始管理员密码文件 `/root/.mirage-panel-initial-password` 已在确认新口令可登录后删除**。
-- **生产运维**：生产未启用 pprof；故障排查时按需临时启用并仅绑定本机。发布前扫描 `journalctl`、`state.json`、`ps`、git 历史与文档/截图中无真实凭据、上游 IP/路径、密码哈希、节点 URI。
+- **生产运维**：生产未启用 pprof；故障排查时按需临时启用并仅绑定本机。RSS 口径：面板后端不含 mihomo 内核（约 62.5MB）；登录后面板 RSS 15–17MB（当前观测约 18MB 波动）；旧面板约 20.5MB。发布前扫描 `journalctl`、`state.json`、`ps`、git 历史与文档/截图中无真实凭据、上游 IP/路径、密码哈希、节点 URI。第三轮仅改前端资源与登录内存归还（`b3ff71f`/`b543ef6`），无新 API/依赖/凭据处理变化。
 
 ## 测试、构建与发布
 
@@ -386,8 +397,8 @@ node scripts/ui-shots.mjs http://127.0.0.1:18099 docs/screenshots 1440 1100  # �
 
 - **CI**（[.github/workflows/ci.yml](.github/workflows/ci.yml)）：`check` job 跑 `make check`、`go build/vet -tags xray ./...`、`go test -tags xray ./... -count=1`、linux/arm64 交叉构建；`web` job 跑 `npm ci`、`npm test`、`make web-check`。
 - **测试分层**：单元（merge/patch/config/state/fsutil/log/subconv/panel 各包）；集成（`httptest` 假面板/假 controller + stub mihomo + `t.TempDir()`；mock 内核/真实内核沙箱）；真实内核 E2E（手动，不进 CI）。测试只用合成数据，不访问真实面板、不启动生产 mihomo、不写 `/etc`。
-- **2026-12-15 第二轮基线**：`make check` 全绿；`go test -tags xray ./...`、`go test -race ./...` 全绿；`go vet -tags xray ./...`、xray 构建、linux/arm64 交叉构建通过；`gofmt -l` 为空；Go 测试函数 **425 个**（默认构建 412、`-tags xray` 423）；vitest **7 文件 33 passed**；`make web-check` JS gzip **80.3KB** / CSS gzip **13.9KB**；真实 E2E（真实订阅 6 节点 + 真实 mihomo，TUN 关闭）**PASS=13 / FAIL=0**；生产节点延迟 6/6 **102–192ms**（临时沙箱早期 346–1735ms 仅参考）；`install.sh` 隔离场景 A/B/B2/B3/D/E/F/G/G2/H 全绿；生产迁移完成并验收（`0.3.4-dev`/`3c439d8`：两服务 active、原生 HTTPS 8443、`/healthz` 200、`/` 200、`/ui` 302、未登录 401、登录 200、无 CSRF 写 403、带 CSRF 同步 run 200/exit 0、9 tab、浏览器无 console error/横向溢出、真实同步 `no-op`/6 节点、live=`last-good`、代理 204≈48ms、6/6 延迟 102–192ms；旧初始密码文件已删除）；性能 5000 连接/10s **未重跑**（沿用第一轮数据：connections p50 6.58ms / p95 9.77ms、overview p50 1.45ms / p95 2.29ms、RSS 23.6–25.3MB、goroutine 15、CPU 8.2%）。详见 [发布清单](docs/release-checklist-v0.3.0.md)。
-- **发布状态**：最新正式 tag `v0.2.2`；`v0.3.0` 是发布候选，tag 与 GitHub Release 待用户确认。`make release RELVER=0.3.0` 已在最终代码 HEAD `3c439d8` 上验证产出 4 二进制（linux/amd64+arm64 × 普通/xray，version `0.3.0`，commit `3c439d8`）+ `SHA256SUMS`；最终重建须在最终 tag 提交上执行；收尾后构建产物（`dist/`、根 `mirage`/`mirage-xray`、`web/dist`、内嵌前端资产）清理且不入库。详见 [发布说明](docs/release-notes-v0.3.0.md) 与 [发布清单](docs/release-checklist-v0.3.0.md)。
+- **2026-12-15 第三轮基线**：前端 vitest **8 文件 37 passed**（新增 `summary.test.ts` 4 例）；`make web-check` JS gzip **89.4KB** / CSS gzip **14.3KB**；`tsc --noEmit` 与 Vite 构建通过；19 张截图重拍（`SHOT_STRICT=1` console 0/溢出 0）；浏览器 JS 堆（5000 连接 mock）各页 2.15–4.15MiB（v2 基线 4.08–4.51MiB）、500 连接 2.15–3.16MiB；交互抽样（⌘K 命令面板、移动抽屉、三页批量操作）通过；生产已重部署 `b543ef6`（`/healthz` commit=`b543ef6`、登录 `login ok`、RSS 15–17MB、同步/状态不变）。**后端**：第三轮仅 `b543ef6` 4 行认证内存归还；Go 测试基线沿用第二轮（`make check`、xray、race、vet、xray 构建、arm64 交叉构建全绿；Go 测试函数 **425 个**：默认 412 / xray 423；最终树已由 lead 复核通过）。第二轮证据保留：真实 E2E **PASS=13 / FAIL=0**；生产节点延迟 6/6 **102–192ms**；代理 204≈48ms；`install.sh` 隔离场景全绿；性能 5000 连接/10s **未重跑**（沿用第一轮数据：connections p50 6.58ms / p95 9.77ms、overview 1.45/2.29ms、RSS 23.6–25.3MB、goroutine 15、CPU 8.2%）。详见 [发布清单](docs/release-checklist-v0.3.0.md)。
+- **发布状态**：最新正式 tag `v0.2.2`；`v0.3.0` 是发布候选，tag 与 GitHub Release 待用户确认。`make release RELVER=0.3.0` 此前在第二轮代码 HEAD `3c439d8` 上验证产出 4 二进制（linux/amd64+arm64 × 普通/xray，version `0.3.0`，commit `3c439d8`）+ `SHA256SUMS`；**第三轮 `b3ff71f`/`b543ef6` 尚未进入发布验证构建；最终构建必须在最终 tag 提交上重新执行并包含 UI v3/内存修复**；收尾后构建产物（`dist/`、根 `mirage`/`mirage-xray`、`web/dist`、内嵌前端资产）清理且不入库。详见 [发布说明](docs/release-notes-v0.3.0.md) 与 [发布清单](docs/release-checklist-v0.3.0.md)。
 - **真机/长稳**：Debian 12 arm64 VPS 真机验收、24h soak、浏览器 JS 堆@5000 复测仍 ⏳，不虚构结果。复现方式见 [docs/ops-runbook.md](docs/ops-runbook.md) 与 [docs/perf-report.md](docs/perf-report.md)。
 
 ## 故障排查
@@ -423,6 +434,9 @@ node scripts/ui-shots.mjs http://127.0.0.1:18099 docs/screenshots 1440 1100  # �
 | HTTPS 浏览器证书警告 | 自签证书首次需手动信任/继续访问；生产证书在 `/etc/mirage/tls/panel.{crt,key}`（SAN 需覆盖访问用的主机名/IP）。可换受信任证书或内网 CA；替换后 `systemctl restart mirage-panel`。TLS 证书缺失/无效时 `mirage-panel` 启动失败并退出 78，看 journald |
 | 面板启动失败（退出 78） | 常见：`panel.yaml` 非法/缺 `tls` 成对文件、证书不可读/无效、`auth.enabled=true` 缺 `auth.file`、TLS+auth 但 `cookie_secure=false`、`core.kind` 非法。日志会给出具体字段；不要用明文 HTTP 绕过 |
 | 登录页不出现 / 页面 401 | 确认已启用鉴权且 `panel-users.yaml` 有 admin 哈希；401 也可能表示 Cookie/系统时间/会话过期；强刷以加载新 bundle |
+| 登录后面板 RSS 偏高 | 旧版/第三轮修复前：argon2id 校验约 64MiB 临时分配可能被 Go 长期保留，登录后 RSS 曾达 ≈98MB；`b543ef6` 起登录后调用 `debug.FreeOSMemory()` 归还 OS，实测登录后 15–17MB（当前约 18MB 波动），低于旧面板约 20.5MB。用 `ps -o pid,rss,comm -C mirage -C mihomo` 区分：`mihomo` 约 62.5MB 属内核进程、不计入面板预算；确认 `/healthz` commit 为 `b543ef6` 或更新。RSS 单次采样不作长稳结论（24h soak 仍 ⏳） |
+| 新壳层/侧栏/命令面板异常 | UI v3（`b3ff71f`）为左侧分组导航 + 顶栏面包屑 + `⌘K` 命令面板 + 移动端抽屉；若仍看到旧版顶部 tab，多为浏览器缓存旧 bundle：强刷并核对 `/healthz` commit 与页面资源；命令面板支持页面/主题/语言，非跨资源后端搜索；移动端点击菜单打开抽屉，导航后自动关闭，Esc/遮罩可关 |
+| 批量测速/刷新/删除部分失败 | 代理批量测速为并发 4、订阅批量刷新/节点批量删除为顺序请求，失败逐项提示或保留旧快照；写入操作仍由服务端审计；批量规则启停为一次 `PATCH /api/v1/rules/disable` map；失败时看页面错误条/Toast 与 `journalctl -u mirage-panel`，不要重复并发触发 |
 | 面板 401 / 403 | 401：未登录或会话过期（检查 `auth.enabled`、Cookie、系统时间）；403：缺 `X-CSRF-Token` 或 Origin 不匹配（写操作须由面板页面发起；原生 HTTPS 下确保通过正确的 scheme/host 访问；反代须透传 `Host` 含端口与 `X-Forwarded-Proto`） |
 | 面板 429 | 登录限流（10 次/分钟）或 5 次失败锁定 5 分钟；等待窗口结束，或重启面板复位内存态 |
 | 面板 501 | Xray 模式不支持的能力（连接/代理/规则/日志/DNS 等）；或未配置 `config.live_path`/`profiles.dir`/`sync.run_command`；或功能被禁用（如 `profiles.disabled`） |
@@ -445,25 +459,25 @@ node scripts/ui-shots.mjs http://127.0.0.1:18099 docs/screenshots 1440 1100  # �
 
 ## 文档索引
 
-**当前文档（与 2026-12-15 第二轮状态一致）**：
+**当前文档（与 2026-12-15 第三轮状态一致）**：
 
 | 文档 | 内容 |
 |---|---|
 | [README.md](README.md) | 本文件：使用者入口（安装、配置、运维、截图、排障、测试/发布） |
 | [AGENTS.md](AGENTS.md) | 协作公约：红线、仓库结构、构建/测试、Git/发布规则、Agent Teams、待确认事项、DoD |
-| [docs/design.md](docs/design.md) | 事实来源：架构、D1–D18、行为规范、TLS 分类、退出码、§16 统一面板、第二轮 §16.20 |
-| [docs/plan.md](docs/plan.md) | 里程碑与验收证据（M0–M8、P0–P14、O1–O5、2026-12-15 第一/二轮） |
+| [docs/design.md](docs/design.md) | 事实来源：架构、D1–D18、行为规范、TLS 分类、退出码、§16 统一面板、§16.20 第二/三轮（第三轮 §16.20.8 UI v3/内存、§16.9.3、§16.4、§16.10） |
+| [docs/plan.md](docs/plan.md) | 里程碑与验收证据（M0–M8、P0–P14、O1–O5、2026-12-15 第一/二/三轮） |
 | [docs/ops-runbook.md](docs/ops-runbook.md) | 运维手册：标准布局、两服务、原生 HTTPS/证书轮换、内置调度、升级/回滚、旧布局归档、故障处理 |
 | [docs/runtime-architecture.md](docs/runtime-architecture.md) | 运行态：进程/端口/模块/文件权限与当前生产实例状态 |
-| [docs/panel-ui.md](docs/panel-ui.md) | 面板 UI 规范、页面设计、Kumo 风格图表与验收记录 |
-| [docs/kumo-reference.md](docs/kumo-reference.md) | Kumo UI/Charts 参考取证、落地映射与差异登记 |
+| [docs/panel-ui.md](docs/panel-ui.md) | 面板 UI 规范（v3 Cloudflare 风格壳层、三页增强、数据生命周期与内存策略）、页面设计、验收记录 |
+| [docs/kumo-reference.md](docs/kumo-reference.md) | Kumo UI/Charts（§7）与 Cloudflare 控制台式壳层/UI v3（§8）参考取证、落地映射与差异登记 |
 | [docs/optimization-roadmap.md](docs/optimization-roadmap.md) | O1–O5 收口与后续优化建议 |
 | [docs/panel-parity.md](docs/panel-parity.md) | 与 MetaCubeXD 的功能对照账本 |
-| [docs/perf-report.md](docs/perf-report.md) | 性能/内存/体积证据与复现方法 |
+| [docs/perf-report.md](docs/perf-report.md) | 性能/内存/体积/JS 堆证据与复现方法（含第三轮浏览器堆前后对比与面板 RSS 修复） |
 | [docs/security-totp.md](docs/security-totp.md) | 面板 TOTP 启用指南（标准布局路径） |
-| [docs/screenshots/README.md](docs/screenshots/README.md) | 当前 19 张 UI 截图索引、合成数据说明与复现命令 |
+| [docs/screenshots/README.md](docs/screenshots/README.md) | 当前 19 张 UI 截图（2026-12-15 第三轮 UI v3 重拍）索引、合成数据说明、复现方法与内存对比 |
 | [api/openapi.yaml](api/openapi.yaml) | v0.3.0 全量面板 HTTP/SSE 契约（56 ops / 50 paths / 69 schemas；鉴权与 CSRF；通用格式描述） |
-| [CHANGELOG.md](CHANGELOG.md) | 版本变更记录（当前 `[Unreleased]` 第二轮 + 第一轮收尾 + 历史版本） |
+| [CHANGELOG.md](CHANGELOG.md) | 版本变更记录（当前 `[Unreleased]` 第三轮 UI v3 + 第二轮 + 第一轮收尾 + 历史版本） |
 | [v0.3.0 发布说明](docs/release-notes-v0.3.0.md)、[v0.3.0 发布清单](docs/release-checklist-v0.3.0.md) | 发布候选（tag 待确认）的升级/回滚、验证证据与逐项状态 |
 | [LICENSE](LICENSE) | MIT |
 

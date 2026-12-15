@@ -1,22 +1,22 @@
 # v0.3.0 发布清单
 
-> 版本：**v0.3.0**（v0.2.2 之后：**P9–P14 + O1–O5 + 2026-12-15 第一轮收尾 + 第二轮**（D17 通用订阅/节点格式、D18 简化部署、Kumo 风格图表/布局、本机真机验收参考））｜收口：**2026-12-15**｜状态：**发布候选，tag 与 GitHub Release 待用户确认**
+> 版本：**v0.3.0**（v0.2.2 之后：**P9–P14 + O1–O5 + 2026-12-15 第一轮收尾 + 第二轮**（D17 通用订阅/节点格式、D18 简化部署、Kumo 风格图表/布局、本机真机验收参考）+ **第三轮 UI v3**（Cloudflare 风格壳层、代理/订阅/规则增强、浏览器与面板内存减负））｜收口：**2026-12-15**｜状态：**发布候选，tag 与 GitHub Release 待用户确认**
 > 发布说明：[release-notes-v0.3.0.md](release-notes-v0.3.0.md)｜运维手册：[ops-runbook.md](ops-runbook.md)｜运行态：[runtime-architecture.md](runtime-architecture.md)｜变更记录：[CHANGELOG.md](../CHANGELOG.md)
-> 版本事实：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` 尚未打 tag；`v0.1.0` 未单独发布（内容随 `v0.2.0` 交付）。代码 HEAD **`3c439d8`**；生产运行 **`mirage 0.3.4-dev`（commit `3c439d8`，built 2026-12-15T05:05:28Z，linux/amd64）**，标准布局两服务；旧 `/home/Mirage`（`ec5e061` + `mirage-0.3.3.bak`）已停用归档。
+> 版本事实：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` 尚未打 tag；`v0.1.0` 未单独发布（内容随 `v0.2.0` 交付）。代码 HEAD **`b543ef6`**；生产运行 **`mirage 0.3.4-dev`（commit `b543ef6`，built 2026-12-15T06:51:48Z = 14:51 +08，linux/amd64）**，标准布局两服务；第二轮代码 HEAD `3c439d8`（历史）；旧 `/home/Mirage`（`ec5e061` + `mirage-0.3.3.bak`）已停用归档。
 > 图例：✅ 已完成/已验证；⏳ 待用户确认或目标环境；❌ 未通过。**未执行项不得写成已完成。**
 
 | # | 项目 | 状态 | 证据 / 说明 |
 |---|---|---|---|
 | 1 | 单元/集成测试全绿 | ✅ | 最终树（2026-12-15 13:01）：`make check` 全绿（build/vet/test/gofmt）；`go test -tags xray ./...`、`go test -race ./...` 全绿；`go vet -tags xray ./...`、xray 构建、linux/arm64 交叉构建通过；`gofmt -l` 为空；Go 测试函数 **425**（默认 `-list` 412、`-tags xray` 423）。第二轮新增：subconv 表驱动、config 节点 URI/nodes、app 内联/base64/nodes/失败保 live、profiles 规范化、server 集成、panelcfg TLS/auto_interval、serve TLS、调度器、/ui 重定向等。 |
-| 2 | 前端类型/构建/预算 | ✅ | `make web-check`：JS gzip **80.3KB**（≤120KB）、CSS gzip **13.9KB**（≤15KB）；vitest **7 文件 33 passed**；`tsc --noEmit` 与 Vite 构建通过；Kumo 风格图表/布局改动后真实 Chromium 交互验证（hover 十字线/tooltip、图例隐藏/恢复、Donut 联动、深浅/4 强调色/移动/英文）。 |
+| 2 | 前端类型/构建/预算 | ✅ | **第三轮**：`make web-check`：JS gzip **89.4KB**（≤120KB）、CSS gzip **14.3KB**（≤15KB）；vitest **8 文件 37 passed**（新增 `summary.test.ts` 4 例）；`tsc --noEmit` 与 Vite 构建通过。第二轮：JS 80.3/CSS 13.9KB、vitest 7 文件 33 passed；Kumo 风格图表/布局 + 第三轮真实 Chromium 交互验证（hover 十字线/tooltip、图例隐藏/恢复、Donut 联动、命令面板、移动抽屉、深浅/4 强调色/移动/英文）。 |
 | 3 | 通用订阅/节点格式（D17） | ✅ | `internal/subconv`（Clash YAML 原字节透传；base64/明文 URI/单 URI；ss/vless/vmess/trojan/hysteria2/hy2/tuic/socks5；确定性命名/去重；≤5000/8MiB；错误只含行号/协议/字段名、不回显 URI/UUID/密码/公钥）；`source.url` 节点 URI 与 `source.nodes`；配置期非法 → 65、拉取内容无法规范化 → 69、失败保 live；面板写路径规范化；HTML body-first（`text/html` + base64 真实订阅放行）；`openapi` 与 `sources.example.yaml` 同步。真实样本仅本地/生产验证。 |
 | 4 | 简化部署（D18） | ✅ | 原生 HTTPS（`tls.*`；证书失败 78；TLS1.2+/HTTP2；TLS+auth 强制 `cookie_secure`）；`/ui` 302；内置 `sync.auto_interval`（30m；与手动互斥跳过；不写 actions 审计/不更新 `last_run`）；`mirage-kernel` + `mirage-panel` 两服务模板（`mihomo.service.example` 已删除；sync-only 保留 timer）；一条命令 `install.sh`；`MIRAGE_ROOT` 隔离场景 A/B/B2/B3/D/E/F/G/G2/H 全绿。 |
-| 5 | UI/图表与截图 | ✅ | Kumo Charts 参考落地（语义/分类色、渐变面积、平滑、淡网格、无重轴边框、tooltip、交互图例、阈值线、柱状、Donut、骨架/空态）；9 页 + 登录 + 顶栏对齐/间距；`style.css` 缩减 + `polish.css`；19 张截图重拍（浅色中文 10 含 login、深色 4、移动 3、英文 2；总览 1440×1420、登录 1440×1000、其余桌面 1440×1100、移动 390×844；mock + 合成数据；console 错误/横向溢出 0）；`screenshots/README.md`、`kumo-reference.md` 更新。 |
+| 5 | UI/图表与截图 | ✅ | **第二轮**：Kumo Charts 参考落地（语义/分类色、渐变面积、平滑、淡网格、无重轴边框、tooltip、交互图例、阈值线、柱状、Donut、骨架/空态）；9 页 + 登录对齐/间距；`style.css` 缩减 + `polish.css`。**第三轮 UI v3**：Cloudflare 风格左侧分组导航（概览/网络/策略与系统）+ 顶栏面包屑/⌘K 命令面板/内核状态/主题语言用户 + 移动端抽屉；细边框/无重阴影/留白；19 张截图重拍（2026-12-15 14:34–14:47 CST；浅色中文 10 含 login、深色 4、移动 3、英文 2；桌面 1440×1100、总览 1440×1450、登录 1440×1000、移动 390×844；mock + 合成数据；`SHOT_STRICT=1` console 错误/警告 0、横向溢出 0）；`screenshots/README.md`、`kumo-reference.md` §8 更新。 |
 | 6 | OpenAPI 契约 | ✅ | `api/openapi.yaml` v0.3.0 全量契约（**56 ops / 50 paths / 69 schemas**）；本轮补充通用格式/规范化描述（`/sub`、profiles 内容/节点导入/备份/远程拉取）；路由以 `internal/panel/server/server.go` 为准。 |
 | 7 | 真实内核 E2E | ✅ | `scripts/e2e-real.sh`（真实订阅 + 真实 mihomo v1.19.34，临时目录，TUN 关闭，不进 CI）：**PASS=13 / FAIL=0**；覆盖 `mihomo -t`、`--no-reload` 首写、controller 就绪、完整同步 reloaded、state ok、幂等 no-op、不可达 69/75 且 live 不变、`--no-reload` 失败保 live、恢复一致、日志无 secret。E2E 适配：geodata 小写规范为 `Country.mmdb`、`mihomo -t -d HOME_DIR`（`52c0fe5`）。 |
-| 8 | 生产迁移与部署验证 | ✅ | 2026-12-15 第二轮已迁移：`/opt/mirage/mirage`（`0.3.4-dev`/`3c439d8`）、`/usr/local/bin/{mirage,mihomo}`、`/etc/mirage`（含 `tls/panel.{crt,key}` 复用旧证书）、`/etc/mihomo`（有效 `Country.mmdb`）、`/var/lib/mirage`；仅 `mirage-kernel` + `mirage-panel` active；`*:8443`（原生 HTTPS）、`127.0.0.1:7891`、`127.0.0.1:9091`；无 nginx/timer/8081/6060；旧 `/home/Mirage` 归档；旧 unit 停用移除（备份 tar 可恢复）；旧初始密码文件已删除。迁移修复：kernel unit `CAP_CHOWN`（`3c439d8`）；幂等重跑 install.sh exit 0（保留 users/配置、重启 active 服务）。 |
-| 9 | 生产真实同步/延迟/代理 | ✅ | 真实订阅 HTTP 200；6 节点（1 SS + 5 VLESS Reality）；首次完整同步 `reloaded`，当前 `last_result=no-op`、`proxy_count=6`、`http_status=200`、`controller=v1.19.34`、`validate_ok=true`、`reload_pending=false`、`last_error` 空；live 与 `last-good` sha 均 `22079a39292ca5e627ba0e2e8e88e4ec92f292880c4558da97caebc14e4265f1`（live 3612 字节）；`/etc/mihomo/config.yaml` 6 proxies、`mihomo -t` 通过、controller `/proxies` 含 6 节点 + 分组 `PROXY`/`自动`；6/6 节点 delay 通过 **102–192ms**（临时沙箱早期 346–1735ms 仅参考）；经 7891 访问 `generate_204` → **204，约 48ms**。 |
-| 10 | 面板 API/鉴权/浏览器验收 | ✅ | `/healthz` 200（`0.3.4-dev`/`3c439d8`）；`/` 200；`/ui` 302 → `/`；未登录 `/api/v1/meta` 401；`POST /api/v1/auth/login`（admin）200；`GET /api/v1/auth/session` 200；无 CSRF `POST /api/v1/sync/run` → 403；带 CSRF → 200（`result.exit_code=0`、no-op、`duration_ms≈901`）；Chromium CDP（生产 HTTPS，自签）登录页 → admin 登录 → 9 tab 全部可切换；无 console error/exception（仅登录前预期 401）；无横向溢出；overview 2 个 uPlot canvas；页面内存约 52MB（非后端 RSS）。 |
+| 8 | 生产迁移与部署验证 | ✅ | 2026-12-15 第二轮迁移：`/opt/mirage/mirage`、`/usr/local/bin/{mirage,mihomo}`、`/etc/mirage`（含 `tls/panel.{crt,key}` 复用旧证书）、`/etc/mihomo`（有效 `Country.mmdb`）、`/var/lib/mirage`；仅 `mirage-kernel` + `mirage-panel` active；`*:8443`（原生 HTTPS）、`127.0.0.1:7891`、`127.0.0.1:9091`；无 nginx/timer/8081/6060；旧 `/home/Mirage` 归档；旧 unit 停用移除（备份 tar 可恢复）；旧初始密码文件已删除。迁移修复：kernel unit `CAP_CHOWN`（`3c439d8`）；幂等重跑 install.sh exit 0。**第三轮 14:51 已重部署为 `b543ef6`（`/healthz` 核对、登录 `login ok`、两服务 active、端口/配置/状态不变）**。 |
+| 9 | 生产真实同步/延迟/代理 | ✅ | 真实订阅 HTTP 200；6 节点（1 SS + 5 VLESS Reality）；首次完整同步 `reloaded`，当前 `last_result=no-op`、`proxy_count=6`、`http_status=200`、`controller=v1.19.34`、`validate_ok=true`、`reload_pending=false`、`last_error` 空；live 与 `last-good` sha 均 `22079a39292ca5e627ba0e2e8e88e4ec92f292880c4558da97caebc14e4265f1`（live 3612 字节；第三轮部署后复核仍一致）；`/etc/mihomo/config.yaml` 6 proxies、`mihomo -t` 通过、controller `/proxies` 含 6 节点 + 分组 `PROXY`/`自动`；6/6 节点 delay 通过 **102–192ms**（临时沙箱早期 346–1735ms 仅参考）；经 7891 访问 `generate_204` → **204，约 48ms**。 |
+| 10 | 面板 API/鉴权/浏览器验收 | ✅ | 第二轮：`/healthz` 200（`0.3.4-dev`/`3c439d8`）；`/` 200；`/ui` 302 → `/`；未登录 `/api/v1/meta` 401；`POST /api/v1/auth/login`（admin）200；`GET /api/v1/auth/session` 200；无 CSRF `POST /api/v1/sync/run` → 403；带 CSRF → 200（`result.exit_code=0`、no-op、`duration_ms≈901`）；Chromium CDP（生产 HTTPS，自签）登录页 → admin 登录 → 9 tab 全部可切换；无 console error/exception（仅登录前预期 401）；无横向溢出；overview 2 个 uPlot canvas；页面内存约 52MB（非后端 RSS）。**第三轮已复核**：`/healthz` 返回 `b543ef6`；重部署后登录 200（journal `login ok`）；生产 Chromium CDP：9 tab 全部存在且可切换、总览/代理/订阅/规则正常渲染、console error/warning 0、横向溢出 0；9 tab/三页交互与截图由 mock + Chromium 验收（命令面板、抽屉、三页批量操作）。** |
 | 11 | 安全审计 | ✅ | 错误/日志/审计/导出脱敏：节点 URI/`source.nodes` 错误只含行号/协议/字段名；测试断言 secret/UUID/公钥不回显；审计不含请求体/凭据/配置正文；导出不含 URL/token/用量；TLS 诊断 URL 脱敏；`panel-users.yaml` 0600、TLS key 0600；生产未启用 pprof；TUN 关闭；真实订阅/节点/口令/哈希/TLS 私钥/真实主机名/IP 未进入仓库、截图或文档示例（全量 grep 自检）；旧初始密码文件已删除。 |
 | 12 | 文档同步 | ✅ | README/AGENTS/CHANGELOG/design（D17/D18、§4.3、§6、§7.2/§7.5/§7.6、§11、§12、§13、§16.20、§17）/plan（§13 第二轮）/ops-runbook/runtime-architecture/panel-ui/panel-parity/perf-report/optimization-roadmap/security-totp/release notes/checklist/历史记录状态标注更新；旧截图路径与旧模板引用清除（仅保留“已删除/替代/历史”语境）；相对链接与代码围栏自检；版本表述统一。 |
 | 13 | 发布产物与校验 | ✅ 验证构建 / ⏳ 最终重建 | 已在最终代码 HEAD `3c439d8` 上验证 `make release RELVER=0.3.0`：产出 `dist/mirage-linux-{amd64,arm64}{,-xray}` 4 个二进制 + `SHA256SUMS`，version `0.3.0`、commit `3c439d8`。**`dist/` 收尾清理、不入库；最终 tag 确认后在最终 tag 提交（docs-only）上重新执行 `make release RELVER=0.3.0` 重建并生成最终 `SHA256SUMS`；本清单不记录最终 tag 提交 hash 与最终产物校验值。** |
@@ -26,7 +26,10 @@
 | 17 | Debian 12 arm64 VPS 真机验收 | ⏳ 待用户 VPS | 未执行；待用户执行安装/重启/内置调度/POC-4 TUN/POC-5 并回填 design §12.5/§12.7。2026-12-15 第二轮本机参考验收（Debian 13 amd64 + 真实 mihomo + 真实订阅 + 标准布局生产，**TUN 关闭**）已完成，**不等同 VPS/TUN 验收**；TUN 真机路径 ⏳。 |
 | 18 | 浏览器 JS 堆@5000 复测 | ⏳ 待目标环境 | 未复测；需目标机 Chrome CDP `Runtime.getHeapUsage`（预算 25MB@500）。第二轮已实测：500 连接 ≈4.8MiB（总览）/≈4.3MiB（连接页，虚拟列表 19 行）、24 连接演示 3.4–4.4MiB；历史 5.2MiB@5000（2026-12-14）仅参考，不能替代 @5000。 |
 | 19 | 归档/遗留处置 | ✅ 部分 / ⏳ 用户决定 | 旧 `/home/Mirage` 停用归档（旧二进制/配置/证书/nginx/非 git MD 保留未删；旧 unit 在备份 tar）；迁移前备份 `/root/mirage-prod-backup-20261215.tar.gz`（0600）；**旧初始密码文件已删除**；旧 `/home/Mirage` 与 `/root` 非 git 文档、备份 tar 的保留/清理由用户决定。新布局自身二进制回滚备份需升级前自留（脚本不自动保留）；回滚演练待用户确认。 |
-| 20 | 升级/回滚演练与备份 | ✅ 历史演练 / ⏳ 新布局 | 2026-12-14 旧布局完成 0.3.2-dev（`e7b5a66`）↔ 0.3.3-dev（`c5fe4bb`）二进制回滚+再升级；2026-12-15 第二轮迁移后保留旧布局归档 + 迁移前备份 tar + 旧回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`；新布局未再次演练回滚（如需由用户确认，步骤见 ops-runbook §4.3）。 |
+| 20 | 升级/回滚演练与备份 | ✅ 历史演练 / ⏳ 新布局 | 2026-12-14 旧布局完成 0.3.2-dev（`e7b5a66`）↔ 0.3.3-dev（`c5fe4bb`）二进制回滚+再升级；2026-12-15 第二轮迁移后保留旧布局归档 + 迁移前备份 tar + 旧回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`；第三轮回滚仅需换回旧二进制（如 `3c439d8` 构建）并重启 `mirage-panel`（无配置/数据迁移）；新布局未再次演练回滚（如需由用户确认，步骤见 ops-runbook §4.3）。 |
+| 21 | 第三轮 UI v3 壳层与三页增强 | ✅ | Cloudflare 风格左侧分组导航（概览/网络/策略与系统）+ 顶栏面包屑/⌘K 命令面板/内核状态/主题语言用户 + 移动端抽屉；9 tab 全部可达，保留 `#tab-*`/role=tab/键盘/hash；代理 KPI/分组卡/虚拟化节点表（搜索/类型/收藏/排序/多选/并发 4 批量测速/详情）/Provider 详情与操作；订阅 KPI/筛选排序/批量刷新远程/用量到期/节点类型分布/虚拟化节点管理（搜索/类型/全选/批量删除）/导入导出/复制链接；规则 KPI/搜索状态类型筛选排序/虚拟化表/批量启停（一次 PATCH map）/详情复制 payload/命中条形图/Provider 更新；未改 Go 路由/OpenAPI、无新依赖；交互抽样通过。 |
+| 22 | 第三轮内存减负（浏览器 + 面板 RSS） | ✅ / ⏳ @5000 | 浏览器（Chromium CDP GC 后，mock 5000 连接）：总览 4137→2154KiB（-48%）、连接 4208→4148（-1%，完整列表仅此页保留、虚拟渲染 19 行）、代理 4084→2199、订阅 4119→2247、规则 4136→2308、日志 4162→2317、流量 4251→2384、离开连接页回总览 4507→2674（-41%）；500 连接 2.15–3.16MiB；24 连接演示 3.5–4.7MiB；DOM 213–469；全部远低于 25MB@500；**@5000 目标机复测 ⏳**。面板 RSS：旧约 20.5MB；修复前登录后 ≈98MB（argon2id 64MiB 临时分配）；`b543ef6` 登录后 `debug.FreeOSMemory` → 登录后 **15–17MB**（当前观测约 18MB 波动）；mihomo ≈62.5MB 为内核进程、不计入面板 80MB 预算。详见 [perf-report.md](perf-report.md)。 |
+| 23 | 第三轮生产 CDP 复核（lead） | ✅ | 真实 Chromium CDP 访问生产 HTTPS：登录 200；9 个 tab 全部存在且可切换（overview/traffic/connections/proxies/subscriptions/rules/logs/config/settings）；总览/代理/订阅/规则页面正常渲染；console error/warning 0；横向溢出 0；`⌘K` 命令面板在 mock 浏览器验证筛选/Enter 跳转；面板 RSS 登录后约 17.8MB；两服务 active、端口/同步状态不变。 |
 
 ## 发布步骤（用户确认后执行；当前尚未执行）
 
@@ -39,7 +42,7 @@ make release RELVER=0.3.0
 ls -l dist/ && cat dist/SHA256SUMS
 
 # 3) 打 annotated tag 并推送（仅用户确认后执行）
-git tag -a v0.3.0 -m "Mirage v0.3.0：统一项目（同步器 + 面板）P9–P14 + O1–O5 + 2026-12-15 第二轮"
+git tag -a v0.3.0 -m "Mirage v0.3.0：统一项目（同步器 + 面板）P9–P14 + O1–O5 + 2026-12-15 第二/三轮"
 git push origin v0.3.0
 
 # 4) GitHub Release（网页）：粘贴 docs/release-notes-v0.3.0.md 正文，
@@ -51,7 +54,7 @@ git push origin v0.3.0
 ```
 
 - 发布前确认 `make check`、`go test -tags xray ./...`、`go test -race ./...`、`cd web && npm test`、`make web-check` 均通过（最终树已验证；文档提交后如仅 docs 变更无需重跑，但须确认 HEAD 干净）。
-- 最终构建不要在 `3c439d8` 上直接打 tag：收尾 docs 提交后，最终 tag 提交应包含当前文档与截图；在该提交上重建产物并生成最终 `SHA256SUMS`。
+- 最终构建不要在 `3c439d8` 或 `b543ef6` 上直接打 tag：收尾 docs 提交后，最终 tag 提交应包含当前文档与截图；在该提交上重建产物并生成最终 `SHA256SUMS`。**现有发布验证构建（`3c439d8`）早于第三轮 `b3ff71f`/`b543ef6`，不可作为最终产物；最终构建必须包含 UI v3 与登录内存修复并重新验证。**
 - 若用户决定不发布 `v0.3.0`：保持最新 tag `v0.2.2` 与候选文档状态，不创建 tag/Release，不回写「已发布」。
 
 ## 回滚方案

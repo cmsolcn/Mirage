@@ -1,6 +1,6 @@
 # 面板双因素（TOTP）启用指南
 
-> 适用：`mirage serve` 面板（内置 TOTP，RFC 6238：SHA-1 / 30s / 6 位，允许 ±1 时间窗口）。生产当前（2026-12-15 第二轮，标准布局，`mirage 0.3.4-dev`/`3c439d8`）：**`auth.enabled=true`、单用户 `admin`、TOTP `off`**（`/etc/mirage/panel.yaml` 的 `auth.totp: false`，用户文件未配置 `totp_secret`）；原生 HTTPS `:8443`、`auth.cookie_secure=true`、登录限流/CSRF 生效。旧 `/home/Mirage` 布局（`www:www`）已停用归档。
+> 适用：`mirage serve` 面板（内置 TOTP，RFC 6238：SHA-1 / 30s / 6 位，允许 ±1 时间窗口）。生产当前（2026-12-15 第三轮，标准布局，`mirage 0.3.4-dev`/`b543ef6`）：**`auth.enabled=true`、单用户 `admin`、TOTP `off`**（`/etc/mirage/panel.yaml` 的 `auth.totp: false`，用户文件未配置 `totp_secret`）；原生 HTTPS `:8443`、`auth.cookie_secure=true`、登录限流/CSRF 生效。旧 `/home/Mirage` 布局（`www:www`）已停用归档。
 > 行为以 `internal/panel/auth/`（`totp.go`、`middleware.go`、`users.go`、`ratelimit.go`）与 `internal/cli/serve.go` 为准；运维总览见 [ops-runbook.md](ops-runbook.md)，安全设计见 [design.md](design.md) §16.10，运行态见 [runtime-architecture.md](runtime-architecture.md)。
 
 ## 1. 当前行为（代码核对）
@@ -27,7 +27,7 @@ users:
 - 失败：密码错/用户不存在 → `401 {"error":"用户名或密码错误"}`；TOTP 错 → `401 {"error":"TOTP 校验失败"}`；超限 → `429`。前端登录页始终显示「动态码（如已启用 TOTP）」可选输入框；错误提示为通用登录失败/限流，不区分具体原因。
 - 登录成功下发 `mirage_session` Cookie（`HttpOnly; SameSite=Lax; Path=/; Secure=<cookie_secure>`）与 CSRF token；之后非 GET/HEAD 请求需 `X-CSRF-Token` 且 Origin 同源。会话是**内存表**（默认 12h），面板重启后全部失效。
 - 登录限流与锁定（按来源 IP，内存计数）：**每分钟 10 次尝试；连续失败 5 次锁定 5 分钟**；TOTP 失败计入失败；成功登录清零失败计数；重启面板复位计数（同时清空所有会话）。锁定/超限返回 429「尝试过于频繁，请稍后再试」。
-- 密码校验使用 argon2id（m=64MiB, t=3, p=2），单次校验有约 64MiB 瞬时内存峰值；不要据此判断内存泄漏。
+- 密码校验使用 argon2id（m=64MiB, t=3, p=2），单次校验有约 64MiB 瞬时内存峰值；**第三轮 `b543ef6` 起在登录校验后调用 `debug.FreeOSMemory()` 将该临时内存归还 OS**（登录后 RSS 15–17MB；修复前曾 ≈98MB），不要据此判断内存泄漏；不改变哈希参数/会话/CSRF/限流语义。见 [perf-report.md](perf-report.md) §5.2。
 
 ## 2. 在生产启用（标准布局）
 
