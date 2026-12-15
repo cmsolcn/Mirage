@@ -1,7 +1,7 @@
 # Mirage 运维手册（Ops Runbook）
 
-> 适用版本：**v0.3.0 发布候选（2026-12-15 第三轮 UI v3）**，生产运行 `mirage 0.3.4-dev`（commit `b543ef6`，built 2026-12-15T06:51:48Z = 14:51 +08）。
-> 本文以**当前生产实际**为准：标准布局（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）+ **两服务**（`mirage-kernel`、`mirage-panel`）+ 面板**原生 HTTPS `:8443`** + 内置 30m 调度 + `--no-tun`。旧 `/home/Mirage`（www + nginx + timer）已停用归档，仅用于追溯/回滚。第三轮 UI v3（`b3ff71f`）与登录内存归还（`b543ef6`）为纯二进制/内嵌前端更新，无配置/API/schema 变更。
+> 适用版本：**v0.3.0 发布候选（2026-12-15 第四轮）**，生产运行 `mirage 0.3.4-dev`（commit `d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）。
+> 本文以**当前生产实际**为准：标准布局（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）+ **两服务**（`mirage-kernel`、`mirage-panel`）+ 面板**原生 HTTPS `:8443`** + 内置 30m 调度 + `--no-tun`。旧 `/home/Mirage`（www + nginx + timer）已停用归档，仅用于追溯/回滚。第四轮（`d5a1d23`，含第三轮 `b543ef6`）为纯二进制/内嵌前端更新，无配置/API/schema 变更；安装/卸载脚本 `95e5469` 支持一条命令安装与彻底卸载。
 > 相关文档：[README](../README.md)、[design.md](design.md)、[runtime-architecture.md](runtime-architecture.md)、[release-notes-v0.3.0.md](release-notes-v0.3.0.md)、[release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)。
 > **安全约定**：本文不包含真实主机名/IP、订阅 URL、节点信息、controller secret、面板口令/哈希或 TLS 私钥；命令中 `<host>`、`<密码>`、`<路径>` 请替换为实际值，且不要把含凭据的输出贴到公开渠道。所有变更遵循「先备份、后操作、再验证」。
 
@@ -13,7 +13,7 @@
 
 | 路径/对象 | 内容与权限 |
 |---|---|
-| `/opt/mirage/mirage` | 单二进制（sync + serve，含内嵌前端；`0.3.4-dev`，commit `b543ef6`；UI v3 + 登录内存归还） |
+| `/opt/mirage/mirage` | 单二进制（sync + serve，含内嵌前端；`0.3.4-dev`，commit `d5a1d23`；UI v3.1 + 登录内存归还）；同目录仅保留 `mirage-b543ef6.bak` 一个回滚备份 |
 | `/usr/local/bin/mirage` | 软链 → `/opt/mirage/mirage` |
 | `/usr/local/bin/mihomo` | 内核二进制（v1.19.34） |
 | `/etc/mirage/`（0700 root:root） | `sources.yaml`、`overlay.yaml`、`patches.yaml`、`panel.yaml`、`panel-users.yaml`（均 0600）；`tls/panel.crt`（0644）、`tls/panel.key`（0600） |
@@ -89,7 +89,7 @@ curl -sS -o /dev/null -w 'proxy=%{http_code} time=%{time_total}s\n' -x http://12
 journalctl -u mirage-kernel -u mirage-panel -n 30 --no-pager
 ```
 
-**2026-12-15 第二轮迁移、第三轮 14:51 重部署后生产基线（实测）**：两服务 active；`/healthz` 200（`version=0.3.4-dev`、`commit=b543ef6`；第三轮 UI v3/内存修复已部署）；登录后日志 `login ok`、面板 RSS 约 15–18MB（生产 CDP 实测约 17.8MB）；浏览器 CDP：9 tab 全部可切换、总览/代理/订阅/规则正常渲染、console error/warning 0、横向溢出 0；`⌘K` 命令面板在 mock 浏览器验证筛选/Enter 跳转；`/` 200；`/ui` 302 → `/`；未登录 `/api/v1/meta` 401；`state.json` `last_result=no-op`（首次完整同步为 `reloaded`）、`source.proxy_count=6`、`source.http_status=200`、`controller v1.19.34`、`mihomo.validate_ok=true`、`reload_pending=false`、`last_error` 空；live 与 `last-good` 同 sha（`22079a39…`，live 3612 字节）；6/6 节点延迟 **102–192ms**；经 7891 访问 `generate_204` 返回 204（约 48ms）；`/etc/mihomo/config.yaml` 6 proxies，controller `/proxies` 含 6 节点与分组 `PROXY`/`自动`。
+**2026-12-15 第二轮迁移、第四轮 15:56 重部署后生产基线（实测）**：两服务 active；`/healthz` 200（`version=0.3.4-dev`、`commit=d5a1d23`；第四轮 UI v3.1/安装卸载已部署）；面板 RSS 约 15–21MB（当前约 20.9MB）；mihomo 内核 RSS 62–71MB（当前约 71.1MB，内核进程另计；RssAnon≈33MB、RssFile≈37.6MB）；浏览器 CDP：登录 200、9 tab、console error/warning 0、横向溢出 0；代理页分组 2/真实节点 6/无 GLOBAL 等内置项/PROXY 下拉恰为 `all` 8 项/自动组无下拉；订阅「导入节点」创建合成单节点→1 节点→删除恢复；总览「内核内存」新文案；`/` 200；`/ui` 302 → `/`；未登录 `/api/v1/meta` 401；`state.json` `last_result=no-op`（首次完整同步为 `reloaded`）、`source.proxy_count=6`、`source.http_status=200`、`controller v1.19.34`、`mihomo.validate_ok=true`、`reload_pending=false`、`last_error` 空；live 与 `last-good` 同 sha（`22079a39…`，live 3612 字节）；6/6 节点延迟 **102–192ms**；经 7891 访问 `generate_204` 返回 204（约 48ms）；`/etc/mihomo/config.yaml` 6 proxies，controller `/proxies` 含 6 节点与分组 `PROXY`/`自动`。
 
 ### 2.2 浏览器检查（登录页 + 9 tab）
 
@@ -200,7 +200,7 @@ sudo /opt/mirage/mirage status --dir /etc/mirage --state-dir /var/lib/mirage --m
 
 ### 4.1 升级标准布局（面板部署）
 
-> **第三轮升级提示**：UI v3/登录内存归还（`b3ff71f`/`b543ef6`）为纯二进制/内嵌前端更新，无配置/API/schema 变更：备份当前 `/opt/mirage/mirage`（如 `mirage-0.3.4-dev-b543ef6.bak`）→ 替换二进制 → `systemctl restart mirage-panel`（或两服务）→ 查 `/healthz` commit、登录与页面；**无需重跑 `install.sh`**。只有从旧 `/home/Mirage` 迁移或改配置/端口/TLS 时才走下面的完整安装步骤。
+> **第四轮升级提示**：UI v3.1/内核内存说明/安装卸载（`d5a1d23`，含第三轮 `b543ef6`）为纯二进制/内嵌前端更新，无配置/API/schema 变更：备份当前 `/opt/mirage/mirage`（生产当前保留 `mirage-b543ef6.bak` 一个回滚备份）→ 替换二进制 → `systemctl restart mirage-panel`（或两服务）→ 查 `/healthz` commit、登录与页面；**无需重跑 `install.sh`**。从干净机器部署推荐一条命令：`sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<pw>']`（自动构建/下载校验/自签/启用）；仅同步器用 `--sync-only`。只有从旧 `/home/Mirage` 迁移或改配置/端口/TLS 时才走下面的完整安装步骤。
 >
 > **关键注意点**：`scripts/install.sh` 会**按本次参数重建 `panel.yaml`**，不会从现有 `panel.yaml` 推断 TLS/监听等设置。升级重跑时**必须显式带齐当前生产参数**（至少 `--panel --enable --listen 0.0.0.0:8443 --tls` 或 `--tls-cert/--tls-key`、`--auto-interval 30m`、`--no-tun`、`--mixed-port 7891 --controller-port 9091`）；不带 TLS 参数会把 `panel.yaml` 重建为 loopback 明文 HTTP 并重启面板，导致 8443 入口中断。升级前务必备份 `/etc/mirage/panel.yaml` 与当前二进制。
 
@@ -245,7 +245,7 @@ curl -sS -o /dev/null -w 'proxy=%{http_code}\n' -x http://127.0.0.1:7891 http://
 2. 构建 `0.3.4-dev` 并按「一条命令安装」执行：`--panel --enable --init --url '<真实订阅>' --mihomo-bin /path/to/mihomo --geodata <有效 Country.mmdb> --mixed-port 7891 --controller-port 9091 --listen 0.0.0.0:8443 --tls-cert /home/Mirage/tls/mirage.crt --tls-key /home/Mirage/tls/mirage.key --admin-password '<部署者设置>' --auto-interval 30m --no-tun`。
 3. 脚本停用并移除旧 `mirage-sync.*` 与 `mirage-dashboard.service`（nginx 反代），覆盖旧 `mirage-kernel`/`mirage-panel` unit 并重启；旧 `/home/Mirage` 文件保留；旧 nginx 配置/证书/非 git MD 未删；系统 nginx 其它站点未动。
 4. **迁移中问题与修复**：首轮 `mirage-kernel` 启动失败——`CapabilityBoundingSet` 缺 `CAP_CHOWN`，`ExecStartPre` 的 sync 无法把 live 属组设为 `mihomo`（退出 74/IOERR）；修复内核 unit（`AmbientCapabilities`/`CapabilityBoundingSet` 增加 `CAP_CHOWN`，提交 `3c439d8`）后重启成功。
-5. 幂等重跑 `install.sh`（exit 0，保留 users/配置、重启 active 服务）确认生产运行 `3c439d8`；验证两服务、8443/7891/9091、真实同步、6/6 节点延迟、代理 204、面板登录/9 tab/API。
+5. 幂等重跑 `install.sh`（exit 0，保留 users/配置、重启 active 服务）确认生产运行 `3c439d8`（当时；后续第四轮已升级到 `d5a1d23`）；验证两服务、8443/7891/9091、真实同步、6/6 节点延迟、代理 204、面板登录/9 tab/API。
 6. 旧初始管理员密码文件在确认新口令可登录后删除；旧 `mirage-dashboard`/`mirage-sync.*` 已不在 `/etc/systemd/system`（备份 tar 可恢复）。
 
 ### 4.3 回滚
@@ -307,10 +307,26 @@ git push origin v0.3.0
 # 5) 清理 dist/ 与根产物（不入库）
 ```
 
-- 2026-12-15 曾在第二轮代码 HEAD `3c439d8` 上验证 `make release RELVER=0.3.0`：产出 4 二进制 + `SHA256SUMS`；**该验证早于第三轮 `b3ff71f`/`b543ef6`，不可作为最终产物**。最终发布须在最终 tag 提交上重建（包含 UI v3 与登录内存归还）并验证，不记录旧验证构建的 hash 作为最终产物；`dist/` 收尾清理、不入库。
+- 2026-12-15 曾在第二轮代码 HEAD `3c439d8` 上验证 `make release RELVER=0.3.0`：产出 4 二进制 + `SHA256SUMS`；**该验证早于第三/四轮（`b3ff71f`/`b543ef6`/`e5f1ca5`/`95e5469`/`d5a1d23`），不可作为最终产物**。最终发布须在最终 tag 提交上重建（包含 UI v3.1、内核内存说明、安装/卸载）并验证，不记录旧验证构建的 hash 作为最终产物；`dist/` 收尾清理、不入库。
 - 最新正式 tag 仍为 `v0.2.2`；未确认前不得声称 v0.3.0 已发布；打 tag 后禁止改写历史。
 
 ---
+
+### 4.5 一条命令卸载（`95e5469`）
+
+```bash
+sudo ./scripts/install.sh --uninstall                # 默认彻底清理安装器管理的资产（幂等）
+sudo ./scripts/install.sh --uninstall --keep-data    # 保留配置/状态/mihomo
+sudo ./scripts/install.sh --uninstall --purge-legacy # 额外删除旧 /home/Mirage 归档（默认不删）
+```
+
+| 模式 | 删除 | 保留 |
+|---|---|---|
+| 默认 | stop/disable/reset-failed 并删除 `mirage-kernel/panel/sync/dashboard` units 与 enable 软链 → `daemon-reload` → `/opt/mirage`（含备份二进制）、`/etc/mirage`、`/var/lib/mirage`、`/etc/mihomo`、`/usr/local/bin/mihomo`、`/usr/local/bin/mirage` 软链 | 旧 `/home/Mirage` 归档、`/root` 备份、nginx 系统配置 |
+| `--keep-data` | 程序/units/软链 | `/etc/mirage`、`/var/lib/mirage`、`/etc/mihomo`、`/usr/local/bin/mihomo` |
+| `--purge-legacy` | 默认清理 + 旧 `/home/Mirage`（`MIRAGE_ROOT` 隔离时只删其 root 内路径） | `/root` 备份、nginx 系统配置 |
+
+- **注意**：默认会删除 `/usr/local/bin/mihomo`（即使安装 Mirage 前已存在）；升级/回滚场景不要用 `--uninstall`；卸载前如需保留数据用 `--keep-data`，彻底清理旧归档才用 `--purge-legacy`。生产**未执行**卸载（保留现状）；隔离 smoke 已验证清理/保留/幂等。
 
 ## 5. 故障处理
 
@@ -387,7 +403,12 @@ openssl s_client -connect <upstream-host>:<upstream-port> -servername <upstream-
 |---|---|
 | 面板打不开/连接被拒绝 | `systemctl status mirage-kernel mirage-panel`；`journalctl -u mirage-panel -n 80 --no-pager`；`ss -ltnp | grep -E ':(8443|7891|9091)'`；确认访问的是 `https://<host>:8443/`（旧 8081/nginx 入口已停用） |
 | 登录页不出现/页面 401 | 确认 `auth.enabled=true`、`panel-users.yaml` 有 admin 哈希、Cookie/系统时间；强刷加载新 bundle |
-| 登录后面板 RSS 偏高 | 第三轮修复前 argon2id 校验约 64MiB 临时分配可能未归还 OS，登录后 RSS 曾 ≈98MB；`b543ef6` 起登录后 `debug.FreeOSMemory()`，登录后 15–17MB（当前观测约 18MB 波动；生产 CDP 实测约 17.8MB；旧面板 ≈20.5MB）。用 `ps -o pid,rss,comm -C mirage -C mihomo` 区分：mihomo ≈62.5MB 属内核进程、不计入面板预算；确认 `/healthz` commit 为 `b543ef6` 或更新；RSS 单次采样不作长稳结论（24h soak ⏳） |
+| 登录后面板 RSS 偏高 | 第三轮修复前 argon2id 校验约 64MiB 临时分配可能未归还 OS，登录后 RSS 曾 ≈98MB；`b543ef6` 起登录后 `debug.FreeOSMemory()`，当前面板 RSS 15–21MB（第四轮约 20.9MB；旧面板 ≈20.5MB）。用 `ps -o pid,rss,comm -C mirage -C mihomo` 区分：mihomo 62–71MB 属内核进程、不计入面板预算（见下）；确认 `/healthz` commit 为 `d5a1d23` 或更新；RSS 单次采样不作长稳结论（24h soak ⏳） |
+| 总览「内核内存」60–70MB 是否异常 | **正常**：该值是 mihomo 内核进程 RSS（第四轮实测 62.5–71MB，当前 71.1MB；RssAnon≈33MB + RssFile≈37.6MB 二进制/geodata 映射）；同机最小合成配置（1 节点、无 GEOIP）≈45.9MB、加 GEOIP+Country.mmdb≈46.9MB；旧归档 mihomo 曾≈109MB。面板进程另计 15–21MB。不是面板泄漏/UI 造成；不建议随意调 `GOGC/GOMEMLIMIT`（`GOMEMLIMIT` 可限制但增加 GC/CPU，当前未改）。 |
+| 一条命令安装失败（下载 mihomo/geodata/构建） | mihomo 下载为致命错误：查网络/代理/`curl`/磁盘，或 `--mihomo-bin /path/to/mihomo --no-download` 离线安装；geodata 失败仅警告，可 `--geodata` 指定。脚本固定 mihomo v1.19.34 并校验 SHA256/gzip/版本；镜像/测试用 `MIRAGE_MIHOMO_URL/SHA256`、`MIRAGE_GEODATA_URL/SHA256`。找不到 mirage 二进制时默认自动构建（需 Make/Go），可 `--no-build` 显式报错。 |
+| 卸载后 mihomo/配置被删 | 默认 `--uninstall` 彻底清理（含 `/usr/local/bin/mihomo`、`/etc/mihomo`、`/etc/mirage`、`/var/lib/mirage`、units/软链）；只想删程序用 `--keep-data`。旧 `/home/Mirage` 与 `/root` 备份默认保留；彻底清理旧归档用 `--purge-legacy` 或手动 `rm -rf /home/Mirage`。重装直接再跑一条命令安装。 |
+| 表单逐字失焦/单节点添加失败 | 第四轮已修复（请确认 `/healthz` commit 为 `d5a1d23` 或更新）；新建订阅用来源「手动导入·节点 URI」或工具栏「导入节点」，内容支持 `vless://`、`ss://` 等；URL 为空但内容非空会自动按手动导入；空 URL/空内容有明确错误。若仍复现，强刷清缓存并核对 bundle/commit。 |
+| 代理页节点/分组异常 | 预期：隐藏 GLOBAL 与 DIRECT/REJECT/PASS/COMPATIBLE 等内置伪节点；分组下拉来自内核 `all`，自动组只读并显示最终出口；「使用/切换」仅对 selector 组且节点在该组 `all` 中生效。查 `GET /api/v1/proxies` 的 `group/all` 是否返回；旧后端会缺少 `all`（升级到含 `e5f1ca5` 的版本）。 |
 | 页面仍是旧壳层/旧布局 | 第三轮为左侧分组导航 + 顶栏面包屑/⌘K/移动抽屉；若仍看到旧版顶部 tab 或旧交互，先强刷清浏览器缓存并核对 `/healthz` commit 与静态资源；`⌘K` 命令面板只含客户端命令（页面/主题/语言），不是后端全量搜索；移动端用菜单打开抽屉，导航后自动关闭，Esc/遮罩可关 |
 | 401 / 403 | 401：未登录/会话过期/密码或 TOTP 错（未登录时 `/api/v1/auth/session`、`/api/v1/meta`、`/api/v1/sync` 返回 401 属正常）；403：非 GET 缺 `X-CSRF-Token` 或 Origin 与 Host 不同源（原生 HTTPS 下正常由页面发起即可；若走反代须透传 `Host` 含端口与 `X-Forwarded-Proto`） |
 | 429 | 登录限流（10 次/分钟）或 5 次失败锁定 5 分钟；等窗口结束；不要暴力重试；重启面板会清空内存计数但踢掉所有会话 |
@@ -489,7 +510,7 @@ ls -lh /var/lib/mirage/panel-history
 
 | 对象 | 保留策略 |
 |---|---|
-| `/opt/mirage/mirage`、`/usr/local/bin/mihomo` | 当前运行版本（`b543ef6` / mihomo v1.19.34）；升级前手工保留旧二进制副本（脚本不自动保留二进制备份；第三轮回滚即换回旧二进制如 `3c439d8` 构建并重启 `mirage-panel`） |
+| `/opt/mirage/mirage`、`/usr/local/bin/mihomo` | 当前运行版本（`d5a1d23` / mihomo v1.19.34）；同目录保留 `mirage-b543ef6.bak` 一个回滚备份（升级前手工保留旧二进制副本；脚本不自动保留二进制备份；第四轮回滚即换回该备份并重启 `mirage-panel`） |
 | `/etc/mirage/*`（含 `tls/`） | 长期保留；变更前备份 `*.bak-*`/手工副本；不清理证书/私钥 |
 | `/etc/mihomo/config.yaml`、`/var/lib/mirage/{state.json,last-good.yaml,lock}` | 保留；不要删 live/last-good/state |
 | `/var/lib/mirage/panel-history/{audit,actions}.jsonl` | 长期保留（可归档旧文件）；`backup-*.yaml` 按需保留最近若干份（0600） |

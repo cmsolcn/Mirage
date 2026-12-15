@@ -1,10 +1,10 @@
 # Mirage 面板 UI 规范（v0.3 当前实现）
 
-> 状态：**2026-12-15 第三轮 UI v3 收口** · 对应生产 `0.3.4-dev`（commit `b543ef6`，2026-12-15 14:51 +08 第三轮重部署）与当前截图集（2026-12-15 14:34–14:47 CST 重拍）· 最后更新 2026-12-15
+> 状态：**2026-12-15 第四轮 v3.1 收口** · 对应生产 `0.3.4-dev`（commit `d5a1d23`，2026-12-15 15:56 +08 第四轮重部署）与当前截图集（2026-12-15 15:47–15:55 CST 重拍）· 最后更新 2026-12-15
 > 权威顺序：[design.md](design.md) §16（架构/安全/行为）> 本文（信息架构、页面与组件规范）> [plan.md](plan.md)（里程碑与验收证据）。
 > 视觉参考：[Kumo 参考记录](kumo-reference.md)；截图：[screenshots/README.md](screenshots/README.md)；功能对照：[panel-parity.md](panel-parity.md)。
 >
-> 本文描述**当前 UI 的规范与实现**（v3：Cloudflare 控制台式壳层 + 代理/订阅/规则增强 + 内存策略；含第二轮 Kumo 风格图表与布局对齐），不是逐 Sprint 流水账；历史演进只保留必要节点（§11）。旧分阶段截图路径已删除，不再引用；文中的截图名均指 `docs/screenshots/` 下当前 19 张（2026-12-15 14:34–14:47 重拍）。参考：[kumo-reference.md](kumo-reference.md) §7（Charts）与 §8（Cloudflare 控制台式 UI v3）。
+> 本文描述**当前 UI 的规范与实现**（v3.1：v3 Cloudflare 控制台式壳层/三页增强 + 第四轮 Dialog 失焦/单节点/代理页/内核内存修复），不是逐 Sprint 流水账；历史演进只保留必要节点（§11）。旧分阶段截图路径已删除，不再引用；文中的截图名均指 `docs/screenshots/` 下当前 19 张（2026-12-15 15:47–15:55 重拍）。参考：[kumo-reference.md](kumo-reference.md) §7（Charts）与 §8（Cloudflare 控制台式 UI v3/v3.1）。
 
 ---
 
@@ -13,7 +13,7 @@
 - 前端：`web/` 内 SolidJS + TypeScript + Vite + uPlot + 自写虚拟表格；构建产物由 `make web-build` 复制到 `internal/panel/webui/dist` 并用 `embed` 进单二进制；产物不入库。
 - 参考 Cloudflare Kumo（`@cloudflare/kumo@2.20.0`，MIT）的语义 token 与组件配方；**不引入** React/Tailwind/组件库运行时/ECharts/图标字体/PWA/外链 CDN/外链字体。图标为内联 SVG。
 - 页面只消费语义 token，不硬编码颜色；组件不直接请求 API（页面/数据层负责）；可交互元素有焦点环、aria 与键盘路径；危险操作必须 Dialog 确认。
-- 预算（2026-12-15 第三轮实测）：首屏 JS gzip **89.4KB**（≤120KB）、CSS gzip **14.3KB**（≤15KB，**余量约 0.7KB**；第二轮 80.3/13.9KB）；浏览器 JS 堆 ≤25MB@500 为门禁（第三轮 mock 5000 连接各页 **2.15–4.15MiB**：总览 2154KiB、连接 4148KiB、代理 2199、订阅 2247、规则 2308、日志 2317、流量 2384、离开连接页回总览 2674KiB；v2 基线 4084–4507KiB；500 连接 2.15–3.16MiB；24 连接演示 3.5–4.7MiB；**@5000 目标机复测 ⏳**）；面板后端 RSS 登录后 **15–17MB**（当前观测约 18MB 波动；旧面板 ≈20.5MB；修复前 ≈98MB）；mihomo ≈62.5MB 属内核进程、不计入；后端 RSS@5k 压测 23.6MB（第一轮数据，未重跑）。
+- 预算（2026-12-15 第四轮 v3.1 实测）：首屏 JS gzip **93.0KB**（≤120KB）、CSS gzip **14.5KB**（≤15KB，**余量约 0.5KB**；第三轮 89.4/14.3KB）；浏览器 JS 堆 ≤25MB@500 为门禁（第四轮 mock 5000 连接各页 **2.13–4.11MiB**：总览 2126KiB、连接 4108KiB、代理 2200、订阅 2218、规则 2281、日志 2263、流量 2349、离开连接页回总览 2613KiB；第三轮 2154/4148/2199/2247/2308/2317/2384/2674KiB；500 连接 2.09–2.61MiB；24 连接演示 3.7–4.8MiB；**@5000 目标机复测 ⏳**）；面板后端 RSS **15–21MB（当前 ≈20.9MB；第三轮修复前 ≈98MB、旧面板 ≈20.5MB）**；mihomo 内核 RSS **62–71MB（当前 ≈71.1MB）**、不计入面板预算；后端 RSS@5k 压测 23.6MB（第一轮数据，未重跑）。
 - 当前环境：mihomo 模式 9 个 tab；Xray 模式 5 个 tab（§2.3）；未启用鉴权时不显示登录页；启用后登录页为入口。
 
 ---
@@ -66,7 +66,7 @@
 | 区块 | 内容 | 数据源 |
 |---|---|---|
 | 状态条 | 内核类型+版本、模式（rule/global/direct）、运行时长、controller 在线、当前出口（非 Xray） | `/meta`、`/overview`、`/proxies` |
-| 指标卡 ×6 | 上传速率、下载速率、上传累计、下载累计、活动连接、内存占用（inuse / limit），带迷你趋势线 | SSE traffic/memory、`/overview` |
+| 指标卡 ×6 | 上传速率、下载速率、上传累计、下载累计、活动连接、**内核内存**（mihomo 内核进程 RSS；**不含面板**，副标题注明「面板进程约 15–20MB」；第四轮由原「内存占用」改名），带迷你趋势线 | SSE traffic/memory、`/overview` |
 | 同步器状态卡（O1） | 结果 Badge（成功/无变更/已写入未重载/已回滚/校验拒绝/订阅源不可用/读写失败/环境错误/配置错误/失败）、最近尝试/成功、节点数、配置 SHA（前 12 位）、last-good SHA、待重载、状态目录、`last_error`、最近手动触发（退出码/耗时/错误）；操作：刷新、立即同步（未配置/不可用显示提示） | `GET /api/v1/sync`、`POST /api/v1/sync/run` |
 | 实时流量图 | 双线渐变面积 + 平滑曲线（上/下，Kumo Charts 风格），120s 窗口，自适应 Y 轴，图例含当前值且可 hover 高亮/点击隐藏 | SSE traffic（环形 300 点） |
 | 内存趋势 | inuse 渐变面积 + 平滑曲线（0–limit），**上限阈值参考线**与图例虚线色标 | SSE memory |
@@ -101,15 +101,16 @@
 
 ### 3.4 代理（@proxies@）
 
-- **KPI 区**：4 张指标卡（分组数 / 节点数 / 可用数 / 中位延迟；延迟按当前节点延迟中位数，空态显示 `—`）。
-- **分组区**：分组卡片（名称、类型 Badge、节点数、当前选择、当前出口/延迟、策略组 Select 切换、测速全组）；内置策略（自动/DIRECT 等）回填进 Select；分组测速调用 `/groups/{name}/delay`。
-- **节点区（v3 虚拟化节点表）**：工具条——搜索（`#page-search`）、类型筛选（全部/协议）、排序（默认：收藏+延迟/延迟/名称/类型，持久化 `mirage.proxies.sort`）、可用数（`n/m 可用`）、全选/清除、**批量测速**（并发 4，逐项更新/进度，失败保留旧值并提示）；行——复选框、收藏星标（localStorage `mirage.proxies.favorites`）、名称/类型/分组、延迟 Badge（ok/danger）、操作（测速、详情）；固定行高虚拟化（长列表只渲染可视行）；点击行/详情打开节点详情 Dialog；单节点测速。
+- **KPI 区**：4 张指标卡（分组数 / 真实节点数 / 可用数 / 中位延迟；延迟按当前节点延迟中位数，空态显示 `—`；内置伪节点/GLOBAL 不计入）。
+- **分组区（v3.1 重构）**：分组卡片（名称、类型 Badge、真实节点数、当前选择/最终出口、**当前分组高亮**；selector 组显示可选成员 Select，**下拉只来自内核分组 `all`**；自动组（url-test/fallback/load-balance 等）只读并显示解析后的最终出口，禁止切换；分组测速调用 `/groups/{name}/delay`）；**隐藏 GLOBAL**（仅剩 GLOBAL 时回退显示）；内置策略（DIRECT/REJECT 等）不进入节点列表/分组卡。点击分组卡设为「当前分组」（默认首个 selector，即 PROXY）。
+- **节点区（v3.1 虚拟化节点表）**：只显示真实节点（过滤 DIRECT/REJECT/REJECT-DROP/PASS/PASS-RULE/COMPATIBLE/DNS/BLOCK 等内置伪节点与分组）；工具条——搜索（`#page-search`）、类型筛选（全部/协议）、排序（默认：收藏+延迟/延迟/名称/类型，持久化 `mirage.proxies.sort`）、可用数（`n/m 可用`）、全选/清除、**批量测速**（并发 4，逐项更新/进度，失败保留旧值并提示）、测速全部；行——复选框、收藏星标（localStorage `mirage.proxies.favorites`）、名称/类型、延迟 Badge（ok/danger）、**「使用/切换」**（仅当前 selector 组且节点在其 `all` 成员中时可用，写 `PUT /groups/{name}` 的 `now`）、操作（测速、详情）；当前项高亮；固定行高虚拟化；详情 Dialog；单节点测速。
 - **Provider 区**：表格式（Provider / 类型 / 节点数 / 更新时间 / 操作：详情、更新、健康检查）；更新时间本地化；更新与健康检查有 Toast/错误反馈；Provider 详情 Dialog：名称、类型、测速地址、更新时间、节点列表（名称/类型/延迟 Badge、alive）；未知 provider 返回可读错误（当前映射 500，见 design §16.18）。
 - 空态：无分组/无节点/无 provider 分别显示空态；节点表无匹配时显示搜索空态；Xray 模式整页隐藏（连接/代理能力 501）。
 
 ### 3.5 订阅（@subscriptions@）
 
 - **KPI 区**：4 张指标卡（档案数 / 节点总数 / 平均用量 / 临近到期数）。
+- **新建来源与单节点（v3.1）**：新建 Dialog 来源类型「远程订阅 / 手动导入·节点 URI」；手动导入隐藏 URL、显示内容提示（可粘贴单条或多条 URI）；工具栏新增「导入节点」（直接为当前档案添加 URI 节点，无需新建档案）；空 URL/空内容给出明确错误；节点 URI 识别 vless/ss/vmess/trojan/hysteria2/hy2/tuic/socks5，并自动把 URL 填了节点 URI 的情况归为手动导入。
 - **筛选与批量**：类型筛选（全部/远程/手动）、排序（更新时间/名称/节点数）；**批量刷新远程档案**（顺序刷新，显示进度/结果 Toast；手动档案跳过；失败保留旧快照并提示）；页头工具区：格式 Select（导出 YAML / 导出 JSON）、"导出全部节点"（仅节点，不含订阅 URL/内置 token/用量；空库 Toast 提示）、"新建订阅"（brand 按钮）。
 - **订阅卡片**：名称、类型 Badge（远程订阅/手动导入）、节点数、URL（仅远程）、同步间隔（`interval_hours`）、更新时间、上次错误（若有）；用量区（`Subscription-Userinfo`）：进度条（≥80% 橙、≥95% 或过期红）、百分比、已用/总量（`total=0` 仅显示已用）、剩余天数/已过期/长期有效（`expire=0`）、上传/下载；**节点类型分布**（按协议计数标签/条）。
 - 卡片操作：刷新订阅（remote，失败保留旧快照并显示错误）、节点管理、复制订阅链接（`navigator.clipboard`，失败回退 `prompt`）、导出 YAML、复制（O4 duplicate：新 ID/token/名称追加" (副本)"，成功后刷新列表 + Toast）、编辑、删除（危险确认）。
@@ -186,6 +187,7 @@
 - 主题：auto 通过 `prefers-color-scheme` 实时解析；`<html data-theme>` 与 `color-scheme` 双写；初始化/监听在 `web/src/theme.ts`（`resolveTheme` 纯函数，单测覆盖）。
 - 图表参考（2026-12-15 第二轮）：按 [Kumo Charts](https://kumo-ui.com/charts/) 公开规范做语义色/分类色、渐变面积、平滑曲线（单调三次不过冲）、极淡水平网格/无重轴边框、hover 十字线 + HTML tooltip、交互图例（当前值/点击隐藏或恢复）、阈值参考线、bar 模式、骨架/空态；**不引入 ECharts/新图表库/CDN**，用 uPlot + SVG 自研（`charts.tsx`/`Donut.tsx`）；取证与映射见 [kumo-reference.md](kumo-reference.md) §7。
 - 有意差异（相对 Kumo，详见 [kumo-reference.md](kumo-reference.md)）：品牌橙（蓝作 info/link）；SolidJS + 语义 CSS 变量替代 React + Tailwind；内联 SVG 替代 phosphor 图标库；auto/light/dark 三态 + localStorage 替代 `light-dark()`；无 Tailwind 工具类、无运行时组件库；图表用 uPlot+SVG 替代 ECharts custom。
+- **v3.1 视觉/交互增量（第四轮）**：Dialog 打开/聚焦行为修复（防逐字失焦）；代理页分组卡当前项高亮、节点「使用/切换」按钮与自动组只读标识；总览「内核内存」文案（中文「内核内存」、英文对应译名，副标题注明不含面板）；其余视觉 token/壳层沿用 v3。
 - **Cloudflare 控制台式参考（v3）**：左侧分组导航（236px，浅底/品牌标记）、顶栏面包屑、`⌘K` 搜索入口、细边框（1px hairline）、无重阴影、更多留白、KPI 卡 + 分组卡 + 虚拟表；参考取证/落地映射/差异见 [kumo-reference.md](kumo-reference.md) §8（不复制 Cloudflare 品牌/图标/文案；保留 Mirage 品牌橙与语义 token）。
 - 布局密度：紧凑两级（正文 13px、元信息 12px）；卡片/表格/工具条间距按 token；`panel`（Kumo 卡片体系）、`page-head`、`stat-grid`、`widget-grid`、`data-table`、`usage`、`settings-grid`、`about-grid` 等布局类 + v3 `kpi-grid`/`group-card`/`node-table`/`sidebar`/`topbar`/`command-palette` 等。
 
@@ -214,8 +216,11 @@
 | `Donut.tsx` | 网络类型环图（SVG 手绘：留缝 + 圆角端帽 + 中心值 + 占比图例；`role=img` + aria-label；hover 联动） |
 | `summary.ts` | **v3 纯函数聚合**：`summarizeConnections`（TCP/UDP/其他 + Top N 代理）、`summarizeEgress`（PROXY 当前出口/延迟）、`topRulesByHits`（Top N 命中规则）；输出不引用输入对象；`summary.test.ts` 4 例 |
 | 壳层（`App.tsx` + `styles/shell.css`） | 侧栏分组导航（tablist 垂直 + 键盘/aria）、顶栏面包屑/内核 chip/主题语言用户、`⌘K` 命令面板（页面/主题/语言；过滤/↑↓/Enter/Esc/遮罩）、移动抽屉/scrim、页脚预算提示；`prepareTab` 数据生命周期 |
+| `profile-utils.ts` | **v3.1 纯函数**：节点 URI schemes 识别、`resolveProfileSubmission`（remote/manual/URL 为空但内容非空/节点 URI/编辑模式）与错误 key；`profile-utils.test.ts` 5 例 |
+| `proxy-utils.ts` | **v3.1 纯函数**：内置伪节点过滤、可见分组（隐藏 GLOBAL）、selector/自动组判定、分组 `all` 成员分类、`now` 链路最终出口解析（环路保护）、默认当前分组、成员/切换判定；`proxy-utils.test.ts` 6 例 |
 
 - 组件规则：只消费 token；不直接请求 API；可交互元素有 `:focus-visible`、`aria-*`、键盘路径；危险操作必须 Dialog；>24px 触达目标（移动端重点按钮紧凑化）。
+- **Dialog 焦点规则（v3.1）**：`open` 必须是布尔/边沿信号（不要在每次输入时传入新对象）；打开时在微任务中确认 `document.activeElement` 仍在面板内，否则聚焦首个可聚焦元素；关闭时仅在触发元素仍连接时恢复焦点，避免输入逐字失焦/焦点跳回页面顶部。表单提交判定放纯函数（`profile-utils.ts`）并补 vitest。
 
 ### 5.2 图标（`web/src/components/ui/Icon.tsx`）
 
@@ -299,19 +304,19 @@
 
 ## 9. 预算、验证与已知限制
 
-### 9.1 当前验证（2026-12-15 第三轮 UI v3）
+### 9.1 当前验证（2026-12-15 第四轮 v3.1）
 
-- `make web-check`：JS gzip **89.4KB** / CSS gzip **14.3KB**（上限 120/15；CSS 余量约 0.7KB）；`tsc --noEmit` 通过；Go 侧沿用第二轮基线（425 测试函数 / 默认 412 / xray 423；第三轮仅 `b543ef6` 4 行；最终树已由 lead 复核通过）。
-- vitest：**8 文件 / 37 passed**（format 6、virtual 5、i18n 3、theme 3、export 5、persist 6、auth 5、**summary 4**）。
-- 真实浏览器（Chromium/CDP）：第三轮 mock 采集 19 张截图（`SHOT_STRICT=1`：console 错误/警告 0、横向溢出 0）；交互抽样——`Ctrl/Cmd+K` 命令面板打开/过滤/↑↓/Enter 跳转、移动端抽屉打开/导航后关闭/Esc/遮罩、三页批量操作（批量测速/批量刷新/批量启停）与图表 hover/tooltip/图例（沿用第二轮）通过；深浅/4 强调色/移动/英文检查通过。
-- **生产浏览器（真实 HTTPS、自签；`b543ef6`）**：`https://<host>:8443/` 登录 200；9 个 tab 全部存在且可切换（总览/流量/连接/代理/订阅/规则/日志/配置/设置）；总览/代理/订阅/规则页面正常渲染；console error/warning 0；横向溢出 0；面板 RSS 登录后约 17.8MB（实测 15–17/当前约 18MB 波动，见 [perf-report](perf-report.md) §5.2）；`⌘K` 命令面板在 mock 浏览器验证（筛选/Enter 跳转）。
-- 浏览器 JS 堆（mock，CDP GC 后）：**5000 连接**各页 **2.15–4.15MiB**（总览 2154KiB、连接 4148KiB、代理 2199、订阅 2247、规则 2308、日志 2317、流量 2384、离开连接页回总览 2674KiB；v2 基线 4084–4507KiB）；**500 连接** 2.15–3.16MiB；24 连接演示 3.5–4.7MiB；DOM 213–469；**@5000 目标机复测仍 ⏳**。前后对比与实现见 [perf-report.md](perf-report.md) §5。
-- 截图采集：`scripts/ui-shots.mjs`（未改动；保留 `#tab-*` 兼容）经 CDP 设视口、遍历页面并读取 `Runtime.getHeapUsage`；`SHOT_SEED` 写入合成演示数据；本次采集 2026-12-15 14:34–14:47 CST，复现方法见 [screenshots/README.md](screenshots/README.md)。
+- `make web-check`：JS gzip **93.0KB** / CSS gzip **14.5KB**（上限 120/15；CSS 余量约 0.5KB）；`tsc --noEmit` 通过；Go 侧全量检查全绿（425 测试函数 / 默认 412 / xray 423；第四轮后端仅 `Proxy.all` 映射+测试；lead 已复核）。
+- vitest：**10 文件 / 49 passed**（format 6、virtual 5、i18n 3、theme 3、export 5、persist 6、auth 5、summary 5、**profile-utils 5、proxy-utils 6**）。
+- 真实浏览器（Chromium/CDP）：第四轮 mock 采集 19 张截图 v3.1（`SHOT_STRICT=1`：console 错误/警告 0、横向溢出 0）；交互抽样——Dialog 名称/间隔/URL/内容/节点搜索/代理搜索逐字符 **0 失焦**、关闭焦点回触发按钮；单节点/节点 URI 导入；代理页分组/自动组只读/节点切换/批量测速；`Ctrl/Cmd+K` 命令面板、移动抽屉、三页批量操作、图表 hover/tooltip/图例（沿用）通过；深浅/4 强调色/移动/英文检查通过。
+- **生产浏览器（真实 HTTPS、自签；`d5a1d23`）**：`https://<host>:8443/` 登录 200；9 个 tab 全部存在且可切换；console error/warning 0；横向溢出 0；表单/搜索逐字符 0 失焦；订阅「导入节点」以合成 vless URI 创建单节点档案成功（手动导入/节点 1）→节点管理 1 节点→删除恢复；代理页分组 2/真实节点 6/无 GLOBAL 等内置伪节点/PROXY 下拉恰为 `all` 8 项/自动组无下拉；总览「内核内存」新文案（旧“内存占用”不存在）；面板 RSS ≈20.9MB；mihomo 内核 ≈71.1MB（内核进程另计）。
+- 浏览器 JS 堆（mock，CDP GC 后）：**5000 连接**各页 **2.13–4.11MiB**（总览 2126KiB、连接 4108KiB、代理 2200、订阅 2218、规则 2281、日志 2263、流量 2349、离开连接页回总览 2613KiB；第三轮 2154/4148/2199/2247/2308/2317/2384/2674KiB）；**500 连接** 2.09–2.61MiB；24 连接演示 3.7–4.8MiB；**@5000 目标机复测仍 ⏳**。前后对比与实现见 [perf-report.md](perf-report.md) §5。
+- 截图采集：`scripts/ui-shots.mjs`（保留 `#tab-*` 兼容）经 CDP 设视口、遍历页面并读取 `Runtime.getHeapUsage`；`SHOT_SEED` 写入合成演示数据；本次采集 2026-12-15 15:47–15:55 CST（mock：代理 2 真实节点、订阅 4 档案 8 节点），复现方法见 [screenshots/README.md](screenshots/README.md)。
 
 ### 9.2 已知限制
 
 1. **live 配置结构化表单未实现**：配置页为"运行时设置表单（不落盘）+ live 原文编辑（D15）"；D15 的"表单+原文"在现版本对应这两条路径，原文编辑无行号/搜索/撤销栈。
-2. **批量语义**：连接页为"关闭筛选结果/关闭全部"（无逐行勾选多选）；规则页 v3 已支持多选批量启停（一次 PATCH map）；代理批量测速并发 4，订阅批量刷新/节点批量删除为顺序请求（失败逐项提示，无事务回滚）。
+2. **批量语义**：连接页为"关闭筛选结果/关闭全部"（无逐行勾选多选）；规则页 v3 已支持多选批量启停（一次 PATCH map）；代理批量测速并发 4，订阅批量刷新/节点批量删除为顺序请求（失败逐项提示，无事务回滚）；代理「使用/切换」仅对当前 selector 组且节点在 `all` 内生效，自动组只读。
 3. **服务端错误文案中文**：英文界面下后端错误仍为中文；未做前端错误码全量映射。
 4. **Xray 降级**：连接/代理/规则/日志页隐藏；DNS 查询与运行时设置不可用；apply 进度可能停在 validating（`XrayStore` 未实现 `SetOnStage`）；日志/连接视图无 1:1 对等；Xray 仅沙盒验证（Xray-core v26.11.9），生产未启用。
 5. **图表可访问性**：uPlot 内部 DOM 无完整键盘/读屏支持，依赖图例与数值文本；未做自动化 axe；未做图表数据表回退（除 Xray 标签表）。
@@ -326,14 +331,14 @@
 
 ## 10. 截图集（当前 19 张）
 
-> 全部来自 **mock 内核**（`mirage serve --mock-core --mock-connections 24`）与合成数据：`*.example.com`、全零 UUID、临时 state；不含真实订阅/节点凭据/生产数据。采集日期 **2026-12-15（14:34–14:47 CST）**，为 **UI v3（Cloudflare 风格壳层 + 代理/订阅/规则增强 + Kumo 风格图表）** 版本；索引与复现命令见 [screenshots/README.md](screenshots/README.md)。
+> 全部来自 **mock 内核**（`mirage serve --mock-core --mock-connections 24`）与合成数据：`*.example.com`、全零 UUID、`127.0.0.1`/文档保留段、临时 state；不含真实订阅/节点凭据/生产数据。采集日期 **2026-12-15（15:47–15:55 CST）**，为 **UI v3.1（v3 Cloudflare 风格壳层 + 第四轮 Dialog/单节点/代理页修复）** 版本；索引与复现命令见 [screenshots/README.md](screenshots/README.md)。mock 数据：代理 2 真实节点、订阅 4 档案 8 节点。
 
 | 分组 | 文件 | 页面 / 尺寸 |
 |---|---|---|
-| 桌面浅色中文（总览 1440×1450；登录 1440×1000；其余 1440×1100） | `panel-overview.png`、`panel-connections.png`、`panel-traffic.png`、`panel-proxies.png`、`panel-subscriptions.png`、`panel-rules.png`、`panel-logs.png`、`panel-config.png`、`panel-settings.png`、`panel-login.png` | 总览、连接、流量、代理、订阅、规则、日志、配置、设置、登录 |
-| 桌面深色中文（总览 1440×1450；其余 1440×1100） | `panel-dark-overview.png`、`panel-dark-connections.png`、`panel-dark-config.png`、`panel-dark-settings.png` | 总览、连接、配置、设置 |
+| 桌面浅色中文（总览 1440×1470；登录 1440×1000；其余 1440×1100） | `panel-overview.png`、`panel-connections.png`、`panel-traffic.png`、`panel-proxies.png`、`panel-subscriptions.png`、`panel-rules.png`、`panel-logs.png`、`panel-config.png`、`panel-settings.png`、`panel-login.png` | 总览、连接、流量、代理、订阅、规则、日志、配置、设置、登录 |
+| 桌面深色中文（总览 1440×1470；其余 1440×1100） | `panel-dark-overview.png`、`panel-dark-connections.png`、`panel-dark-config.png`、`panel-dark-settings.png` | 总览、连接、配置、设置 |
 | 移动端 390×844 | `panel-mobile-overview.png`、`panel-mobile-connections.png`、`panel-mobile-settings.png` | 总览、连接、设置 |
-| 英文浅色（总览 1440×1450；设置 1440×1100） | `panel-en-overview.png`、`panel-en-settings.png` | 总览、设置 |
+| 英文浅色（总览 1440×1470；设置 1440×1100） | `panel-en-overview.png`、`panel-en-settings.png` | 总览、设置 |
 
 - 截图集已替换旧的 97 张分阶段验收截图（sprint-a/b/c、kumo-fidelity、p8-6/7/8/9、p9–p14、o1–o4、旧 panel-*.png、xray-*.png）；**旧路径不再引用**。
 - 新增/替换截图：必须用 mock 内核 + 合成数据；同步更新 `docs/screenshots/README.md`（日期/构建/说明）与本文映射；不得出现真实密钥/上游地址/节点信息。
@@ -351,6 +356,7 @@
 | 2026-12-15（第一轮） | 登录页回归修复（`parseSessionResponse`）、Icon 工厂函数修复、`Profile-Update-Interval` 落库；截图集 97→19 重采；TLS 诊断与 CI/xray 测试补齐 | §3.10、§5.2、§10；design §16.19 |
 | 2026-12-15（第二轮） | Kumo Charts 参考落地（图表重做、交互图例/tooltip/阈值/柱状/Donut）；9 页 + 登录 + 顶栏对齐/间距统一；`style.css` 缩减 + `polish.css`；19 张截图重拍（总览 1440×1420）；JS/CSS 预算 80.3/13.9KB；500 连接堆 ≈4.8/4.3MiB | §3.1、§3.3、§4、§5、§9、§10；design §16.20、[kumo-reference.md](kumo-reference.md) §7 |
 | 2026-12-15（第三轮 UI v3） | Cloudflare 控制台式壳层（左侧分组导航 + 顶栏面包屑/⌘K 命令面板/内核状态/主题语言用户 + 移动抽屉）；代理 KPI/分组卡/虚拟化节点表（收藏/多选/并发 4 批量测速/详情）/Provider 详情；订阅 KPI/筛选排序/批量刷新/类型分布/虚拟化节点管理；规则 KPI/筛选排序/虚拟化表/批量启停（PATCH map）/详情复制 payload/命中条形图；`summary.ts` 聚合 + 连接/日志按 tab 持有 + 长列表虚拟化；面板登录后 `debug.FreeOSMemory`；19 张截图重拍（总览 1440×1450）；JS/CSS 89.4/14.3KB；5000 连接堆 2.15–4.15MiB；RSS 15–17MB | §2、§3.4–3.6、§4、§5.1、§7.7、§9、§10；design §16.9.3/§16.20.8、[kumo-reference.md](kumo-reference.md) §8 |
+| 2026-12-15（第四轮 v3.1） | Dialog 逐字失焦修复（布尔边沿/微任务焦点/关闭恢复）；新建订阅「手动导入·节点 URI」+ 工具栏「导入节点」+ `profile-utils`；代理页按分组 `all` 重构（隐藏内置伪节点/GLOBAL、自动组只读解析、当前分组/节点切换/高亮/批量测速）+ `proxy-utils`；总览「内核内存」文案；19 张截图 v3.1 重拍（总览 1440×1470）；JS/CSS 93.0/14.5KB；5000 连接堆 2.13–4.11MiB；RSS 15–21MB、mihomo 内核 62–71MB | §2.3、§3.1、§3.4、§3.5、§4、§5.1、§7.7、§9、§10；design §16.20.9、[kumo-reference.md](kumo-reference.md) §8 v3.1 |
 
 - 旧的逐 Sprint 证据（截图路径、临时预算值）保留在 git 历史与 [plan.md](plan.md) 的历史段；当前规范以本文与当前截图为准。
 
@@ -358,7 +364,7 @@
 
 ## 12. 与 design / plan 的关系
 
-- **design.md**：架构、D1–D18（D17 通用订阅格式、D18 简化部署）、安全下发（D15）、Xray 边界（D16）、§16 行为、§16.4/§16.9.3/§16.10/§16.11、§16.19 第一轮、§16.20 第二/三轮（§16.20.8 UI v3/内存）记录是事实来源；本文的页面/交互在行为冲突时以 design 为准，并回写本文。
+- **design.md**：架构、D1–D18（D17 通用订阅格式、D18 简化部署）、安全下发（D15）、Xray 边界（D16）、§16 行为、§16.4/§16.9.3/§16.10/§16.11、§16.19 第一轮、§16.20 第二/三/四轮（§16.20.8 UI v3/内存、§16.20.9 第四轮）记录是事实来源；本文的页面/交互在行为冲突时以 design 为准，并回写本文。
 - **plan.md**：里程碑（M0–M8、P0–P14、O1–O5）与验收证据；本文不重复列验收输出，只保留当前 UI 验证与预算（§9）。
 - **screenshots/README.md**：当前截图的唯一索引与复现方法；本文 §10 与之对应。
 - **kumo-reference.md / panel-parity.md**：视觉参考取证与 MetaCubeXD 功能对照；能力/差异变化时同步更新。
@@ -374,6 +380,7 @@
 - [ ] 写操作有 loading/成功/失败反馈；危险操作经 Dialog；未保存守卫不被绕过
 - [ ] `cd web && npm test` 通过；`make web-check` 预算不回退（当前 JS 89.4/CSS 14.3KB，CSS 余量约 0.7KB）；涉及 Xray 时检查降级
 - [ ] **内存/数据生命周期**：新增数据不长期持有于非所属 tab；长列表走 `virtualRange`；纯函数聚合补 vitest；5000 连接堆不显著回退（基线见 [perf-report.md](perf-report.md) §5）
+- [ ] **Dialog/表单**：`open` 用布尔边沿，不在输入时传新对象；打开/关闭焦点行为符合 §5.1；提交判定在纯函数并有 vitest；代理页隐藏内置伪节点/GLOBAL、自动组只读（§3.4）；总览内存文案为「内核内存」且注明不含面板
 - [ ] **壳层兼容**：`#tab-*`/role=tab/键盘/hash 保留；命令面板与抽屉可键盘操作/Esc 关闭；移动端无横向溢出；截图脚本可定位 tab
 - [ ] 截图：mock + 合成数据重采，更新 `docs/screenshots/README.md` 与本文映射；删除旧图
 - [ ] 不提交构建产物；不写入真实凭据/上游地址

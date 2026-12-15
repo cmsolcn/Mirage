@@ -1,6 +1,6 @@
 # 面板双因素（TOTP）启用指南
 
-> 适用：`mirage serve` 面板（内置 TOTP，RFC 6238：SHA-1 / 30s / 6 位，允许 ±1 时间窗口）。生产当前（2026-12-15 第三轮，标准布局，`mirage 0.3.4-dev`/`b543ef6`）：**`auth.enabled=true`、单用户 `admin`、TOTP `off`**（`/etc/mirage/panel.yaml` 的 `auth.totp: false`，用户文件未配置 `totp_secret`）；原生 HTTPS `:8443`、`auth.cookie_secure=true`、登录限流/CSRF 生效。旧 `/home/Mirage` 布局（`www:www`）已停用归档。
+> 适用：`mirage serve` 面板（内置 TOTP，RFC 6238：SHA-1 / 30s / 6 位，允许 ±1 时间窗口）。生产当前（2026-12-15 第四轮，标准布局，`mirage 0.3.4-dev`/`d5a1d23`）：**`auth.enabled=true`、单用户 `admin`、TOTP `off`**（`/etc/mirage/panel.yaml` 的 `auth.totp: false`，用户文件未配置 `totp_secret`）；原生 HTTPS `:8443`、`auth.cookie_secure=true`、登录限流/CSRF 生效。旧 `/home/Mirage` 布局（`www:www`）已停用归档。
 > 行为以 `internal/panel/auth/`（`totp.go`、`middleware.go`、`users.go`、`ratelimit.go`）与 `internal/cli/serve.go` 为准；运维总览见 [ops-runbook.md](ops-runbook.md)，安全设计见 [design.md](design.md) §16.10，运行态见 [runtime-architecture.md](runtime-architecture.md)。
 
 ## 1. 当前行为（代码核对）
@@ -77,6 +77,7 @@ curl -sk https://127.0.0.1:8443/healthz; echo        # 自签证书用 -k；应�
 - 成功后：设置 → 关于显示「TOTP 已启用」；`GET /api/v1/panel` 返回 `totp_enabled: true`（该字段反映 `auth.totp` 配置，不逐个检查用户是否有密钥；实际是否要求动态码还取决于用户 `totp_secret`）。
 - 失败排查：确认 `auth.totp: true` 且 `admin` 有合法 `totp_secret`；动态码字段为 `totp`；手机/服务器时间同步（NTP）；确认 6 位数字与当前窗口；看 `journalctl -u mirage-panel` / `logs/panel.log` 的 `totp failed` 审计。
 - 改配置/用户文件后必须重启面板才生效；重启会使现有会话失效，需重新登录。
+- **一条命令安装/卸载（第四轮）**：一条命令安装未传 `--admin-password` 时会随机生成密码并仅打印一次；TOTP 仍默认关闭，安装完按 §2 配置。**一条命令卸载默认删除 `/etc/mirage`（含 `panel-users.yaml`/TOTP 密钥）**；如需保留先 `--uninstall --keep-data` 或手动备份用户文件（TOTP 密钥等同第二因素，按密码保管）。
 - 登录后可用 API 验证会话：`GET /api/v1/auth/session`（200 + `authenticated/user/csrf_token`）；登录后的写操作还需要响应中的 `csrf_token` 作为 `X-CSRF-Token`。
 
 ## 3. 关闭、重置与轮换

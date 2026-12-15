@@ -2,7 +2,35 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
-## [Unreleased] — 2026-12-15 第三轮：UI v3（Cloudflare 风格壳层、代理/订阅/规则增强、内存减负）
+## [Unreleased] — 2026-12-15 第四轮：表单/单节点/代理页修复、内核内存说明、一条命令安装与彻底卸载
+
+> **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。本小节与下方第三/二/一轮、`[0.3.0]` 共同构成发布候选。代码 HEAD **`d5a1d23`**；生产已重新部署为 **`mirage 0.3.4-dev`（commit `d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）**，标准布局两服务；`/opt/mirage` 仅当前二进制 + `mirage-b543ef6.bak` 一个回滚备份。发布验证构建仍在 `3c439d8`（不含第三/四轮），最终 tag 提交上须重建。真实数据/凭据不入库。
+
+### Added
+
+- **一条命令安装（`95e5469`）**：`sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<密码>']` 默认完成 `--panel --enable --init --tls` 自签、`0.0.0.0:8443`、内置 30m、`--no-tun`；自动定位/构建 mirage（`--no-build` 可禁）、自动发现/下载 mihomo **v1.19.34**（SHA256 + gzip + `mihomo -v` 校验）与 geodata（MetaCubeX country.mmdb，大小/MMDB/sidecar SHA256；失败仅警告）、未传密码随机生成仅打印一次、启用两服务并等待 healthz/state。新增 `--with-tun`/`--no-tls`/`--no-download`/`--no-build`/`--sync-only`/下载 URL/SHA 覆盖；兼容旧完整旗标与旧 sync-only 路径；幂等（已有 sources/users/证书不覆盖，panel.yaml 变更前备份）。
+- **一条命令彻底卸载（`95e5469`）**：`sudo ./scripts/install.sh --uninstall` 默认停用/删除 `mirage-kernel/panel/sync/dashboard` units 与软链、`/opt/mirage`、`/etc/mirage`、`/var/lib/mirage`、`/etc/mihomo`、`/usr/local/bin/mihomo`、`/usr/local/bin/mirage`；`--keep-data` 保留配置/状态/mihomo；`--purge-legacy` 额外删除旧 `/home/Mirage`（默认不碰旧归档、`/root` 备份、nginx 系统配置）；幂等。
+- **单节点/节点 URI 导入（`d5a1d23`）**：新建订阅来源新增「手动导入·节点 URI」；订阅页工具栏「导入节点」；自动识别 `vless/ss/vmess/trojan/hysteria2/hy2/tuic/socks5` URI；URL 为空但内容非空自动按手动导入；节点管理支持单条/多条 URI 导入；新增 `profile-utils.ts` 纯函数与 5 例 vitest。
+- **代理页分组 `all`（`e5f1ca5`/`d5a1d23`）**：后端 mihomo adapter 返回分组可选成员 `all`（OpenAPI 已加；mock 对齐 GLOBAL + 6 个内置伪节点）；前端隐藏 GLOBAL 与 DIRECT/REJECT/PASS/COMPATIBLE 等内置伪节点；selector 下拉来自 `all`，url-test 等自动组只读并解析最终出口；新增当前分组（默认 PROXY）、节点「使用/切换」、当前项高亮、自动组禁切、测速全部/选中并发进度；新增 `proxy-utils.ts` 纯函数与 6 例 vitest。
+- **内核内存说明（`d5a1d23`）**：总览「内存占用」改为「内核内存」并注明「内核进程，不含面板；面板进程约 15–20MB」（中英文）；mihomo RSS 62–71MB 为内核 Go 运行时+规则/geodata/映射的正常量级（最小合成配置≈45.9MB、加 GEOIP≈46.9MB），不是面板泄漏/UI 造成。
+
+### Changed
+
+- 前端预算：`make web-check` JS gzip **93.0KB**（≤120）、CSS gzip **14.5KB**（≤15，余量约 0.5KB；第三轮 89.4/14.3KB）；vitest **10 文件 49 passed**（新增 `profile-utils` 5、`proxy-utils` 6，`summary` +1）。
+- 浏览器 JS 堆（mock，Chromium CDP GC 后，5000 连接）：总览 **2126KiB**、连接 4108、代理 2200、订阅 2218、规则 2281、日志 2263、流量 2349、离开连接页回总览 2613KiB；500 连接 2.09–2.61MiB；24 连接 3.7–4.8MiB。
+- 生产重部署 `d5a1d23`（15:56 +08）并完成 CDP 复核：登录 200；9 tab；表单/搜索逐字符 0 失焦；单节点导入创建（名称/内容 0 失焦、节点数=1、节点管理 1 节点）→ 删除成功（档案恢复 1 个）；代理页分组 2、真实节点 6、无 GLOBAL/COMPATIBLE 等、PROXY 下拉恰为 `all` 8 项、自动组无下拉、console 0/overflow 0；总览「内核内存」新文案（旧“内存占用”不存在）；面板 RSS ≈20.9MB、mihomo ≈71.1MB；两服务 active、同步 `no-op`/6 节点/live=`last-good` 不变。
+- 19 张截图 v3.1 重拍（2026-12-15 15:47–15:55 CST；总览 1440×1470、其余桌面 1440×1100、登录 1440×1000、移动 390×844）；mock 数据：代理 2 真实节点、订阅 4 档案 8 节点；`SHOT_STRICT=1` console 0/溢出 0。
+- 文档：README/AGENTS/CHANGELOG/design（D18 补充、§16.20.9、§16.4）/plan（§15 第四轮）/perf-report（内核内存实测+v3.1 堆）/panel-ui（v3.1）/panel-parity/optimization-roadmap/release notes/checklist/ops-runbook/runtime-architecture 同步；历史记录仅状态标注。
+
+### Fixed
+
+- **Dialog 逐字失焦**：`open={form()!==null}` 每次输入换对象使 `createEffect` 重跑 `panelRef.focus()`；改为布尔边沿信号 + 微任务校验面板内焦点 + 关闭仅恢复仍连接元素。CDP：名称/间隔/URL/内容/节点搜索/代理搜索逐字符输入 0 失焦，关闭焦点回触发按钮。
+- **单节点添加失败**：新增来源类型与「导入节点」，`resolveProfileSubmission` 识别节点 URI/空 URL 非空内容，manual 隐藏 URL 显示内容提示，空 URL/空内容错误清晰；生产实测创建/删除成功。
+- **代理页内置项/自动组体验**：后端暴露 `all`、mock 对齐；前端过滤伪节点/GLOBAL、自动组只读解析、节点切换/测速体验修复。
+- **mihomo 内存疑问**：澄清 62–71MB 为内核正常量级（非面板/UI 泄漏），总览文案改为「内核内存」；面板 RSS 15–21MB（当前 20.9MB）。
+- **安装/卸载复杂**：两条命令（安装/卸载）+ 自动下载校验 + keep-data/purge-legacy；隔离 smoke 与 lead 复核通过（`bash -n`/`--help`/安装卸载清理与保留/幂等）。
+
+## [Unreleased] — 2026-12-15 第三轮：UI v3（Cloudflare 风格壳层、代理/订阅/规则增强、内存减负）（历史记录）
 
 > **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。本小节与下方第二轮、第一轮收尾、`[0.3.0]` 共同构成发布候选。代码 HEAD **`b543ef6`**；生产已重新部署为 **`mirage 0.3.4-dev`（commit `b543ef6`，built 2026-12-15T06:51:48Z = 14:51 +08）**，标准布局两服务。发布验证构建此前在第二轮代码 HEAD `3c439d8` 上完成（早于第三轮 `b3ff71f`/`b543ef6`）；**最终构建必须包含第三轮改动，并在最终 tag 提交上重新执行/验证**（`dist/` 不入库）。真实数据/凭据不入库。
 

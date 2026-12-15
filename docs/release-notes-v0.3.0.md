@@ -1,8 +1,8 @@
 # Mirage v0.3.0 发布说明
 
-> **发布状态**：**发布候选（2026-12-15 第三轮收口）**；`v0.3.0` annotated tag 与 GitHub Release 待用户确认后创建，**尚未发布**。最新正式 tag 仍为 `v0.2.2`；`v0.1.0` 未单独发布（内容随 `v0.2.0` 交付）。
-> **范围**：v0.2.2 之后的 **P9–P14 + O1–O5**，加上 **2026-12-15 第一轮收尾**、**第二轮**（D17 通用订阅/节点格式、D18 简化部署、Kumo 风格图表与布局优化、本机真机验收参考）与**第三轮 UI v3**（Cloudflare 风格壳层、代理/订阅/规则增强、浏览器与面板内存减负）。明细见 [CHANGELOG.md](../CHANGELOG.md)，逐项状态见 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)，运维步骤见 [ops-runbook.md](ops-runbook.md)。
-> **构建与生产**：代码 HEAD 与生产运行 **`0.3.4-dev`（commit `b543ef6`，built 2026-12-15T06:51:48Z = 14:51 +08，linux/amd64）**，标准布局（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）+ 两服务（`mirage-kernel`、`mirage-panel`）；**第三轮已重新部署**（`/healthz` 返回 `0.3.4-dev`/`b543ef6`）。发布验证构建 `make release RELVER=0.3.0` 此前在第二轮代码 HEAD `3c439d8` 上完成（早于第三轮 `b3ff71f`/`b543ef6`）；**最终构建必须包含第三轮改动，并在最终 tag 提交上重新执行/验证**（`dist/` 收尾清理、不入库）。旧 `/home/Mirage` 布局已停用归档。
+> **发布状态**：**发布候选（2026-12-15 第四轮收口）**；`v0.3.0` annotated tag 与 GitHub Release 待用户确认后创建，**尚未发布**。最新正式 tag 仍为 `v0.2.2`；`v0.1.0` 未单独发布（内容随 `v0.2.0` 交付）。
+> **范围**：v0.2.2 之后的 **P9–P14 + O1–O5**，加上 **2026-12-15 第一轮收尾**、**第二轮**（D17 通用订阅/节点格式、D18 简化部署、Kumo 风格图表与布局优化、本机真机验收参考）、**第三轮 UI v3**（Cloudflare 风格壳层、代理/订阅/规则增强、浏览器与面板内存减负）与**第四轮**（表单失焦/单节点导入修复、代理页分组重构、mihomo 内核内存说明、一条命令安装/彻底卸载）。明细见 [CHANGELOG.md](../CHANGELOG.md)，逐项状态见 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)，运维步骤见 [ops-runbook.md](ops-runbook.md)。
+> **构建与生产**：代码 HEAD 与生产运行 **`0.3.4-dev`（commit `d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08，linux/amd64）**，标准布局（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）+ 两服务（`mirage-kernel`、`mirage-panel`）；**第四轮已重新部署**（`/healthz` 返回 `0.3.4-dev`/`d5a1d23`），`/opt/mirage` 仅当前二进制 + `mirage-b543ef6.bak` 一个回滚备份。发布验证构建 `make release RELVER=0.3.0` 此前在第二轮代码 HEAD `3c439d8` 上完成（不含第三/四轮）；**最终构建必须包含第三/四轮改动，并在最终 tag 提交上重新执行/验证**（`dist/` 收尾清理、不入库）。旧 `/home/Mirage` 布局已停用归档。
 
 ## 亮点
 
@@ -10,11 +10,48 @@
 - **简化部署（D18）**：`mirage serve` 原生 HTTPS（`panel.yaml tls.*`，TLS 1.2+/HTTP/2；证书加载失败退出 78；TLS+auth 强制 `cookie_secure=true`）；内置定时同步 `sync.auto_interval`（标准安装 30m；与手动触发互斥、不写 actions 审计/不更新 `last_run`）；标准部署只需 **两个常驻服务**（`mirage-kernel` + `mirage-panel`），**不再需要 nginx 反代与 sync timer**；`scripts/install.sh` 一条命令完成安装/配置/证书/管理员/启用/健康检查；`/ui`、`/ui/` 由 server 302 到 `/`。详见 [design D18](design.md#d18简化部署原生-https--内置定时同步--两服务2026-12-15-第二轮)。
 - **面板 UI/图表优化（第二轮）**：参考 [Kumo Charts](https://kumo-ui.com/charts/) 重做图表——语义色/分类色、渐变面积、平滑线、淡网格、无重轴边框、hover 十字线 + tooltip、可交互图例（当前值/点击隐藏或恢复）、内存阈值参考线、连接趋势柱状、Donut 重做、加载骨架/空态；9 页 + 登录 + 顶栏图标/文案/对齐与间距统一，清理历史冗余 CSS。未引入 ECharts/新依赖/CDN（继续 uPlot+SVG）；19 张截图重拍。
 - **UI v3：Cloudflare 风格壳层 + 代理/订阅/规则增强 + 内存减负（第三轮，`b3ff71f`/`b543ef6`）**：左侧分组导航（概览/网络/策略与系统）+ 顶栏面包屑/⌘K 命令面板/内核状态/主题语言用户 + 移动端抽屉；细边框、无重阴影、更多留白。**代理**：KPI/分组卡/虚拟化节点表（搜索/类型/收藏/排序/多选/并发 4 批量测速/详情）/Provider 详情与操作；**订阅**：KPI/筛选排序/批量刷新远程/用量到期/节点类型分布/虚拟化节点管理（搜索/类型/全选/批量删除）/导入导出/复制订阅链接；**规则**：KPI/搜索状态类型筛选排序/虚拟化表/批量启停（一次 PATCH map）/详情与复制 payload/命中条形图/Provider 更新。**内存**：5000 连接浏览器 JS 堆总览 4137→2154KiB（-48%）、代理/订阅/规则/日志/流量各降约 44–46%、离开连接页回总览 4507→2674KiB；连接页 4208→4148KiB（完整列表保留，虚拟渲染 19 行）；**面板登录后 RSS 15–17MB**（修复前 argon2id 临时 64MiB 未归还曾致 ≈98MB；旧面板约 20.5MB）。JS gzip 89.4KB/CSS 14.3KB（≤120/15）；19 张截图重拍（总览 1440×1450）。详见 [design §16.20.8](design.md#16208-第三轮-ui-v3cloudflare-风格壳层三页增强与内存减负2026-12-15-14481451)。
+- **第四轮修复与一条命令安装/卸载（`e5f1ca5`/`95e5469`/`d5a1d23`）**：修复 Dialog 逐字输入失焦（`open` 布尔边沿 + 微任务焦点校验）与单节点/节点 URI 添加（来源类型「手动导入·节点 URI」、工具栏「导入节点」、自动识别 vless/ss/vmess/trojan/hysteria2/hy2/tuic/socks5）；代理页按内核分组 `all` 重构（隐藏 GLOBAL 与 6 个内置伪节点、selector 下拉只用 `all`、自动组只读解析最终出口、当前分组/节点切换/高亮/并发测速）；澄清 mihomo 内核 RSS 62–71MB 为正常量级（非面板/UI 泄漏），总览改「内核内存」；`install.sh` 一条命令安装（自动构建 mirage、自动发现/下载并校验 mihomo v1.19.34 + geodata、自签 TLS、随机密码、启用两服务）与一条命令彻底卸载（`--keep-data`/`--purge-legacy`）。
 - **本机真机验收（用户要求：本机环境作参考）**：Debian 13 amd64 + 真实 mihomo v1.19.34 + 真实订阅（通用格式 base64 URI：1 SS + 5 VLESS Reality，6 节点；真实凭据仅进生产 0600 配置）+ 标准布局生产；TUN 关闭。真实内核 E2E **PASS=13 / FAIL=0**；生产同步 `no-op`（首次 `reloaded`）、`proxy_count=6`、live=`last-good`（`22079a39…`）；6/6 节点延迟 **102–192ms**；代理 204（约 48ms）；浏览器登录 → 9 tab 无错误。详见 [design §16.20](design.md#1620-2026-12-15-第二轮通用订阅格式--简化部署--ui-与图表优化--真机验收本机参考)。
 - **既有 v0.3.0 范围**：订阅档案与节点管理（P9）、全页面 UI 统一（P10）、订阅用量与到期（P11）、整包备份/恢复（P12）、设置页与面板信息（P13）、DNS 查询测试（P14）；同步器联动（O1）、外观与一致性（O2）、交互体验（O3）、功能补齐与写操作审计（O4）、运维手册与发布文档（O5）。
 - **安全不变量保持不变**：配置下发仍走 L1 + 内核原生校验 + diff + 原子写 + 重载/重启 + 探测 + 失败回滚 `last-good`；`mirage sync` 失败不炸线；订阅拉取始终校验证书；错误/日志/审计/导出脱敏；前端预算不回归（**第三轮 JS gzip 89.4KB ≤120KB、CSS 14.3KB ≤15KB**；第二轮 80.3/13.9KB）。第三轮未改 API 路由/OpenAPI/Go 安全逻辑（仅登录后归还临时内存 4 行）；无新依赖。
 
-## 2026-12-15 第三轮：UI v3（Cloudflare 风格壳层 / 代理·订阅·规则增强 / 内存减负）
+## 2026-12-15 第四轮：表单/单节点/代理页修复、内核内存说明、一条命令安装与彻底卸载
+
+> 用户第四轮反馈 5 项；无新运行时依赖。后端仅 `e5f1ca5`（Proxy.all 映射+测试）、脚本 `95e5469`、前端 `d5a1d23`。真实数据/凭据不入库；截图全部 mock + 合成数据。
+
+### 提交与生产
+
+| 提交 | 内容 |
+|---|---|
+| `e5f1ca5` | `feat(panel)`：代理分组暴露可选成员 `all`（mihomo adapter/core/mock/OpenAPI），mock 对齐内置策略/GLOBAL |
+| `95e5469` | `feat(install)`：一条命令安装/彻底卸载；自动构建 mirage、自动发现/下载并校验 mihomo v1.19.34 + geodata；`--keep-data`/`--purge-legacy` |
+| `d5a1d23` | `fix(web)`：Dialog 失焦/单节点导入修复、代理页重构、内核内存说明、19 张截图 v3.1 |
+| （lead docs 提交） | 第四轮文档回填 |
+
+- 生产：`mirage 0.3.4-dev`（`d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）已重部署；`/healthz` commit=`d5a1d23`；两服务 active；`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`；面板 RSS ≈20.9MB、mihomo ≈71.1MB；`/opt/mirage` 仅当前 + `mirage-b543ef6.bak`；旧 `/home/Mirage` 归档未动。
+
+### 修复与体验
+
+- **Dialog 逐字失焦**：根因 `open={form()!==null}` 每次输入换对象使 Solid `createEffect` 重跑 `focus()`；改为布尔边沿 + 微任务校验面板内焦点 + 关闭仅恢复仍连接元素。CDP：名称/间隔/URL/内容/节点搜索/代理搜索逐字符 0 失焦，关闭焦点回触发按钮。
+- **单节点/节点 URI**：来源新增「手动导入·节点 URI」；工具栏「导入节点」；`profile-utils.resolveProfileSubmission` 识别 `vless/ss/vmess/trojan/hysteria2/hy2/tuic/socks5` URI；URL 为空但内容非空自动按手动导入；节点管理支持单条/多条 URI 导入。生产 CDP：以合成 vless URI 创建单节点档案（节点数=1）→节点管理 1 节点→删除恢复。
+- **代理页**：后端暴露分组 `all`；前端过滤内置伪节点/GLOBAL，selector 下拉只用 `all`，自动组（url-test 等）只读并解析最终出口；新增当前分组（默认 PROXY）、节点「使用/切换」、高亮、自动组禁切、测速全部/选中并发进度；保留收藏/搜索/排序/详情/Provider/虚拟化。生产 CDP：分组 2、真实节点 6（原 12 中的 GLOBAL/COMPATIBLE 等不再出现）、PROXY 下拉恰为 `all` 8 项、自动组无下拉、搜索 0 失焦、console 0/overflow 0。
+- **mihomo 内核内存**：实测 62.5–71MB（当前 71.1MB；RssAnon≈33MB、RssFile≈37.6MB 二进制/geodata 映射）；同机最小合成配置≈45.9MB、加 GEOIP≈46.9MB；旧归档 mihomo 曾≈109MB；面板进程 15–21MB。结论为内核正常量级、非面板/UI 泄漏；总览改为「内核内存」并注明不含面板。不建议随意调 `GOGC/GOMEMLIMIT`。
+- **一条命令安装/卸载**：安装 `sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<pw>']` 默认自动完成构建/下载校验（mihomo v1.19.34 SHA256/gzip/版本；geodata 大小/MMDB/sidecar，失败仅警告）/自签 TLS/随机密码/两服务/healthz；兼容旧完整旗标与 `--sync-only`。卸载 `--uninstall` 默认彻底清理（units/软链/`/opt/mirage`/`/etc/mirage`/`/var/lib/mirage`/`/etc/mihomo`/`/usr/local/bin/mihomo`）；`--keep-data` 保留配置/状态/mihomo；`--purge-legacy` 额外删除旧 `/home/Mirage`（默认不碰旧归档、`/root` 备份、nginx 系统配置）。
+- **验证**：隔离场景 S1–S16 全过；lead 复核 `bash -n`/`--help`、一条命令安装/卸载隔离 smoke（exit 0；清理 root 内资产、保留 `/home/Mirage` 与 `/root` 备份、幂等）；生产未执行安装/卸载、旧 `/home/Mirage` 未动。
+
+### 验证与预算（第四轮）
+
+- 全量 Go 检查（`make check`、xray、race、vet、xray 构建、arm64 交叉构建）全绿；`gofmt -l` 空；Go 测试函数 **425**（默认 412 / xray 423）。
+- 前端：vitest **10 文件 49 passed**（新增 `profile-utils` 5、`proxy-utils` 6、`summary` +1）；`make web-check` JS gzip **93.0KB**、CSS gzip **14.5KB**（余量约 0.5KB）。
+- 浏览器 JS 堆（mock 5000 连接，CDP GC 后）：总览 **2126KiB**、连接 4108、代理 2200、订阅 2218、规则 2281、日志 2263、流量 2349、离开连接页回总览 2613KiB；500 连接 2.09–2.61MiB；24 连接 3.7–4.8MiB。
+- 截图：19 张 v3.1 重拍（2026-12-15 15:47–15:55 CST；总览 1440×1470、其余桌面 1440×1100、登录 1440×1000、移动 390×844；mock：代理 2 真实节点、订阅 4 档案 8 节点；`SHOT_STRICT=1` console 0/溢出 0）。
+- **发布构建**：旧验证在 `3c439d8`（第二轮），不含第三/四轮；最终 tag 提交上重建并验证。
+
+### 未完成项
+
+v0.3.0 tag/Release、24h soak、Debian 12 arm64 VPS/TUN、浏览器 JS 堆@5000 目标机复测、Xray 真机、新布局回滚演练/备份（当前仅一个 `mirage-b543ef6.bak`）、旧 `/home/Mirage` 归档与非 git 文档处置，保持 ⏳。
+
+## 2026-12-15 第三轮：UI v3（Cloudflare 风格壳层 / 代理·订阅·规则增强 / 内存减负）（历史记录）
 
 > 用户第三轮要求：**参考 Cloudflare 控制台进一步美化 UI、降低内存占用**，重点丰富 **代理 / 订阅 / 规则**。无 Go 路由/API/OpenAPI 变更、无新依赖；浏览器端仅 `web/**` + 截图/参考文档；后端仅 `b543ef6` 登录内存归还 4 行。真实数据/凭据不入库；截图全部 mock + 合成数据。
 
@@ -112,19 +149,22 @@
 - 登录页回归（`parseSessionResponse` + 5 vitest）、Icon 工厂函数回归、TLS 证书诊断五类（过期/尚未生效/不受信任/主机名不匹配/其它无效，均 69 永久失败、URL 脱敏）、`Profile-Update-Interval` 落库、xray 标签测试与 CI、OpenAPI 全量（56 ops / 50 paths / 69 schemas）、`go mod tidy` 依赖整理、旧生产升级与清理、仓库截图 97→19 张、文档全量重写。详见 [design §16.19](design.md#1619-2026-12-15-收尾第一轮文档--清理--修复--验证) 与 [plan §12](plan.md#12-2026-12-15-第一轮收尾验证历史记录)。
 - 历史事件：旧 3x-ui 上游证书过期（2026-12-14/15，退出 69、失败不炸线、live/last-good 不变）随旧布局归档；第二轮改用通用格式真实订阅后同步恢复正常。
 
-## 验证摘要（2026-12-15 第三轮收口；含第二/第一轮证据）
+## 验证摘要（2026-12-15 第四轮收口；含第三/二/一轮证据）
 
 | 项 | 结果 | 说明 |
 |---|---|---|
 | 后端测试 | ✅（第二轮基线） | 第二轮最终树：`make check` 全绿；`go test -tags xray ./...`、`go test -race ./...` 全绿；`go vet -tags xray ./...`、xray 构建、linux/arm64 交叉构建通过；`gofmt -l` 为空；Go 测试函数 **425**（默认 412 / xray 423）。**第三轮仅 `b543ef6` 4 行认证内存归还（未新增 Go 测试）；最终树已由 lead 复核通过** |
-| 前端 | ✅ | **第三轮**：vitest **8 文件 37 passed**（新增 `summary.test.ts` 4 例）；`tsc --noEmit` 与 Vite 构建通过；`make web-check`：JS gzip **89.4KB**（≤120）、CSS gzip **14.3KB**（≤15）。第二轮：7 文件 33 passed、80.3/13.9KB |
+| 前端 | ✅ | **第四轮**：vitest **10 文件 49 passed**（新增 `profile-utils` 5、`proxy-utils` 6、`summary` +1）；`tsc --noEmit` 与 Vite 构建通过；`make web-check`：JS gzip **93.0KB**（≤120）、CSS gzip **14.5KB**（≤15，余量约 0.5KB）。第三轮：8 文件 37 passed、89.4/14.3KB；第二轮：7 文件 33 passed、80.3/13.9KB |
+| 第四轮 UI 修复 | ✅ | Dialog 逐字失焦修复（CDP 名称/间隔/URL/内容/节点搜索/代理搜索逐字符 0 失焦）；单节点/节点 URI 导入（来源「手动导入·节点 URI」+「导入节点」+ 自动识别 URI；生产 CDP 创建→1 节点→删除恢复）；代理页按分组 `all` 重构（生产 CDP 分组 2/真实节点 6/无 GLOBAL 等/PROXY 下拉 all 8 项/自动组无下拉/搜索 0 失焦/console 0/overflow 0）；总览「内核内存」新文案（旧“内存占用”不存在） |
+| 一条命令安装/卸载 | ✅ | 脚本 `95e5469`；隔离 S1–S16 全过（安装/幂等/自动下载校验/clean uninstall/keep-data/purge-legacy/sync-only/旧显式 `--panel`/非法参数/非 root/生产路径快照/真实 amd64 资产 SHA256 与 `mihomo -v`/真实 MMDB sidecar/真实 `make build`）；lead 复核 `bash -n`/`--help`、安装+卸载隔离 smoke（exit 0；清理 root 内资产、保留 `/home/Mirage` 与 `/root` 备份、幂等）；生产未执行安装/卸载，保留现状 |
+| 内核内存实测 | ✅ | mihomo RSS 62.5–71MB（当前 71.1MB；RssAnon≈33MB、RssFile≈37.6MB）；最小合成配置≈45.9MB、加 GEOIP≈46.9MB；旧归档 mihomo≈109MB；面板进程 15–21MB（当前 20.9MB）。结论：内核正常量级，非面板/UI 泄漏；不建议随意调 `GOGC/GOMEMLIMIT` |
 | UI v3 壳层/三页 | ✅ | Cloudflare 风格左侧分组导航 + 顶栏面包屑/⌘K 命令面板/内核状态/主题语言用户 + 移动端抽屉；9 tab 全部可达，保留 `#tab-*`/role=tab/键盘/hash；代理 KPI/分组卡/虚拟化节点表（收藏/多选/并发 4 批量测速/详情）/Provider 详情与操作；订阅 KPI/筛选排序/批量刷新/用量到期/类型分布/虚拟化节点管理/导入导出/复制链接；规则 KPI/筛选排序/虚拟化表/批量启停（PATCH map）/详情复制 payload/命中条形图/Provider 更新；交互抽样通过（命令面板、抽屉、图表） |
 | 浏览器内存/预算 | ✅/⏳ | mock 5000 连接 CDP GC 后：总览 4137→2154KiB（-48%）、代理 4084→2199、订阅 4119→2247、规则 4136→2308、日志 4162→2317、流量 4251→2384、离开连接页回总览 4507→2674（-41%）；连接 4208→4148（-1%，完整列表仅此页保留、虚拟渲染 19 行）；500 连接 2.15–3.16MiB；DOM 213–469；全部远低于 25MB@500；**@5000 目标机复测 ⏳**；24h soak ⏳ |
-| 面板 RSS 修复 | ✅ | 旧面板 ≈20.5MB；第三轮修复前登录后曾 ≈98MB（argon2id 64MiB 临时分配）；`b543ef6` 登录后 `debug.FreeOSMemory` 归还 OS → 登录后 **15–17MB**（当前观测约 18MB 波动），低于旧基线；mihomo ≈62.5MB 属内核进程、不计入面板预算；不改变认证语义 |
+| 面板/内核内存 | ✅ | 面板 RSS 15–21MB（当前 ≈20.9MB；第三轮修复前 ≈98MB、旧面板 ≈20.5MB；`b543ef6` 登录后 `debug.FreeOSMemory`）；mihomo 内核 RSS 62–71MB（当前 ≈71.1MB）属内核进程、不计入面板预算，已实测为 Go 运行时+规则/geodata/映射正常量级；不改变认证语义 |
 | 真实内核 E2E | ✅ | `scripts/e2e-real.sh`（真实订阅 6 节点 + 真实 mihomo v1.19.34，TUN 关闭）**PASS=13 / FAIL=0**；临时沙箱 6/6 延迟通过（早期 346–1735ms） |
-| 生产迁移与验收 | ✅ | 标准布局两服务 active；原生 HTTPS 8443、mihomo 7891/9091；真实同步 `no-op`/6 节点、live=`last-good`（`22079a39…`）；6/6 延迟 **102–192ms**；代理 204≈48ms；第二轮 9 tab/401/403/CSRF/登录/浏览器无错误；旧初始密码文件已删除；**第三轮已重部署 `b543ef6` 并完成生产 CDP 复核（登录 200、9 tab 全部可切换、总览/代理/订阅/规则正常渲染、console 0/溢出 0、RSS ≈17.8MB、同步/状态不变）** |
+| 生产迁移与验收 | ✅ | 标准布局两服务 active；原生 HTTPS 8443、mihomo 7891/9091；真实同步 `no-op`/6 节点、live=`last-good`（`22079a39…`）；6/6 延迟 **102–192ms**；代理 204≈48ms；第二轮 9 tab/401/403/CSRF/登录/浏览器无错误；旧初始密码文件已删除；**第四轮已重部署 `d5a1d23` 并完成生产 CDP 复核（登录 200、9 tab、表单/搜索 0 失焦、单节点创建→1 节点→删除恢复、代理分组 2/真实节点 6/无内置伪节点/PROXY 下拉 all 8 项/自动组无下拉/console 0/溢出 0、RSS ≈20.9MB、同步/状态不变）** |
 | 安装脚本 | ✅ | `bash -n`/`--help`；`MIRAGE_ROOT` 隔离场景 A/B/B2/B3/D/E/F/G/G2/H 全绿；生产首次迁移与幂等重跑（exit 0）通过 |
-| 性能/预算 | ✅/⏳ | JS 89.4KB/CSS 14.3KB 在预算内；浏览器 JS 堆与 RSS 见上；perf 5000/10s 未重跑（沿用第一轮数据：connections p50/p95 6.58/9.77ms 等）；@5000 与 24h soak ⏳ |
+| 性能/预算 | ✅/⏳ | JS 93.0KB/CSS 14.5KB 在预算内（CSS 余量约 0.5KB）；浏览器 JS 堆（5000 mock）2.13–4.11MiB、500 连接 2.09–2.61MiB；面板 RSS 15–21MB、mihomo 62–71MB；perf 5000/10s 未重跑（沿用第一轮数据：connections p50/p95 6.58/9.77ms 等）；@5000 与 24h soak ⏳ |
 | 发布产物验证构建 | ✅ 历史 / ⏳ 最终 | 第二轮曾在 `3c439d8` 上 `make release RELVER=0.3.0` 产出 4 二进制 + `SHA256SUMS`（version 0.3.0）。**该构建早于第三轮 `b3ff71f`/`b543ef6`；最终构建必须在最终 tag 提交上重新执行并包含 UI v3/内存修复**；`dist/` 不入库 |
 | 截图/文档 | ✅ | 第三轮 19 张重拍（2026-12-15 14:34–14:47 CST；总览 1440×1450；console 0/溢出 0）；`screenshots/README.md` 与 `kumo-reference.md` §8 已更新；本轮文档（README/AGENTS/CHANGELOG/design/plan/perf/panel-ui/parity/roadmap/release notes/checklist/ops/runtime/security）同步；链接/围栏/旧截图/敏感信息自检 |
 
@@ -134,6 +174,8 @@
 ## 升级方式
 
 ### 标准布局（当前生产；推荐）
+
+**新机器一条命令安装（第四轮）**：`sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<密码>']`（自动构建/发现/下载校验 mihomo v1.19.34 + geodata、自签 TLS、启用两服务；TUN 用 `--with-tun`，离线用 `--mihomo-bin/--geodata --no-download`，仅同步器用 `--sync-only`）。卸载：`--uninstall`（默认彻底清理；`--keep-data` 保留配置/状态/mihomo；`--purge-legacy` 额外删除旧 `/home/Mirage`；注意默认会删 `/usr/local/bin/mihomo`）。
 
 - 升级前：保留旧二进制副本（如 `/opt/mirage/mirage-<旧版本>.bak`）与配置备份；**重跑 `install.sh` 会按本次参数重建 `panel.yaml`**，务必带齐当前生产参数（`--listen 0.0.0.0:8443` + `--tls` 或 `--tls-cert/--tls-key`、`--auto-interval 30m`、`--no-tun`、`--mixed-port 7891 --controller-port 9091`）；不带 TLS 参数会回退为 loopback 明文 HTTP。完整步骤与回滚见 [ops-runbook.md §4](ops-runbook.md#4-升级与回滚)。
 
@@ -173,9 +215,10 @@ curl -sk https://127.0.0.1:8443/healthz; echo
 - **部署/认证**：单管理员 + 可选 TOTP（当前生产 off）；多用户/只读角色待确认；`auth.enabled=true` 缺 `auth.file` 启动失败（78）；TLS+auth 强制 `cookie_secure=true`；未启用鉴权时 `/api/v1/auth/*` 不挂载；`/sub/{token}` 无鉴权（token 即凭据）、`/healthz` 免鉴权仅版本/时间；生产未启用 pprof（6060 不监听）；TUN 默认关闭（`--no-tun`）。
 - **审计/备份**：单机轻量实现（内存 200 条 + `actions.jsonl`），无自动轮转/远程汇聚；`detail` ≤200、`target` ≤120；需人工归档；迁移前备份 tar 与旧 `/home/Mirage` 归档按密钥保管、处置待用户决定。
 - **其它**：全局节点导出不提供一键回灌；`Profile-Update-Interval` 自适应调度未实现；节点自动分组、live 结构化表单未实现；新布局未保留旧二进制回滚备份（升级前自留）；旧 `/home/Mirage` 归档/非 git 文档未修改。
+- **第四轮边界**：一条命令安装的自动下载固定 mihomo v1.19.34 与 MetaCubeX geodata（离线需 `--mihomo-bin/--geodata --no-download`；可被 URL/SHA 环境变量覆盖用于镜像/测试）；卸载默认彻底清理并会删除 `/usr/local/bin/mihomo`，生产升级/回滚不要用 `--uninstall`；旧 `/home/Mirage` 仅在 `--purge-legacy` 时删除；代理页仅显示真实节点（内置伪节点/GLOBAL 隐藏），自动组只读；表单/单节点修复需 `d5a1d23` 或更新；mihomo 内核 62–71MB 为正常量级，不计入面板预算。
 - **UI v3 边界**：命令面板为客户端命令（页面/主题/语言），无跨资源后端搜索；侧栏固定 236px、未做折叠为图标栏；长列表（连接/节点/规则）用固定行高虚拟化，超长名称省略 + title；批量测速受限并发 4、批量刷新/删除为顺序请求（失败逐项提示）；DOM 节点较 v2 增加（213–469，功能增多），但长列表仍只渲染可视行；CSS 预算 14.3KB/15KB 余量约 0.7KB，新增样式前先跑 `make web-check`；面板 RSS 为 OS 观测值，登录后 15–17MB，仍以 24h soak 为准；浏览器 JS 堆@5000 目标机复测仍 ⏳。
 - **发布状态**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` tag 与 GitHub Release 待用户确认后创建（本机无 `gh`/token，Release 通过网页上传 4 二进制 + `SHA256SUMS`）；打 tag 后禁止改写历史。
 
 ## 完整变更
 
-见 [CHANGELOG.md](../CHANGELOG.md)（`[Unreleased]` 第三轮 UI v3、第二轮、第一轮收尾、`[0.3.0]`、`[0.2.2]` 等小节）。
+见 [CHANGELOG.md](../CHANGELOG.md)（`[Unreleased]` 第四轮、第三轮 UI v3、第二轮、第一轮收尾、`[0.3.0]`、`[0.2.2]` 等小节）。
