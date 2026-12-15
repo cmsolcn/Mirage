@@ -3,6 +3,8 @@
 > 用途：以 [Cloudflare Kumo](https://kumo-ui.com/) 为视觉与交互参考，完善 `mirage serve` 自研面板。
 > 方法：按 [website-rebuild-skill](https://github.com/boyang-hu/website-rebuild-skill) 的"取证 → 规格 → 移植 → 登记差异"纪律执行；**不克隆站点**，而是把 Kumo 的开源包当作规格书。
 > 取证对象：`@cloudflare/kumo@2.20.0`（MIT，npm tarball `https://registry.npmmirror.com/@cloudflare/kumo/-/kumo-2.20.0.tgz`，1,660,264 B，解包 8.9 MB）。取证文件：`dist/styles/theme-kumo.css`（token）、`dist/styles/kumo.css`（基础样式）、`dist/chunks/*.js`（组件 Tailwind 类配方）。本站不提交该包内容，只记录结论。
+> 状态：**调研/参考记录（已采纳并实现）**。P8.5 起按本文落地，P10（页面统一整改）与 O2（4 强调色）继续沿用；当前实现与验收以 [design.md](design.md) §16、[panel-ui.md](panel-ui.md) 为准，本文保留 2026-12-14 的取证与差异登记，**不再作为当前实现依据**。
+> 最后更新：2026-12-15（仅补充状态与当前验收口径；§1–§4 取证内容未改）。
 
 ## 1. 方法适配
 
@@ -57,13 +59,13 @@ Kumo 用 `light-dark()` 自动切换，表面分 5 层（canvas → base → ele
 | 样式技术 | Tailwind v4 + React | 纯 CSS 变量 + SolidJS | 前端为 Solid、禁新增运行时依赖；token 值等价映射 |
 | 图标 | `@phosphor-icons/react` | 内联 SVG（35+ 图标） | 避免新增依赖与体积 |
 | 组件 | 完整 React 组件库 | 仅移植用到的模式（按钮/输入/徽章/表格/tabs/dialog/tooltip/toast/empty） | 面板范围有限，按 P8.5 清单推进 |
-| 主题 | `light-dark()` 自动 | `data-theme` 切换（auto/light/dark） | 支持手动覆盖与既有偏好存储 |
+| 主题 | `light-dark()` 自动 | `data-theme` 切换（auto/light/dark）+ 4 强调色（O2：橙/蓝/绿/紫，`data-accent`） | 支持手动覆盖与既有偏好存储；强调色仅覆盖 `--brand*` 语义变量，不改图表状态色 |
 
 ## 5. 验收
 
-- `npm run build`（tsc + vite）、`npm test`、`make web-check`（JS gzip ≤120KB、CSS gzip ≤15KB）全绿。
-- chromium 截图人工核对：总览/连接/代理/规则/日志/配置/登录 7 页，亮暗两套；对比 Kumo 视觉规范检查层级/线条/圆角/密度。
-- 相关页面与 token 的实现在 `web/src/styles/{tokens,ui}.css`、`web/src/components/ui/`、`docs/panel-ui.md`。
+- 当前（2026-12-15）：`make web-check` JS gzip **75.0KB**（≤120KB）、CSS gzip **12.6KB**（≤15KB）；vitest **7 文件 33 用例**通过；`make check` 全绿。
+- 验收截图：2026-12-15 重拍 19 张当前 UI（9 个 tab 的浅色中文 + 深色/移动端/英文组合），见 [screenshots/README.md](screenshots/README.md)。P8.5 初次验收的 7 页亮/暗分阶段截图已随往期截图清理，历史结论保留在 [plan.md](plan.md) 与各版本发布说明中。
+- 相关页面与 token 的实现在 `web/src/styles/{tokens,ui}.css`、`web/src/components/ui/`、[panel-ui.md](panel-ui.md)；Kumo 参考的最终验收以 [design.md](design.md) §16 与 [panel-ui.md](panel-ui.md) 为准。
 
 ## 6. 归属
 

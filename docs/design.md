@@ -1,13 +1,14 @@
-# Mirage 设计方案（v0.1 + 统一面板 v0.2）
+# Mirage 设计方案（同步器 + 面板 v0.3）
 
-> 状态：v0.1 冻结（完成度见 plan）· **2026-12-14 起进入第二阶段：统一面板重构** · 最后更新 2026-12-14
+> 状态：**2026-12-15 收尾** · 同步器（v0.1 规范冻结）+ 面板 v0.3（P0–P14、O1–O5 全部完成）· 最新正式 tag **v0.2.2**；**v0.3.0 候选 tag 待用户确认** · 生产验证 **0.3.4-dev（commit `ec5e061`）** · 收尾提交至 **`c022916`**（依赖整理，无代码/二进制变化）· 最后更新 2026-12-15
 >
-> 阶段二决策与架构见 **§16**（决策 D12–D16）；原 v0.1 行为规范（§1–§15）继续有效，冲突处以 §16 与 D12–D16 为准。
+> 阶段二决策与架构见 **§16**（决策 D12–D16）；v0.1 行为规范（§1–§15）继续有效，冲突处以 §16 与 D12–D16 为准。
+> 2026-12-15 的修复、清理与验证记录见 **§16.19**；TLS 证书分类见 **§7.2**（由提交 `cb4bc6c` 落地）。
 >
 > 本文档是本项目的**架构与行为事实来源（source of truth）**。代码与本文冲突时，先改本文、再改代码；
 > 任何对 CLI、退出码、配置模型、同步顺序的改动都必须同步更新本文与 [开发计划](plan.md)。
 >
-> 相关文档：[开发计划](plan.md) · [AGENTS.md](../AGENTS.md) · [项目 README](../README.md)
+> 相关文档：[开发计划](plan.md) · [面板 UI 规范](panel-ui.md) · [Kumo 参考记录](kumo-reference.md) · [截图索引](screenshots/README.md) · [运维手册](ops-runbook.md) · [运行时架构](runtime-architecture.md) · [性能报告](perf-report.md) · [AGENTS.md](../AGENTS.md) · [项目 README](../README.md)
 
 ---
 
@@ -34,6 +35,9 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 新增常驻子命令 `mirage serve` 提供自研 mihomo / Xray 管理面板；sync 路径与全部安全不变量保持不变。
 架构、决策与路线图见 **§16**（D12–D16 取代原 D5 与阶段一非目标 N1、N4 中关于"不做面板/daemon"的部分）。
 
+**2026-12-15 收尾**：面板 v0.3 的 P0–P14 与 O1–O5 全部完成；生产实例已升级并验证为 `0.3.4-dev`（commit `ec5e061`）。
+v0.3.0 为发布候选（`v0.2.2` 仍是最新正式 tag，`v0.3.0` tag 待用户确认）；真机 TUN 验收、24h soak 与浏览器堆@5000 仍待用户环境回填（§14、§16.19）。
+
 ### 1.3 能力边界（哪些不做）
 
 | 能力 | 现成方案 | Mirage 的态度 |
@@ -41,8 +45,9 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 | 3x-ui 节点 → Mihomo YAML | 3x-ui 原生 Clash 订阅输出（完整 profile） | **不重写转换器**，直接消费其输出 |
 | 节点切换 / 延迟测速 / 连接列表 / 日志 | mihomo `external-controller`；metacubexd / zashboard 等社区面板 | **阶段二自研**：`mirage serve` 内置面板（§16），不再依赖 metacubexd |
 | 静态面板托管 | mihomo `external-ui: ./ui` | 阶段二：面板静态资源由 `mirage serve` 内嵌为单二进制资源 |
-| 热重载不断连 | `PUT /configs?force=true`（需 POC 复核，见 §12） | 内核自带 |
+| 热重载不断连 | `PUT /configs?force=true`（POC-3 已复核，见 §12） | 内核自带 |
 | **订阅拉取、覆盖层合并、按节点打补丁、校验、原子下发、失败回滚** | **没有现成方案** | ✅ **Mirage 的全部价值** |
+| 订阅档案 / 内置订阅输出 / 备份恢复 | 3x-ui 或外部工具 | 阶段二自研（P9/P11/P12），输出可回灌 `sources.yaml`；**仍不替代 sync 安全下发** |
 
 结论：v0.1 只做最后一行的编排层，其余能力复用上游；阶段二在编排层之上新增自研面板（消费 mihomo/Xray 官方 API，不重写协议栈）。
 
@@ -54,21 +59,23 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 
 | ID | 目标 | 验收口径 |
 |---|---|---|
-| G1 | 一条命令完成同步 | `mirage sync` 从订阅生成 `/etc/mihomo/config.yaml` 并热重载，退出码语义见 §13 |
+| G1 | 一条命令完成同步 | `mirage sync` 从订阅生成 live 配置（默认 `/etc/mihomo/config.yaml`）并热重载，退出码语义见 §13 |
 | G2 | 失败不炸线 | 任一步失败时线上配置保持原样或回滚到 `last-good`；未经校验的配置绝不落到 live 路径 |
-| G3 | Reality 适配 | patch 规则引擎可按名称/协议/端口等匹配节点并注入字段（至少覆盖 MLKEM、servername、flow、udp 四类，具体取决于 POC-2） |
+| G3 | Reality 适配 | patch 规则引擎可按名称/协议/端口等匹配节点并注入字段（至少覆盖 MLKEM、servername、flow、udp 四类，POC-2 已回填） |
 | G4 | sync 路径零常驻 | `mirage sync/init/status/rollback` 仍为 oneshot，不监听端口、不建数据库；常驻仅由阶段二 `mirage serve` 承担（D12） |
-| G5 | 开箱交付 | `init` 模板 + 两个 systemd unit + `install.sh`，按文档安装后 timer 自动工作 |
+| G5 | 开箱交付 | `init` 模板 + systemd unit + `install.sh`，按文档安装后 timer 自动工作 |
 | G6 | 可诊断 | `mirage status` / 状态文件 / journald 日志能定位"上次为什么失败、当前用的哪份配置、是否待重载" |
 
-**阶段二（统一面板）目标**（P 系列里程碑，验收见 §16.7 / plan §11）：
+**阶段二（统一面板）目标**（P 系列里程碑，验收见 §16.7 / [plan.md](plan.md)）：
 
 | ID | 目标 | 验收口径 |
 |---|---|---|
 | G7 | 单二进制统一交付 | `mirage serve` 内嵌前端资源，无外部 UI 文件依赖；`mirage sync` 行为与退出码不变 |
-| G8 | mihomo 面板 | 总览/流量/连接/代理/规则/日志；关连接、代理切换、测速、provider 更新；配置编辑走校验→应用→回滚 |
-| G9 | Xray 面板 | gRPC 统计（inbound/outbound/user）、配置查看/校验/应用/重启；无连接 API 时明确降级 |
-| G10 | 低内存与体积预算 | 首屏 JS gzip ≤120KB；浏览器堆 ≤25MB@500 连接；后端 RSS ≤80MB@5k 连接；24h soak 无泄漏（§16.4） |
+| G8 | mihomo 面板 | 总览/流量/连接/代理/规则/日志/配置/订阅/设置；关连接、代理切换、测速、provider 更新；配置编辑走校验→应用→回滚 |
+| G9 | Xray 面板 | gRPC 统计（inbound/outbound/user）、配置查看/校验/应用/重启；无连接 API 时明确降级；xray 能力仅在 xray build tag 构建中编译 |
+| G10 | 低内存与体积预算 | 首屏 JS gzip ≤120KB；CSS gzip ≤15KB；浏览器堆 ≤25MB@500 连接；后端 RSS ≤80MB@5k 连接；24h soak 无泄漏（§16.4） |
+
+> 验收状态（2026-12-15）：G1–G9 已通过单测、沙箱 E2E/真实内核与生产验证；G10 的体积、5k 压测与浏览器堆预算已达标，**24h soak 与浏览器堆@5000 复测仍待用户环境**（§14、§16.19）。
 
 ### 2.2 非目标
 
@@ -80,18 +87,19 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 - N6 v0.1 仅支持 Linux + systemd（amd64 / arm64）；不支持 Windows / macOS。
 - N7 不自动下载 mihomo 内核或 UI 包（安装文档提示；阶段二内嵌自研 UI，不再下载第三方 UI）。
 - N8 不管理 3x-ui 侧（节点增删、用户管理属于 3x-ui 面板职责）——阶段二同样不接管 3x-ui。
-- N9 阶段二不把面板做成多租户/计费/流量售卖系统（默认单管理员，按需少量只读账号）。
+- N9 阶段二不把面板做成多租户/计费/流量售卖系统（默认单管理员，按需少量只读账号尚未实现）。
 - N10 阶段二不重写 mihomo/Xray 协议栈与订阅转换器，只消费官方 API 与配置文件格式。
 
 ### 2.3 平台与版本假设
 
 | 项 | 假设 | 状态 |
 |---|---|---|
-| OS | Linux + systemd；目标 VPS **Debian 12 arm64**（用户确认 2026-12-04）；开发机 Debian 13 | ✅ 已确认 |
-| 架构 | linux/amd64、linux/arm64 | ✅ 已确认（两种架构静态交叉构建均通过；目标 VPS 为 arm64） |
-| Go | **1.24+**（Debian trixie 的 `golang-go` 为 1.24，可直接用；或官方 tarball） | 已确认可获取 |
-| mihomo | **v1.19.34**（POC-3 实测，linux/amd64）为下限；需支持 `reality-opts.support-x25519mlkem768` | ✅ 已确认（POC-3） |
-| 3x-ui | 订阅路径 `/mihomo/<sub-id>`；POC-1 面板未回显版本号，具体版本随 VPS 待定 | ✅ 路径已确认；版本待 VPS 确认 |
+| OS | Linux + systemd；目标 VPS **Debian 12 arm64**（用户确认 2026-12-04）；开发/现有生产实例为 Debian 13 系 amd64 | ✅ 已确认；arm64 真机验收待回填 |
+| 架构 | linux/amd64、linux/arm64 | ✅ 两种架构静态/交叉构建均通过；2026-12-15 生产为 linux/amd64 |
+| Go | **1.24+**（开发机 go1.24.4；CI 使用 1.24） | ✅ 已确认 |
+| mihomo | **v1.19.34**（POC-3 实测；2026-12-15 生产同为 v1.19.34） | ✅ 已确认 |
+| 3x-ui | 订阅路径 `/mihomo/<sub-id>`；POC-1 面板未回显版本号，具体版本仍待确认 | ✅ 路径已确认；版本未回显 |
+| Xray（可选） | 沙盒实测 Xray-core v26.11.9；仅 xray build tag 构建启用 | ✅ 沙盒验证；生产未启用 |
 
 ---
 
@@ -101,20 +109,23 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 |---|---|
 | **subscription（订阅）** | 3x-ui 输出的 Mihomo profile，Mirage 的**底座配置**（base） |
 | **base** | 订阅解析后的 YAML 配置树（`map[string]any`），协议字段全部原样保留 |
-| **overlay（覆盖层）** | 用户手写的 Mihomo 配置片段（TUN/DNS/控制器/分组/规则等），由 Merage 深合并到 base |
+| **overlay（覆盖层）** | 用户手写的 Mihomo 配置片段（TUN/DNS/控制器/分组/规则等），由 Mirage 深合并到 base |
 | **patch（补丁）** | 对**已合并配置中的每个 proxy** 按规则注入/修改/删除字段，用于协议级修正 |
 | **candidate** | 拉取+合并+补丁+规范化之后、尚未落盘的候选配置（字节序列） |
-| **live config** | mihomo 实际加载的配置路径（默认 `/etc/mihomo/config.yaml`） |
+| **live config** | mihomo 实际加载的配置路径（标准布局默认 `/etc/mihomo/config.yaml`；生产布局为 `/home/Mirage/mihomo/config.yaml`，见 §6.1） |
 | **last-good** | 最近一次**通过内核校验且热重载成功**的配置备份，回滚依据 |
 | **reload** | 通过 controller API 让运行中的 mihomo 换配置；不是重启进程 |
 | **probe** | 重载后的验证：controller 健康检查 +（可选）经代理的连通性探测 |
 | **no-op** | 候选配置与上次成功配置内容一致且无需重载时，跳过写入与重载 |
+| **panel / serve** | 阶段二常驻面板进程（`mirage serve`），HTTP/SSE + 内嵌前端；与 sync 为两个独立进程（D12） |
+| **profile（订阅档案）** | 面板内管理的订阅/手动节点快照（P9），与 sync 输入层 `sources.yaml` 解耦 |
+| **O 系列** | v0.2.2 之后的面板能力补齐与交互优化（P9–P14、O1–O5），v0.3.0 发布候选内容 |
 
 ---
 
 ## 4. 架构
 
-### 4.1 部署视图
+### 4.1 部署视图（v0.1 sync；阶段二拓扑见 §16.2 与 [runtime-architecture.md](runtime-architecture.md)）
 
 ```
 ┌─ 3x-ui（远端节点源）──────────────────────────────┐
@@ -130,28 +141,33 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 └───────────────────────┬───────────────────────────┘
                         │ ⑦ 热重载（localhost API）
 ┌───────────────────────▼───────────────────────────┐
-│  mihomo.service（systemd 常驻，TUN）               │
-│  ├─ 127.0.0.1:9090 external-controller            │
-│  ├─ /etc/mihomo/ui → metacubexd 静态页             │
+│  mihomo（systemd 常驻，TUN）                       │
+│  ├─ 127.0.0.1:9090 external-controller（示例）     │
+│  ├─ /etc/mihomo/ui → 可选第三方静态页（非必需）     │
 │  └─ /etc/mihomo/config.yaml（live config）         │
 └───────────────────────────────────────────────────┘
 ```
+
+> 阶段二起，生产拓扑在 sync + mihomo 之外增加 `mirage-panel.service`（`mirage serve`，127.0.0.1:8081）与 TLS 反代（生产为 nginx :8443 → 127.0.0.1:8081），**同步流水线不依赖面板**；标准/生产布局差异见 §6.1。
 
 ### 4.2 进程模型与启动时序
 
 | 单元 | 类型 | 职责 |
 |---|---|---|
-| `mihomo.service` | `Type=simple`，常驻 | 跑 TUN/代理内核；`ExecStartPre` 先跑一次 `mirage sync --no-reload`，保证启动前存在有效配置 |
+| `mihomo.service`（生产为 `mirage-kernel.service`） | `Type=simple`，常驻 | 跑 TUN/代理内核；模板中 `ExecStartPre` 先跑一次 `mirage sync --no-reload`，保证启动前存在有效配置 |
 | `mirage-sync.service` | `Type=oneshot` | 执行一次 `mirage sync`；`SuccessExitStatus=0 75`（75 = 临时失败/已回滚，不标红） |
-| `mirage-sync.timer` | timer | `OnBootSec=45s`、`OnUnitActiveSec=30min`、`Persistent=true` |
+| `mirage-sync.timer` | timer | `OnBootSec=45s`、`OnUnitActiveSec=30min`、`Persistent=true`（生产 2026-12-15 与模板对齐） |
+| `mirage-panel.service`（阶段二） | `Type=simple`，常驻 | `mirage serve`：面板/API/SSE；默认仅监听 127.0.0.1:8081；不启动 sync、不直接写 live（除非显式配置了面板配置下发，且走 D15） |
+| TLS 反代（生产 `mirage-dashboard.service`） | nginx | 对外 TLS 终止 → 127.0.0.1:8081；生产使用自签证书（部署细节见 [ops-runbook.md](ops-runbook.md)） |
 
 时序：
 
-1. **开机**：`mirage sync --no-reload`（面板不可达时保留旧配置并退出 0，见 §8.3）→ `mihomo` 启动加载 live config。
+1. **开机**：`mirage sync --no-reload`（面板不可达时保留旧配置并退出 0，见 §7.3）→ `mihomo` 启动加载 live config。
 2. **每 30 分钟**：timer 触发 `mirage sync`，走完整流水线；无变化则 no-op。
 3. **失败**：已验证的候选才替换；替换后重载/探测失败则回滚 `last-good` 并再次重载。
+4. **面板**：独立常驻；只读上游内核流、按需读取 `state.json` 展示同步状态，并可配置固定 argv 手动触发一次 sync（O1）。面板不可用不影响 timer 同步。
 
-**为什么不是 daemon**：3x-ui 没有 webhook，常驻只能轮询；而 daemon 会引入控制面、内存泄漏、崩溃自愈、升级不中断等一整套故障面，收益为零。oneshot + timer 是此场景的最小正确解（决策 D5）。
+**为什么不是 daemon（sync 侧）**：3x-ui 没有 webhook，常驻只能轮询；而 daemon 会引入控制面、内存泄漏、崩溃自愈、升级不中断等一整套故障面，收益为零。oneshot + timer 是此场景的最小正确解（决策 D5）。面板进程由 D12 引入，与 sync 解耦。
 
 ### 4.3 组件与职责
 
@@ -160,16 +176,18 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 | CLI | 子命令/参数解析、退出码、人类可读输出 | `internal/cli` |
 | 编排器 | 串起流水线、失败策略、状态提交 | `internal/app` |
 | 输入加载 | `sources.yaml` / `overlay.yaml` / `patches.yaml` 严格解析与校验 | `internal/config` |
-| 拉取 | HTTP GET 订阅、超时重试、响应头元数据、错误分类、URL 脱敏 | `internal/fetch` |
+| 拉取 | HTTP GET 订阅、超时重试、响应头元数据、错误分类（含 TLS 证书细分）、URL 脱敏 | `internal/fetch` |
 | 合并 | base ⊕ overlay 深合并、特殊指令（prepend/append）、默认分组生成 | `internal/merge` |
 | 补丁 | patch 规则匹配与字段注入/删除 | `internal/patch` |
 | 校验 | 本地结构检查 + 调用 `mihomo -t` 内核校验 | `internal/validate` |
 | 下发 | 原子写、controller 热重载、探测、回滚 | `internal/deploy` |
 | 状态 | `state.json` 读写、文件锁、幂等判定 | `internal/state` |
 | 基础设施 | 原子文件操作、日志与脱敏、版本常量 | `internal/fsutil`、`internal/log`、`internal/version` |
+| 面板（阶段二） | `serve`、HTTP/SSE、auth、configstore、profiles、syncview、audit、adapters、内嵌前端 | `internal/panel/**`、`internal/cli`（见 §16.3） |
 
 **依赖方向**：`cli → app → 各功能包 → model`。功能包之间不互相依赖；共享类型放 `internal/model`。
 所有需要"外部副作用"的能力（HTTP、执行内核、文件写）通过小接口注入，便于单测与 E2E 用假实现替换。
+阶段二：`cli → panel → {server, hub, core, adapters, configstore, auth, profiles, syncview, audit, obs} → model`；同步流水线不得反向依赖面板。
 
 ### 4.4 主流水线（概览）
 
@@ -183,9 +201,9 @@ patches.yaml ─┘        │
                        ├→ 4. 应用 patches
                        ├→ 5. 本地校验 + 规范化渲染 → candidate
                        ├→ 6. 幂等判定（hash 相同且无 pending → no-op 退出 0）
-                       ├→ 7. 临时文件写入 + `mihomo -t` 内核校验 ── 失败 → 保留 live，退出 78
+                       ├→ 7. 临时文件写入 + mihomo -t 内核校验 ── 失败 → 保留 live，退出 78
                        ├→ 8. 原子 rename 替换 live config
-                       ├→ 9. `PUT /configs?force=true` 热重载 ── 失败 → 回滚 last-good + 重载
+                       ├→ 9. PUT /configs?force=true 热重载 ── 失败 → 回滚 last-good + 重载
                        ├→ 10. 探测（controller；可选连通性）
                        └→ 11. 成功：更新 last-good 与 state
 ```
@@ -196,6 +214,8 @@ patches.yaml ─┘        │
 > 内存中运行的配置在重载失败后要么保持原样，要么被明确回滚到 `last-good`。
 > 任何路径都不允许把"未校验的字节"写到 live 路径。
 
+面板配置下发（D15/§16.5）复用同一不变量：校验 → 备份 → 原子写 → 重载/重启 → 探测 → 失败回滚。
+
 ---
 
 ## 5. 关键决策
@@ -203,58 +223,50 @@ patches.yaml ─┘        │
 > 格式：**决策 / 理由 / 被否方案 / 验证方式**。变更决策必须更新本节并在提交信息中注明。
 
 ### D1｜节点源：订阅 URL 优先，面板 API 兜底
-
-- **决策**：v0.1 只消费 3x-ui 的 Clash/Mihomo 订阅输出（`/mihomo/<sub-id>`），它本身就是完整 profile；同时读取响应头 `Profile-Update-Interval`（小时）与 `Subscription-Userinfo` 作为元数据。
+- **决策**：v0.1 只消费 3x-ui 的 Clash/Mihomo 订阅输出（`/mihomo/<sub-id>`），它本身就是完整 profile；同时读取响应头 `Profile-Update-Interval`（小时）与 `Subscription-Userinfo` 作为元数据。阶段二订阅档案（P11）同样解析这两个头，其中 `Profile-Update-Interval` 于 2026-12-15 起落库为 `interval_hours`（§16.12.1）。
 - **理由**：协议字段由上游生成器维护，Mirage 不必追 3x-ui 的 inbound 字段演进（XHTTP、MLKEM、AmneziaWG…）；HTTP 拉取是最小依赖。
 - **被否**：直接调 `/panel/api/inbounds/list`（Bearer token）自己拼 YAML —— 字段追不完，且需要解析 3x-ui 内部结构；v0.2 可作为"按 inbound/client 精细编排"的补充。
-- **验证**：POC-1（§12）。
+- **验证**：POC-1（§12.2）。
 
 ### D2｜配置合成：覆盖层 merge，不做协议转换
-
 - **决策**：`final = deep_merge(subscription_base, overlay)`，协议部分完全跟随订阅输出；Mirage 只维护自己关心的配置项（TUN/DNS/控制器/分组/规则）与按节点补丁。
 - **理由**：这是整个设计最重要的取舍。自己拼协议 = 永远追着上游字段演进跑；merge 让新协议字段天然透传。
-- **被否**：从订阅重建整份配置（丢字段、易漂移）；用 `proxy-providers` 完全替代本地合并（**无法逐节点 patch**，见 §5 决策 D8 与 Route A）。
+- **被否**：从订阅重建整份配置（丢字段、易漂移）；用 `proxy-providers` 完全替代本地合并（**无法逐节点 patch**，见 D8 与附录 A）。
 - **验证**：golden 测试覆盖深合并语义；POC-1 对比原始输出与合并结果。
 
 ### D3｜更新协议：校验 → 原子写 → 热重载 → 探测 → 回滚
-
 - **决策**：固定顺序，不得省略或调换：`mihomo -t` 通过 → 同目录临时文件 → `rename()` 原子替换 → `PUT /configs?force=true` → `GET /version`（+ 可选连通性探测）→ 失败则恢复 `last-good` 并重载。
 - **理由**：配置坏掉不能把线上打崩，这是本工具存在的主要理由；顺序保证任何单点失败都停在"已知可用"状态。
 - **被否**：先重载再校验（内核可能拒绝并保持旧配置，但无法区分部分失败）；直接覆盖再重启（断流 + 无回滚）。
-- **验证**：E2E 用假 controller 覆盖每一步失败注入（M6）。
+- **验证**：E2E 用假 controller 覆盖每一步失败注入（M6）；面板 configstore 用同一模式覆盖（§16.5）。
 
 ### D4｜流量接管：TUN + capabilities，不碰 iptables
-
 - **决策**：mihomo 配置 `tun: {enable: true, stack: system, auto-route: true, auto-detect-interface: true, dns-hijack: ["any:53"]}`；systemd 只给 `CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE`，不 root 运行。
 - **理由**：TUN 是内核原生能力，无需维护 iptables 规则和回滚脚本（NixOS 的 mihomo 模块同样只加 `CAP_NET_ADMIN`）。
 - **被否**：iptables/nftables REDIRECT（规则多、易残留、IPv6/DNS 处理复杂）。
-- **验证**：POC-5（目标机 TUN 冒烟）。
+- **验证**：POC-5（目标机 TUN 冒烟）；截至 2026-12-15 仍待 Debian 12 arm64 真机回填（§12.5、§14）。
 
-### D5｜进程模型：不常驻
-
+### D5｜进程模型：sync 不常驻
 > **2026-12-14 由 D12 取代（仅针对阶段二面板）**：`sync/init/status/rollback` 仍保持 oneshot；新增 `mirage serve` 常驻面板。
-
-- **决策**：`mirage` 只有 oneshot 用法；调度交给 systemd timer（默认 30 分钟，预留自适应）。
+- **决策**：`mirage` 的同步路径只有 oneshot 用法；调度交给 systemd timer（默认 30 分钟，预留自适应）。
 - **理由**：3x-ui 无 webhook；轮询一次进程起停成本可忽略；daemon 只会增加故障面。
 - **被否**：常驻 daemon（内存/控制面/自愈/升级复杂度）；cron（systemd 的 `Persistent`、日志、沙箱更好）。
-- **验证**：M7 起在真实 systemd 环境跑通 boot + timer。
+- **验证**：M7 起在真实 systemd 环境跑通 boot + timer；生产 2026-12-15 四服务 active。
 
 ### D6｜凭证与最小暴露
-
 - **决策**：视 sub-id 为密码。`/etc/mirage` 目录 0700、`sources.yaml` 0600；live config 含节点凭证，属主 `root:mihomo`、0640；controller 只绑 `127.0.0.1` 并设置随机 `secret`；日志与状态文件对 sub-id/secret 脱敏。
 - **理由**：订阅默认裸 HTTP 明文、sub-id 即凭据；配置泄露等于节点泄露。
 - **被否**：把订阅地址写进 systemd 命令行（`ps` 可见）；把配置设成 0644。
-- **验证**：M6 的脱敏单测 + 发布前 `ps`/`journalctl`/`state.json` 人工检查。
+- **验证**：M6 的脱敏单测 + 发布前 `ps`/`journalctl`/`state.json` 人工检查；2026-12-15 生产检查未发现凭据进入日志/命令行。
 
-### D7｜依赖策略：标准库优先，仅引入 `gopkg.in/yaml.v3`
-
-- **决策**：Go + 标准库；CLI 用 `flag` 手写子命令；HTTP、JSON、日志（`log/slog`）、文件操作全部标准库；唯一第三方依赖为 YAML 库。
+### D7｜依赖策略：标准库优先，白名单依赖
+- **决策**：Go + 标准库；CLI 用 `flag` 手写子命令；HTTP、JSON、日志（`log/slog`）、文件操作全部标准库；v0.1 唯一第三方依赖为 `gopkg.in/yaml.v3`。
+- **阶段二增补（AGENTS.md 红线 6）**：`golang.org/x/crypto`（argon2id，P6）；`google.golang.org/grpc` + `google.golang.org/protobuf`（仅 xray build tag，P4）；前端依赖由 `web/package-lock.json` 锁定并纳入预算门禁。
 - **理由**：单静态二进制（`CGO_ENABLED=0`）、可审计、无供应链膨胀、便于 GitHub 发布。
-- **被否**：cobra/viper（重、隐式全局配置）；subconverter 类外部二进制（多一跳依赖且照样丢 Reality 字段）。
-- **验证**：`go.mod` 只允许白名单依赖；`go mod tidy` 后人工审查。
+- **被否**：cobra/viper（重、隐式全局配置）；subconverter 类外部二进制（多一跳依赖且照样丢 Reality 字段）；依赖 xray-core Go 模块（GPL + 依赖面过大，P4 改为手写最小 wire-compatible proto）。
+- **验证**：`go.mod` 白名单审查；默认构建不含 Xray 依赖；体积/预算门禁。
 
 ### D8｜合并语义：深合并 + 数组替换 + 显式 prepend/append 指令
-
 - **决策**：
   - map 递归深合并，overlay 的标量覆盖 base；
   - **数组默认整体替换**（可预测优先）；
@@ -266,71 +278,68 @@ patches.yaml ─┘        │
 - **验证**：M3 golden 测试矩阵（map/array/指令/冲突）。
 
 ### D9｜默认分组生成（零配置也能跑）
-
 - **决策**：若合并后没有 `proxy-groups`，按节点名单生成：
   - `PROXY`（select）：`[自动, DIRECT, <所有节点>]`
   - `自动`（url-test）：`<所有节点>`，`url=http://www.gstatic.com/generate_204`，`interval=300`，`tolerance=50`
   若最终也没有 `rules`，生成 `[{MATCH, PROXY}]`。
 - **理由**：订阅输出的分组可能引用订阅内节点名，用户 overlay 往往不写分组；没有默认分组会出现"节点在但无法选"或规则引用悬空。
-- **被否**：强制用户手写分组（首次使用门槛高）；用正则 `include` 动态展开（v0.2 增强，见开发计划 backlog）。
+- **被否**：强制用户手写分组（首次使用门槛高）；用正则 `include` 动态展开（尚未实现，见 §14）。
 - **验证**：M3 单测 + POC 后真实配置目检。
 
 ### D10｜幂等：内容未变不写入、不重载
-
 - **决策**：候选配置的 sha256 与 `state.last_config_sha256` 相同、`reload_pending=false`、controller 健康时 → no-op 退出 0；`--force` 可强制重写重载。
 - **理由**：30 分钟一次的频繁热重载没有收益，且每次都引入一次"重载失败"的不必要风险；日志也干净。
 - **被否**：每次无脑重载（风险/噪声）；仅比较文件 mtime（不可靠）。
 - **验证**：M6 单测（含 pending 场景）。
 
 ### D11｜输出规范化（deterministic render）
-
 - **决策**：候选配置统一用固定规则渲染：YAML 2 空格缩进、UTF-8、末尾换行、稳定键序（base 相对顺序 + 合并后补充键按稳定顺序），不输出锚点/别名；同一输入两次渲染字节一致。
 - **理由**：幂等 hash 依赖确定性；可读 diff 便于人工审查与回滚演练。
 - **被否**：直接透传订阅原始字节（无法合并）；随机 map 序（hash 抖动）。
 - **验证**：M3/M5 渲染两次比对字节。
 
 ### D12｜统一项目与进程模型（2026-12-14，取代 D5 与 N1/N4 中"不做面板/daemon"部分）
-
 - **决策**：面板并入本仓库，交付**单二进制 `mirage`**，多子命令并存：
   - `sync/init/status/rollback/version`：保持 v0.1 oneshot 行为与退出码不变；
   - `serve`：新增常驻面板进程，默认 `127.0.0.1:8081`，HTTP/SSE + 内嵌前端；对外暴露必须经 TLS 反代（§11.4）。
+  - `serve` 可选 `--pprof`（仅 127.0.0.1:6060，压测/soak 用，默认关闭；生产不启用）；`--mock-core` / `--mock-connections` 仅供开发/演示/压测。
 - **理由**：统一交付（一个二进制、一份文档、一套 CI）；面板与同步器共享模型/校验/状态，避免双仓库版本漂移。
 - **被否**：独立 `mirage-panel` 仓库（版本漂移）；旁路复制一份 sync 逻辑（重复实现）。
-- **验证**：`mirage sync` 现有测试全绿；`serve` 可独立启停，不启动 sync、不触碰 live。
+- **验证**：`mirage sync` 现有测试全绿；`serve` 可独立启停，不启动 sync、不触碰 live；2026-12-15 生产升级验证通过。
 
 ### D13｜面板技术栈
-
-- **决策**：后端 Go 标准库为主（`net/http` + `embed`）；前端 SolidJS + Vite + uPlot + 自写虚拟列表；不引入 Nuxt/Vue/ECharts/three.js/第三方字体/PWA；Node 仅构建期依赖，`package-lock.json` 锁定并审计。
+- **决策**：后端 Go 标准库为主（`net/http` + `embed`）；前端 SolidJS + Vite + uPlot + 自写虚拟列表；不引入 Nuxt/Vue/ECharts/three.js/第三方字体/PWA；Node 仅构建期依赖，`package-lock.json` 锁定并审计。面板前端产物经 `make web-build` 生成到 `internal/panel/webui/dist` 并以 `embed` 内嵌；产物不入库。
 - **理由**：包体/内存预算（§16.4）的前提；Solid 细粒度更新适合高频流量/连接表。
 - **被否**：fork metacubexd（Nuxt 体量与内存超预算）；React+Vite（同规格包体约为 Solid 的 2–6 倍）。
-- **验证**：P0 起把首屏 gzip 体积写入 CI 门禁。
+- **验证**：`make web-check` 把首屏 gzip 体积写入 CI 门禁；2026-12-15 实测 JS 75.0KB / CSS 12.6KB。
 
 ### D14｜数据通道与内存策略
-
 - **决策**：面板进程对每个上游内核**只开一条流式连接**（mihomo `/traffic`、`/connections?interval`、`/memory`、`/logs`），由 hub 解析、环形缓冲、**单次序列化**后经 SSE 推给所有客户端；高频数据用定长结构 + 增量 diff；隐藏标签页降频。
 - **预算**：首屏 JS gzip ≤120KB、CSS ≤15KB；浏览器 JS 堆 ≤25MB@500 连接；后端 RSS ≤80MB@5k 连接；空闲 CPU ≤1%；24h soak 无泄漏（§16.4/P7）。
 - **被否**：每客户端独立轮询内核（连接多时内存/GC 爆炸）；WebSocket（SSE 足够且每连接开销更低）。
-- **验证**：P1 起 `/api/v1/events` 只建立一条上游流；P7 压测/soak 门禁。
+- **验证**：P1 起 `/api/v1/events` 只建立一条上游流；P7 压测/soak 门禁；2026-12-15 复测（§16.11/§16.19）。
 
 ### D15｜面板配置安全下发
-
 - **决策**：配置编辑（表单 + 原文双模式）必须依次走：L1 结构校验 → 内核原生校验（mihomo `-t`；Xray `run -test -c`）→ 差异预览 → 同目录原子写 → 重载/重启 → 探测 → 失败自动回滚 last-good；面板不得绕过。
+- **实现现状（2026-12-15 核对）**：配置页提供**运行时设置表单**（`PATCH /api/v1/configs/runtime`，只改内核运行态、不落盘、不走 D15、不进 last-good/回滚）与 **live 原文编辑**（`/api/v1/config/*`，严格走 D15）。live 配置的完整结构化表单编辑尚未实现；若后续补充，必须接入同一条安全流水线。
 - **理由**：复用 v0.1"失败不炸线"不变量（§8），面板只是编排入口。
 - **被否**：面板直接写 live / 跳过内核校验（违反红线）。
-- **验证**：P3/P4 故障注入（坏 YAML、重载失败、回滚失败）与 sync 路径同一套模式。
+- **验证**：P3/P4 故障注入（坏 YAML、重载失败、回滚失败）与 sync 路径同一套模式；2026-12-15 核对回滚/状态码语义见 §16.5。
 
 ### D16｜Xray 接入边界
-
 - **决策**：直连 xray-core gRPC：`StatsService`（inbound/outbound/user 流量）、`HandlerService`/`RoutingService` 热操作、配置文件查看/`run -test -c`/应用/重启；无连接列表 API 时连接视图降级为 tag 级聚合，access log tail 标记实验性。可选 3x-ui REST 适配留到 v0.2 之后。
-- **依赖**：`google.golang.org/grpc` + `google.golang.org/protobuf` **仅在 `xray` build tag 下编译**；P4 决定是否进入默认发布二进制或分 `mirage-xray` 变体（体积受 §16.4 约束）。
-- **被否**：通过 3x-ui 间接控制（能力受 UI 限制、多一跳、版本耦合）。
-- **验证**：P4 沙盒 gRPC + 配置校验/应用/回滚。
+- **依赖**：`google.golang.org/grpc` + `google.golang.org/protobuf` **仅在 xray build tag 下编译**。
+- **已定（2026-12-14/15）**：默认构建不含 Xray；`make build-xray` 与发布产物 `mirage-linux-<arch>-xray` 提供 Xray 能力；CI 增加 `go build/vet -tags xray` 与 `go test -tags xray ./...`；单二进制同一时刻只配置一个 `core.kind`（mock/mihomo/xray），不做双核并存。
+- **被否**：通过 3x-ui 间接控制（能力受 UI 限制、多一跳、版本耦合）；依赖 xray-core Go 模块。
+- **验证**：P4 沙盒 gRPC + 配置校验/应用/回滚（Xray-core v26.11.9）；2026-12-15 xray 标签测试与 CI 补齐（`d1b6afc`）。
 
 ---
 
 ## 6. 配置模型
 
 ### 6.1 文件布局
+
+**标准布局（`install.sh` / 仓库模板，文档与默认值以此为准）**：
 
 | 路径 | 属主/权限 | 用途 |
 |---|---|---|
@@ -341,6 +350,8 @@ patches.yaml ─┘        │
 | `/etc/mirage/sources.yaml` | root:root 0600 | 订阅地址 + 运行时设置 |
 | `/etc/mirage/overlay.yaml` | root:root 0600 | 覆盖层（TUN/DNS/分组/规则） |
 | `/etc/mirage/patches.yaml` | root:root 0600 | 节点补丁规则 |
+| `/etc/mirage/panel.yaml` | root:root 0600 | 面板配置（P6+；auth/config/profiles/sync） |
+| `/etc/mirage/panel-users.yaml` | root:root 0600 | 面板用户/argon2id 哈希（`auth.enabled=true` 时必需） |
 | `/etc/mihomo/config.yaml` | **root:mihomo 0640** | live config（mihomo 以 `mihomo` 用户读） |
 | `/etc/mihomo/.config.yaml.tmp-*` | root:mihomo 0640 | 候选临时文件（必须与 live 同目录，保证 `rename` 原子） |
 | `/etc/mihomo/ui/`、`cache.db` | mihomo:mihomo | 内核工作目录（`-d /etc/mihomo`） |
@@ -348,9 +359,27 @@ patches.yaml ─┘        │
 | `/var/lib/mirage/state.json` | root:root 0600 | 最近同步状态（不含密钥） |
 | `/var/lib/mirage/last-good.yaml` | root:root 0600 | 最近一次校验+重载成功的配置备份 |
 | `/var/lib/mirage/lock` | root:root 0600 | `flock` 排它锁（防并发 sync） |
+| `/var/lib/mirage/panel-history/` | root:root 0700 | 配置备份、`audit.jsonl`、`actions.jsonl` |
+| `/var/lib/mirage/panel-profiles/` | root:root 0700 | 订阅档案 JSON（0600） |
 
 > 为什么 mirage 以 root 运行：需要写 `/etc/mihomo`（所在目录需可写以完成原子 rename）、执行内核校验、调用 localhost controller。
-> 二进制本身不监听端口；配置目录 0700、文件 0600/0640。rootless 模式列入 v0.2 可选项。
+> 二进制本身不监听端口；配置目录 0700、文件 0600/0640。rootless 模式列入后续候选（生产已以 `www` 运行面板，见下）。
+
+**生产布局（`/home/Mirage`，2026-12-15 已升级验证）**：与标准布局**路径不同、语义相同**；运维文档与生产 unit 以实际部署为准：
+
+| 用途 | 标准布局 | 生产布局（`/home/Mirage`） |
+|---|---|---|
+| 二进制/内核 | `/opt/mirage/mirage`、系统 mihomo | `/home/Mirage/bin/mirage`（0755 `www:www`）、`/home/Mirage/bin/mihomo`（v1.19.34）；回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`（上一运行版本 0.3.3-dev） |
+| 输入配置 | `/etc/mirage/{sources,overlay,patches}.yaml` | `/home/Mirage/config/`（含 `panel.yaml`；`mirage sync --dir /home/Mirage/config`） |
+| live / 内核工作目录 | `/etc/mihomo/config.yaml`、`-d /etc/mihomo` | `/home/Mirage/mihomo/config.yaml`、`-d /home/Mirage/mihomo`（live 与 last-good 同 sha） |
+| 状态 | `/var/lib/mirage/` | `/home/Mirage/state/`（`panel.yaml` 的 `sync.state_dir`） |
+| 面板备份/审计 | `/var/lib/mirage/panel-history/` | `/home/Mirage/panel-history/`（`config.history_dir`；`audit.jsonl`/`actions.jsonl`） |
+| 订阅档案 | `/var/lib/mirage/panel-profiles/` | `/home/Mirage/panel-profiles/` |
+| systemd | `mirage-sync.service/.timer`、`mihomo.service`、`mirage-panel.service` | `mirage-kernel.service`（mihomo）、`mirage-sync.service/.timer`、`mirage-panel.service`、`mirage-dashboard.service`（nginx） |
+| 对外入口 | 面板默认 `127.0.0.1:8081`，对外需 TLS 反代 | nginx TLS :8443 → `127.0.0.1:8081`（自签证书，TLS 文件在部署目录）；`mirage-panel` 仅监听 loopback；端口 7891（mixed）/9091（controller）/8081（panel）/8443（TLS） |
+| 面板用户/运行 | 标准 unit 以 root 或按部署配置 | 面板进程以 `www` 运行；`--pprof` **未启用**（6060 不监听）；timer `OnBootSec=45s` 已对齐模板 |
+
+> 差异要点：生产把二进制、配置、状态、面板历史/档案统一放在 `/home/Mirage` 下，使用 `www` 运行面板，并由独立 nginx unit 提供 TLS；同步/面板/内核仍为独立进程。完整拓扑与启停命令见 [runtime-architecture.md](runtime-architecture.md) 与 [ops-runbook.md](ops-runbook.md)。**生产地址、订阅 URL、controller secret、面板口令/哈希等凭据不入库。**
 
 ### 6.2 `sources.yaml`
 
@@ -376,7 +405,7 @@ mihomo:
   group: "mihomo"               # live config 属组（存在则 chown root:<group>）
 
 validate:
-  timeout: 10s                  # `mihomo -t` 超时
+  timeout: 10s                  # mihomo -t 超时
 
 reload:
   mode: controller              # controller | none（none 表示只写文件，适合手工/测试环境）
@@ -419,7 +448,7 @@ mode: rule
 log-level: warning
 external-controller: 127.0.0.1:9090
 secret: "<init 生成的 32 位随机 hex>"
-# 阶段二起面板由 `mirage serve` 内嵌，不再配置 external-ui；
+# 阶段二起面板由 mirage serve 内嵌，不再配置 external-ui；
 # 如仍想挂 metacubexd 可显式加 external-ui: ./ui 并把静态文件放到 mihomo -d 目录下。
 
 # 流量接管
@@ -458,7 +487,7 @@ rules:
 ```
 
 > 说明：overlay 中的 `proxy-groups[].proxies: []` 是一个约定占位——合并阶段会把"空数组"解释为"全部节点"（见 §6.7）。显式写出的节点名则原样保留。
-> 这样即使用户写了分组，也不用手工维护节点名单。v0.2 再用 `include` 正则表达按地区分组。
+> 这样即使用户写了分组，也不用手工维护节点名单。按地区正则自动分组（`include`）尚未实现，列入 §14。
 
 ### 6.4 `patches.yaml`
 
@@ -493,7 +522,7 @@ patches:
 6. 加载时编译全部正则，非法正则 → 本地输入错误（退出码 65）。
 7. 补丁只作用于 `proxies`，不作用于分组/规则。
 
-> **POC 决策点**：若 POC-2 证明 3x-ui 输出的 Reality 字段已齐全（尤其 `support-x25519mlkem768`），`patches.yaml` 可只保留 `udp: true` 之类的少量规则，甚至为空。补丁引擎仍是产品能力（字段缺失/想调参时用），但不再是"非写不可"的理由。
+> **POC 结论**：POC-2 证明该 3x-ui 输出的 Reality 字段已齐全（§12.3），`patches.yaml` 可留空；补丁引擎仍是产品能力（字段缺失/想调参时用）。
 
 ### 6.5 合并算法
 
@@ -515,7 +544,7 @@ final["proxy-groups"]  = prepend_groups + (overlay 定义过 proxy-groups ? over
 边界：
 
 - overlay 中出现 `proxies` 键 → 输入错误（提示改用 `prepend-proxies`/`append-proxies`）。
-- overlay 中出现 `proxy-providers` 键 → 输入错误（与"本地完整配置"模式冲突；Route A 场景见 §12 附录）。
+- overlay 中出现 `proxy-providers` 键 → 输入错误（与"本地完整配置"模式冲突；Route A 场景见附录 A）。
 - `rules` / `proxies` / `proxy-groups` 在 base 中缺失时按空数组处理，但 `proxies` 最终为空 → 上游错误（退出码 69）。
 - 数组替换是默认行为；不要发明"按名称合并"。
 
@@ -539,7 +568,7 @@ for rule in patches (按顺序):
 1. 节点名单 = `final.proxies` 的 `name`（保序、去重；重名 → 本地错误，退出码 78）。
 2. 对 `final.proxy-groups` 中每一项：
    - `proxies` 为空数组 `[]` → 替换为全部节点名；
-   - `proxies` 中出现的 `"*"` / `"$ALL"` 占位 → 展开为全部节点名（提供更细粒度插入位置，如 `[自动, "*"]`）；
+   - `proxies` 中出现的 @"*"@ / @"$ALL"@ 占位 → 展开为全部节点名（提供更细粒度插入位置，如 `[自动, "*"]`）；
    - 其他项原样保留（节点名或分组名）。
 3. 若 `final.proxy-groups` 缺失/为空 → 按 D9 生成默认分组。
 4. 若 `final.rules` 缺失/为空 → 生成 `[MATCH, PROXY]`。
@@ -595,6 +624,8 @@ for rule in patches (按顺序):
 
 > TLS 证书校验失败均为永久失败（退出码 69、不重试）；错误链经 `errors.As` 穿透 `*url.Error` 与 `*tls.CertificateVerificationError`，写入 `fetch.Error` 前剥离 `*url.Error`；错误文本中的 URL 仍经 `log.RedactURL` 脱敏（不含 sub-id/完整路径）。非证书网络错误（连接超时/DNS/5xx/非证书 TLS 握手错误）仍按临时失败重试并映射 75。
 >
+> 2026-12-15 提交 `cb4bc6c` 落地上述五类文案与确定性单测（`internal/fetch/fetch_test.go`）；生产 2026-12-14/15 的上游证书过期事件即命中「已过期」分类，退出 69、live 不变（§16.19）。
+>
 > 75 被 `mirage-sync.service` 的 `SuccessExitStatus` 视为成功（不标红、不告警风暴），但 `mirage status` 与日志会显示临时失败；
 > 69/78 会标记 unit 失败，促使运维介入。设计意图：**网络抖动不打扰人，配置/凭证问题必须被看见。**
 
@@ -607,7 +638,7 @@ for rule in patches (按顺序):
 - 不更新 `last-good`（无法证明内核能加载）；但若 `last-good` 不存在，用当前候选做种子（见 §8.1）以保证之后有回滚目标。
 - 成功写入时 `state.reload_pending=true`，等下一次正常 `sync` 重载成功后清除。
 
-### 7.4 CLI 表面（v0.1）
+### 7.4 CLI 表面
 
 | 子命令 | 用途 | 主要参数 |
 |---|---|---|
@@ -616,11 +647,13 @@ for rule in patches (按顺序):
 | `mirage status` | 查看最近同步状态与 controller 健康 | `--json` + 路径类参数同上 |
 | `mirage rollback` | 恢复 `last-good` 并重载 | 路径类参数同上 |
 | `mirage version` | 版本 / commit / 构建时间 | — |
-| `mirage serve`（阶段二，D12） | 启动常驻面板（HTTP/SSE + 内嵌前端） | `--listen`（默认 `127.0.0.1:8081`）/ `--panel-config` / `--auth-file` / `--mock-core`（开发） |
+| `mirage serve`（阶段二，D12） | 启动常驻面板（HTTP/SSE + 内嵌前端） | `--listen`（默认取 `panel.yaml`，缺省 `127.0.0.1:8081`）/ `--panel-config`（默认 `/etc/mirage/panel.yaml`）/ `--mock-core`（开发/演示）/ `--mock-connections`（默认 2）/ `--hash-password`（stdin 读密码，输出 argon2id PHC 哈希后退出）/ `--pprof`（可选，仅 `127.0.0.1:6060`，默认关闭；生产不启用）/ `--verbose` |
 
 - 默认值：`--dir=/etc/mirage`、`--config=/etc/mihomo/config.yaml`、`--state-dir=/var/lib/mirage`；`--mihomo` 缺省时按 `sources.yaml` → `PATH` 解析。
+- `serve` 的鉴权由 `panel.yaml` 的 `auth` 段配置（`auth.enabled`/`auth.file`/`session_ttl`/`cookie_secure`/`totp`），**没有** `--auth-file` 参数；`--hash-password` 仅用于生成用户口令哈希。
 - `--dry-run`：执行到渲染 + 内核校验（二进制可用时），候选 YAML 输出到 stdout（或 `--output` 指定文件），**不写 live、不重载**；二进制不可用时降级为仅 L1 检查并给出警告。
 - `--json` 仅用于 `status`（稳定 schema 供脚本消费）；`sync` 的人类摘要与日志写 stderr。
+- 帮助与命令清单以 `mirage --help` / `mirage <cmd> -h` 为准。
 
 ---
 
@@ -676,7 +709,7 @@ for rule in patches (按顺序):
 - 执行 `mihomo -t [-d <mihomo 工作目录>] -f <candidate>`；退出码 0 才允许替换 live。`-d` 使相对资源（`geoip.dat`、`external-ui` 等）的解析与运行期一致；具体参数组合以 POC-3 实测为准。
 - 二进制解析顺序：`--mihomo` 参数 > `sources.yaml mihomo.binary` > `PATH`；均失败 → 环境错误 71。
 - 超时（默认 10s）视为校验失败（78），stderr 截断（前后各 2 KiB）写入日志。
-- `-t` 的具体参数形式以 POC-3 实测为准；若不同版本参数有差异，按版本探测并记录。
+- 面板配置下发复用同一校验：mihomo 用 `mihomo -t`；Xray 用 `xray run -test -c <tmp>.json`（§16.6）。
 
 ### 9.3 探测（下发后）
 
@@ -713,7 +746,8 @@ for rule in patches (按顺序):
 ```
 
 - 写入使用原子写；文件锁保证同一时刻只有一个 sync。
-- `Subscription-Userinfo` 原样保存供 `status` 展示流量/到期；`Profile-Update-Interval` v0.1 仅记录（timer 固定 30 分钟），v0.2 用于自适应调度。
+- `Subscription-Userinfo` 原样保存供 `status` 展示流量/到期；sync 侧 `Profile-Update-Interval` 仍仅记录（timer 固定 30 分钟），面板订阅档案已把该头落库为 `interval_hours`（§16.12.1）。自适应调度未实现（§14）。
+- 面板通过 `syncview` 只读投影安全子集（不含 `subscription_userinfo_raw` 原文）；`state.json` 缺失/损坏时展示不可用而非报错（§16.15）。
 
 ### 10.2 日志
 
@@ -748,8 +782,10 @@ Mirage status
 | sub-id（即密码） | 泄露 → 节点被白嫖/被墙 | `/etc/mirage` 0700、`sources.yaml` 0600、日志/状态脱敏、不写入 unit 命令行 |
 | 节点凭据（UUID/密码） | live config 泄露 | 0640 `root:mihomo`；`/etc/mihomo` 0750（mihomo:mihomo），仅 root 与 mihomo 用户可访问 |
 | controller API | 本地任意进程可改配置 | 只绑 `127.0.0.1`；随机 `secret`（32 hex，init 生成）；systemd 用户隔离 |
-| 订阅传输 | 明文 HTTP 被旁路/篡改 | 默认要求 HTTPS；`http` 非 loopback 必须显式 `allow_insecure_http: true`（init 警告）；建议 TLS 反代 |
-| 内核/二进制的供应链 | 恶意替换 | v0.1 源码构建；发布提供 SHA-256 校验和；systemd 限制写路径 |
+| 订阅传输 | 明文 HTTP 被旁路/篡改 | 默认要求 HTTPS；`http` 非 loopback 必须显式 `allow_insecure_http: true`（init 警告）；建议 TLS 反代；证书校验失败不重试、不跳过校验 |
+| 内核/二进制的供应链 | 恶意替换 | 源码构建；发布提供 SHA-256 校验和；systemd 限制写路径 |
+| 面板会话/口令 | 弱口令/未授权访问/CSRF | 默认仅 `127.0.0.1`；argon2id + 内存 session + CSRF/Origin + 限流 + 可选 TOTP；TLS 反代；见 §11.4/§16.10 |
+| 订阅档案/备份 | 节点凭据落盘/导出泄露 | 档案与备份目录 0700/文件 0600；导出需鉴权；备份提示含节点凭据、不入库；审计/日志不写凭据 |
 
 ### 11.2 systemd 加固（模板）
 
@@ -768,33 +804,35 @@ ReadOnlyPaths=/etc/mirage
 NoNewPrivileges=yes
 ```
 
-`mihomo.service` 由用户/发行版安装方式决定，Mirage 的文档提供模板（含 `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE`、`User=mihomo`、`LimitNOFILE=1000000`）。
+`mihomo.service` 由用户/发行版安装方式决定，Mirage 的文档提供模板（含 `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE`、`LimitNOFILE=1000000`）。`mirage-panel.service` 模板同加固项，见 `deploy/mirage-panel.service`；生产 `/home/Mirage` 布局按实际 unit 调整路径（§6.1）。
 
 ### 11.3 3x-ui 侧注意事项（运维文档必须写）
 
 - `subHwidRejectWithConfig`：HWID 设备数超限时 3x-ui 可能返回"能连上但不可用"的配置而不是 404，导致 Mirage 静默拉到废节点。**给服务端单独建 client/sub，不与手机复用**；连通性探测默认关闭，开启后也无法区分"节点坏"与"线路坏"，需配合面板侧观察。
 - 订阅路径 `/mihomo/<sub-id>` 是固定别名；`subClashEnable` 关闭时该路径不可用（404）。
 - Reality 四坑见 §12.3。
+- 上游面板的 HTTPS 证书过期会直接导致每次同步 69（§16.19 生产事件）；证书续期后下一轮 timer 自动恢复，不应通过跳过 TLS 校验规避。
 
-### 11.4 阶段二：面板进程安全（2026-12-14 新增）
+### 11.4 阶段二：面板进程安全（2026-12-14 新增，2026-12-15 核对）
 
-- **监听**：`mirage serve` 默认只监听 `127.0.0.1:8081`；对外必须经 nginx/Caddy TLS 反代（同源，不经公网直连 HTTP）。
-- **认证**：默认单管理员；口令 argon2id 哈希存 `panel.yaml`（0600）；签名 session cookie（`HttpOnly`/`Secure`/`SameSite=Strict`）+ CSRF token；可选 TOTP；登录失败限流（按 IP 指数退避）。
-- **授权面上**：面板 API 全部要求会话；SSE 同样鉴权；只读/只执行接口分开；危险操作（关闭全部连接、切换内核、覆盖配置）需二次确认。
-- **前端**：CSP 默认 `default-src 'self'`，无外链 CDN/字体；构建产物内嵌；版本与 SRI 由构建期生成。
+- **监听**：`mirage serve` 默认只监听 `127.0.0.1:8081`；对外必须经 nginx/Caddy TLS 反代（同源，不经公网直连 HTTP）。生产为 nginx :8443（自签证书）→ `127.0.0.1:8081`，面板端口不直接对公网；生产 `--pprof` 未启用（6060 不监听）。
+- **认证**：默认单管理员；口令 argon2id 哈希存用户文件（`panel.yaml` 的 `auth.file`，0600）；session cookie `mirage_session`（`HttpOnly`、`SameSite=Lax`、`Path=/`；`Secure` 由 `auth.cookie_secure` 控制；生产为 true）+ CSRF token；可选 TOTP；登录失败限流（令牌桶 10/min、连续失败 5 次锁 5 分钟）。
+- **鉴权中间件挂载**：仅在 `auth.enabled=true` 时挂载 `/api/v1/auth/*` 并保护全部 `/api/v1/*`；未启用时这些路径落入 SPA 回退（GET 返回 HTML），非 GET 不校验 CSRF。默认仍仅本机监听。
+- **授权面**：面板 API 全部要求会话（`/healthz` 与静态资源、`/sub/{token}` 例外）；SSE 同样鉴权；危险操作（关闭全部连接、覆盖配置）需二次确认；写操作成功/失败均写操作审计（O4）。
+- **前端**：无外链 CDN/字体；构建产物内嵌；当前**未设置 CSP 响应头**（也无外链资源）；如将面板暴露到更大范围，建议在 TLS 反代补充 CSP。未实现 SRI（单二进制内嵌静态资源）。
 - **密钥**：mihomo Secret、Xray API 凭据只存服务端文件（0600）；前端永不接触 secret（同源后端代理）；日志/审计/错误响应统一脱敏。
-- **审计**：config apply、内核切换、认证事件写结构化审计（时间/操作者/来源 IP/diff hash/结果），不回显敏感值。
-- **不做**：不自建用户体系（多租户/计费）、不开放匿名只读、不把面板端口默认暴露到公网。
+- **审计**：配置 apply 写 `history_dir/audit.jsonl`（time/actor/action/result/sha/diff/message）；17 类写操作写 `history_dir/actions.jsonl`（环形 200 条 + 追加文件；不含请求体/凭据/配置内容）；登录等认证事件写结构化 slog。内核切换/双核并存未实现。
+- **不做**：不自建用户体系（多租户/计费）、不开放匿名只读、不把面板端口默认暴露到公网、不做只读账号/角色（仍待确认，§14）。
 
 ---
 
 ## 12. 兼容性与 POC 验证清单
 
-> 以下 POC 依赖真实 3x-ui/mihomo 环境，是 M8（真机验收）的**前置阻塞项**，但 POC-1/2/3 可以尽早做（提供 fixture 供本地开发）。
+> POC 依赖真实 3x-ui/mihomo 环境，是 M8（真机验收）的前置项；POC-1/2/3 已回填，POC-4/5 的沙箱部分已完成，真机部分待用户环境。
 
 ### 12.1 POC-0 开发环境
 
-- [x] 安装 Go 1.24+（`apt-get install golang-go` 或官方 tarball），`go version` 通过。
+- [x] 安装 Go 1.24+，`go version` 通过。
 - [x] 获取 mihomo 目标版本二进制（linux/amd64），`mihomo -v` 通过。
 
 实测（2026-12-04）：Go `go1.24.4`（Debian 13 apt）；mihomo `v1.19.34`（linux/amd64, compatible 版）。POC 文件在临时目录，未入库。
@@ -803,14 +841,10 @@ NoNewPrivileges=yes
 
 ```bash
 # 在能访问面板的机器上执行；注意 sub-id 不要贴到公开 issue
-curl -fsS -D /tmp/xui-headers.txt -o /tmp/sub.yaml \
-  'https://panel.example.com:2096/mihomo/<sub-id>'
+curl -fsS -D /tmp/xui-headers.txt -o /tmp/sub.yaml   'https://panel.example.com:2096/mihomo/<sub-id>'
 grep -iE 'profile-update-interval|subscription-userinfo|content-type' /tmp/xui-headers.txt
 head -40 /tmp/sub.yaml
 ```
-
-记录并回填本文 §2.3：3x-ui 版本、订阅输出的 top-level 键（`mixed-port`/`dns`/`rules`/`proxy-groups` 是否存在）、节点名风格、`proxies[].name` 是否稳定。
-**决策点**：若输出包含完整 `rules`/`proxy-groups` 且用户可接受 → overlay 可极简；否则按 D8/D9 使用覆盖层。
 
 **实测记录（2026-12-04，凭据已脱敏）**：
 
@@ -823,7 +857,7 @@ head -40 /tmp/sub.yaml
 
 ### 12.3 POC-2 Reality 字段核查（阻塞补丁模板定稿）
 
-逐项检查 reality 节点的以下字段（对比 3x-ui inbound 的 `realitySettings.serverNames[0]`、`settings.fingerprint`）：
+逐项检查 reality 节点的字段，若缺失则用 patch 补：
 
 | # | 字段 | 期望/后果 | 若缺失 |
 |---|---|---|---|
@@ -832,11 +866,8 @@ head -40 /tmp/sub.yaml
 | 3 | `flow: xtls-rprx-vision` | 仅 TCP+TLS+Reality 组合有效；配错直接连不上 | 按 inbound 判断后 patch |
 | 4 | `udp: true`（+ `packet-encoding: xudp`） | 模板默认可能关 UDP，影响 DNS/QUIC | patch 补 |
 
-**决策点**：若 3x-ui 输出已包含 1–4 全部字段 → `patches.yaml` 可以留空（仅保留引擎能力）；否则把对应规则写成模板。
-
 **实测记录（2026-12-04）**：该面板输出已包含表中 1–4 全部字段：`support-x25519mlkem768: true`、`servername`、`client-fingerprint: chrome`、`flow: xtls-rprx-vision`、`udp: true`。
-
-**结论**：对该面板 `patches.yaml` 可留空；补丁引擎仍保留（其他面板/版本可能缺失）。另观察：share-link 订阅解出的 `sid` 与 Clash 输出的 `short-id` 不同（inbound 配置了多个 shortId），均可用；Mirage 只信订阅输出本身，不从 share-link 反推。
+**结论**：对该面板 `patches.yaml` 可留空；补丁引擎仍保留。另观察：share-link 订阅解出的 `sid` 与 Clash 输出的 `short-id` 不同（inbound 配置了多个 shortId），均可用；Mirage 只信订阅输出本身，不从 share-link 反推。
 
 ### 12.4 POC-3 内核校验与重载（阻塞 M5/M6）
 
@@ -846,13 +877,9 @@ mihomo -t -f /tmp/sub.yaml; echo "exit=$?"      # 确认 -t 参数形式
 # 启动测试实例（独立目录与端口，勿动生产）
 mihomo -d /tmp/mihomo-test -f /tmp/sub.yaml &
 curl -sS -H 'Authorization: Bearer <secret>' http://127.0.0.1:9090/version
-curl -sS -X PUT -H 'Authorization: Bearer <secret>' -H 'Content-Type: application/json' \
-  -d '{"path":"/tmp/mihomo-test/config.yaml"}' \
-  'http://127.0.0.1:9090/configs?force=true' -w '%{http_code}\n'
+curl -sS -X PUT -H 'Authorization: Bearer <secret>' -H 'Content-Type: application/json'   -d '{"path":"/tmp/mihomo-test/config.yaml"}'   'http://127.0.0.1:9090/configs?force=true' -w '%{http_code}
+'
 ```
-
-确认：`-t` 参数与退出码；`PUT /configs` 的响应码与路径限制（`SAFE_PATHS` 相关坑）；`force=true` 是否必需；重载失败时的响应形态。
-校验命令应带上运行时 `-d` 目录（相对资源解析），以 POC-3 结果为准。
 
 **实测记录（2026-12-04，mihomo v1.19.34）**：
 
@@ -867,7 +894,7 @@ curl -sS -X PUT -H 'Authorization: Bearer <secret>' -H 'Content-Type: applicatio
 
 在目标 VPS（或同发行版虚拟机）验证：mihomo 以非 root + `CAP_NET_ADMIN` 能创建 TUN、`auto-route` 生效、DNS 劫持生效、经 `mixed-port` 与直连两条路径的连通性。
 
-目标 VPS 已确认为 **Debian 12 arm64**（用户 2026-12-04 确认），由用户执行 `scripts/e2e-real.sh --with-tun`（或按 README 手工安装）后将结果回填 §12.7 与 [release-checklist](release-checklist.md)。
+目标 VPS 已确认为 **Debian 12 arm64**（用户 2026-12-04 确认），由用户执行 `scripts/e2e-real.sh --with-tun`（或按 README 手工安装）后将结果回填 §12.7 与 [release-checklist](release-checklist.md)。**截至 2026-12-15 仍未回填**；现有生产实例（amd64）未启用/未验证 TUN 真机路径，不能替代本项。
 
 ### 12.6 POC-5 故障演练（M8 验收时执行）
 
@@ -877,18 +904,19 @@ curl -sS -X PUT -H 'Authorization: Bearer <secret>' -H 'Content-Type: applicatio
 - 重载时把 controller 指向错误端口 → 触发回滚，退出 75。
 - 日志/`state.json`/`ps` 检查无 sub-id 泄露。
 
-交付物：`scripts/e2e-real.sh`（默认关闭 TUN、只在临时目录操作、含首项故障演练与 `--no-reload` 语义检查）。在开发机（Debian 13）以**假面板 + 真实 mihomo v1.19.34**沙箱运行 13/13 通过；真机执行与结果回填待用户目标 VPS（见 [release-checklist.md](release-checklist.md)）。
+交付物：`scripts/e2e-real.sh`（默认关闭 TUN、只在临时目录操作、含首项故障演练与 `--no-reload` 语义检查）。2026-12-15 在开发机（Debian 13）以**合成订阅 + 真实 mihomo v1.19.34** 沙箱重跑 **PASS=13 / FAIL=0**（未触碰生产，TUN 未启用）；真机执行与结果回填待用户目标 VPS（见 [release-checklist.md](release-checklist.md)）。
 
 ### 12.7 兼容性矩阵（POC 已回填）
 
 | 组件 | 记录值 | 备注 |
 |---|---|---|
-| 3x-ui 版本 | 未回显（POC-1 未拿到版本号） | 订阅响应头与输出形态已记录；版本随 VPS 待确认 |
-| mihomo 版本 | v1.19.34（linux/amd64, compatible） | POC-3 实测；支持 MLKEM 字段 |
+| 3x-ui 版本 | 未回显（POC-1 未拿到版本号） | 订阅响应头与输出形态已记录；版本仍待确认 |
+| mihomo 版本 | v1.19.34（linux/amd64, compatible） | POC-3 实测；2026-12-15 生产同为 v1.19.34；支持 MLKEM 字段 |
 | mihomo `-t` 参数 | `-t -f <file>`（可选 `-d <dir>`） | exit 0 通过 / 1 失败 |
-| 面板订阅协议 | https，默认 2096；TLS 验证通过 | 响应头 `Profile-Update-Interval: 12` 小时 |
+| 面板订阅协议 | https，默认 2096；TLS 验证通过 | 响应头 `Profile-Update-Interval: 12` 小时；2026-12-14 生产上游证书过期（§16.19） |
 | 目标发行版 | **Debian 12 arm64**（用户 VPS，2026-12-04 确认）；开发机 Debian 13 amd64 | 待用户执行真机验收（install.sh → 重启 → timer → POC-4/POC-5）后回填 |
-| Mirage 自身验证环境 | Debian 13 trixie + Go 1.24.4 | 沙箱 E2E 使用真实 mihomo v1.19.34；真机待用户 VPS |
+| Mirage 自身验证环境 | Debian 13 trixie + Go 1.24.4 | 沙箱 E2E 使用真实 mihomo v1.19.34；2026-12-15 生产 0.3.4-dev 为 linux/amd64 |
+| Xray（可选） | Xray-core v26.11.9（沙盒） | 仅 `-tags xray` 构建；生产未启用；统计需在 Xray 配置开启 `policy.system.stats*`（§16.6） |
 
 ---
 
@@ -899,33 +927,46 @@ curl -sS -X PUT -H 'Authorization: Bearer <secret>' -H 'Content-Type: applicatio
 | 0 | OK | 成功，或 no-op | ✅ |
 | 64 | EX_USAGE | 参数/用法错误 | ❌ |
 | 65 | EX_DATAERR | 本地输入（sources/overlay/patches）不合法 | ❌ |
-| 69 | EX_UNAVAILABLE | 订阅源不可用/认证失败/上游内容不可解析 | ❌ |
+| 69 | EX_UNAVAILABLE | 订阅源不可用/认证失败/上游内容不可解析/TLS 证书校验失败 | ❌ |
 | 70 | EX_SOFTWARE | 内部错误，或回滚也失败需人工介入 | ❌ |
 | 71 | EX_OSERR | 环境问题（mihomo 二进制缺失、目录不存在等） | ❌ |
 | 74 | EX_IOERR | 本地读写/rename/fsync 失败 | ❌ |
 | 75 | EX_TEMPFAIL | 临时失败（网络/controller 不可达/重载失败已回滚/锁占用） | ✅（`SuccessExitStatus=0 75`） |
 | 78 | EX_CONFIG | 候选配置被本地检查或 `mihomo -t` 拒绝；live 未被替换 | ❌ |
 
-`--no-reload` 下的映射见 §7.3（可恢复失败在 live 存在时退出 0）。
+`--no-reload` 下的映射见 §7.3（可恢复失败在 live 存在时退出 0）。面板手动同步（`POST /api/v1/sync/run`）原样透传 sync 的退出码语义（§16.15）。
 
 ---
 
-## 14. 未决问题（需 POC 或用户确认）
+## 14. 未决问题与待回填（2026-12-15 收尾后）
 
-1. ✅ 已解决（POC-1）：输出仅 `proxies`/`proxy-groups`/`rules`，无运行配置 → overlay 必需；节点名含流量后缀，可能变化（见 §12.2）。
-2. ✅ 已解决（POC-2）：该面板输出已含 MLKEM 等四字段 → `patches.yaml` 可留空，引擎能力保留（见 §12.3）。
-3. ✅ 已解决（POC-3）：mihomo v1.19.34 实测；`-t` 与 `PUT /configs` 的路径限制已记录（见 §12.4/§12.7）。
-4. **TUN 冒烟与目标 VPS**：已确认目标 VPS 为 **Debian 12 arm64**（2026-12-04）；待用户执行 `scripts/e2e-real.sh`（或手工安装）完成 POC-4/POC-5 后回填 §12.5/§12.7 与发布清单。
-5. **节点命名约定**：是否需要按地区正则自动分组（v0.1 用占位 `*`/`$ALL` 手动布局，v0.2 加 `include`）。
-6. ✅ 已解决（2026-12-04）：GitHub owner=`cmsolcn`，Go module path=`github.com/cmsolcn/mirage`（已全仓库替换）；许可证=**MIT**（见仓库根 `LICENSE`）。仓库创建与推送由用户在 GitHub 侧执行。
-7. ~~**metacubexd 分发**~~ → **2026-12-14 已取代**：阶段二自研面板（`mirage serve` 内嵌前端），不再需要 metacubexd；mihomo `external-ui` 仅作为兼容选项保留。
-8. **是否需要在 30 分钟固定周期外支持 `Profile-Update-Interval` 自适应**（v0.2，面板内可做）。
-9. **阶段二待定细节**（P0 起逐步确认）：
-   - 认证形态：默认单管理员；是否需要少量只读账号（填表/验收）。
-   - 面板与同步器联调：是否在面板内触发 `mirage sync` 并展示 Mirage state（建议 P3 做只读展示）。
-   - Xray API 开启方式：是否由面板生成 xray 配置片段（`api`/`stats`/`policy`），还是要求用户预先配置。
-   - 双核形态：默认单核（mihomo）在线，Xray 与 mihomo 是否允许同时管理（P4 决定）。
-10. **部署目标**：v0.1 仅 VPS（Debian/Ubuntu + systemd）；路由器/NAS/OpenWrt 与容器镜像留到 v0.3（内存经 P7 调优后再评估）。
+**已解决（历史记录）**
+
+1. ✅ POC-1：输出仅 `proxies`/`proxy-groups`/`rules`，无运行配置 → overlay 必需；节点名含流量后缀，可能变化（§12.2）。
+2. ✅ POC-2：该面板输出已含 MLKEM 等四字段 → `patches.yaml` 可留空，引擎能力保留（§12.3）。
+3. ✅ POC-3：mihomo v1.19.34 实测；`-t` 与 `PUT /configs` 的路径限制已记录（§12.4/§12.7）。
+4. ✅ Git 身份：owner=`cmsolcn`、module path=`github.com/cmsolcn/mirage`、LICENSE=MIT（2026-12-04）。
+5. ✅ metacubexd 分发：2026-12-14 由自研面板取代。
+6. ✅ 阶段二认证形态：单管理员 + 可选 TOTP 已实现（[security-totp.md](security-totp.md)）；只读账号/多用户角色仍未实现。
+7. ✅ 面板↔同步器联动：O1 已实现（总览同步卡片 + 手动触发 + `/healthz`）。
+8. ✅ 双核形态：按 `panel.yaml core.kind` 三选一（mock/mihomo/xray），不做双核并存；发布产物同时提供普通与 xray 变体（`make release`）。
+9. ✅ `Profile-Update-Interval` 落库：订阅档案已同步该头为 `interval_hours`（2026-12-15，`715400b`；§16.12.1）。
+
+**仍待确认 / 待用户环境回填（不阻塞 v0.3.0 候选判定，但发布前须确认）**
+
+1. **v0.3.0 tag 与 Release**：最新正式 tag 为 `v0.2.2`；`v0.3.0` 候选已具备（P9–P14 + O1–O5），tag 待用户确认。已从 `ec5e061` 验证 `make release RELVER=0.3.0` 构建（4 二进制 + SHA256SUMS）；收尾提交至 `c022916`（仅依赖整理，无代码/二进制变化）。**构建产物收尾时清理、不入库，tag 确认后需在最终 tag 提交上重新构建**。GitHub Release 需在网页上传附件（本机无 gh/token）。
+2. **Debian 12 arm64 真机验收**：安装 → 重启 → timer 连续成功、POC-4 TUN、POC-5 真机故障演练仍待用户 VPS；现有生产（linux/amd64）已升级验证 `0.3.4-dev`，不等于 arm64 目标机验收。
+3. **24h soak**：待目标机执行 `scripts/perf.sh --connections 5000 --soak 86400` 并回填 [perf-report.md](perf-report.md)；2026-12-15 完成的是 10s 压测与 120–300s 级别 soak（历史 P7）。
+4. **浏览器 JS 堆 @5000 连接复测**：2026-12-15 截图/浏览器验证为演示数据 24 连接、堆约 2.4–4.2 MiB；@500 的 2.4 MiB 与 @5000 的 5.2 MiB 为 2026-12-14 开发机实测（历史）；最终 @5000 复测待目标机 Chrome CDP。
+5. **生产同步事件（上游证书）**：上游 3x-ui HTTPS 证书（Let's Encrypt IP 证书）于 2026-12-14T15:19:02Z 过期，sync 自 23:19 起每 30 分钟以 69 失败；live/last-good 不变（§16.19）。待上游续期/检查 ACME 或反代后自动恢复；Mirage 不跳过 TLS 校验、当前无自定义 CA 配置项（系统信任库或 `SSL_CERT_FILE` 影响 Go 根证书）。
+6. **自适应同步周期**：`Profile-Update-Interval` 已在订阅档案落库并展示，但 sync 仍为固定 30 分钟；自适应调度未实现（候选）。
+7. **节点自动分组**：`include` 正则自动分组未实现（v0.1 用 `*`/`$ALL` 手动布局；候选）。
+8. **多用户/只读账号/角色**：未实现；当前单管理员 + 可选 TOTP。是否增加只读账号待确认。
+9. **3x-ui 版本**：未回显；如需精确兼容性记录，待面板确认。
+10. **其它部署目标**：路由器/NAS/OpenWrt、容器镜像与 rootless 模式未实现；列为后续候选（生产面板已以非 root `www` 运行，但 sync 标准模板仍以 root 写 live）。
+11. **面板 live 配置结构化表单**：未实现（当前为运行时设置表单 + 原文编辑；见 D15 实现现状与 §16.5）。
+
+---
 
 ## 15. 调研参考
 
@@ -965,23 +1006,26 @@ Route A 的缺口：**provider 不支持逐节点打补丁**（Reality 字段缺
 
 ## 16. 统一面板（Panel v2，阶段二）
 
-### 16.1 结论与范围（2026-12-14 用户确认）
+### 16.1 结论与范围（2026-12-14 用户确认；2026-12-15 收尾）
 
 - 面板**并入 Mirage 仓库**，Mirage 重构为「面板 + 同步器」统一项目。
-- 沿用 `docs/panel-v2-proposal.md` 的调研结论与架构；**本章为阶段二唯一事实来源**（与提案冲突以本章为准）。
+- 沿用 [panel-v2-proposal.md](panel-v2-proposal.md) 的调研结论与架构；**本章为阶段二唯一事实来源**（与提案冲突以本章为准）。
 - 后端采用 Go 单二进制：`mirage serve` 常驻面板；`sync/init/status/rollback/version` 保持 oneshot（D12）。
 - 前端 SolidJS + Vite + uPlot + 虚拟表格（D13）；通道/内存策略见 D14；配置安全下发见 D15；Xray 直连见 D16。
-- **范围**：mihomo 面板（P1–P3）+ Xray 面板（P4）+ 体验/安全/性能（P5–P7）；不做多租户/计费/订阅转换器（N9/N10）。
+- **范围**：mihomo 面板（P1–P3）+ Xray 面板（P4）+ 体验/安全/性能（P5–P7）+ 订阅档案/用量/备份/设置/DNS（P9–P14）+ 同步联动与交互/功能补齐（O1–O5）；不做多租户/计费/订阅转换器（N9/N10）。
+- **当前状态（2026-12-15）**：P0–P14、O1–O5 全部完成；`v0.2.0/v0.2.1/v0.2.2` 为已发布正式 tag，`v0.3.0` 候选待确认。`mirage serve` 的 UI 规范、组件与截图见 [panel-ui.md](panel-ui.md) 与 [screenshots/README.md](screenshots/README.md)。
 
 ### 16.2 进程与打包
 
 | 项 | 决策 |
 |---|---|
-| 二进制 | 单静态二进制 `mirage`；`serve` 前端资源用 `embed` 内嵌 |
-| 监听 | 默认 `127.0.0.1:8081`；`--listen` 覆盖；对外必须 TLS 反代（§11.4） |
-| systemd | 新增 `deploy/mirage-panel.service`（Type=simple、Restart=on-failure、最小权限）；`mirage-sync.timer` 不变 |
-| 配置 | 新增 `panel.yaml`（监听/认证/内核地址/UI 偏好），与三份输入配置分离；0600 |
+| 二进制 | 单静态二进制 `mirage`；`serve` 前端资源用 `embed` 内嵌（`internal/panel/webui`）；`make build` 默认不含 Xray，`make build-xray` / 发布 xray 变体启用 |
+| 监听 | 默认 `127.0.0.1:8081`；`--listen` 覆盖；对外必须 TLS 反代（§11.4）；生产 nginx :8443 → loopback |
+| 调试端口 | `--pprof` 可选，仅 `127.0.0.1:6060`，默认关闭；生产未启用；压测脚本用临时 mock 实例自行开启 |
+| systemd | `deploy/mirage-panel.service`（Type=simple、Restart=always、最小权限）；`mirage-sync.timer` 不变（生产中由 `mirage-dashboard.service` 提供 TLS） |
+| 配置 | `panel.yaml`（监听/认证/内核地址/配置下发/订阅档案/同步联动），与三份输入配置分离；0600 |
 | 兼容 | `mirage sync` 的 CLI/退出码/状态文件不变（回归测试门禁） |
+| 开发模式 | `--mock-core --mock-connections N` 使用确定性假内核；不连接真实 mihomo、不触碰 live；用于 UI/压测/截图 |
 
 ### 16.3 目录与依赖方向
 
@@ -989,132 +1033,150 @@ Route A 的缺口：**provider 不支持逐节点打补丁**（Reality 字段缺
 cmd/mirage
 internal/cli            → internal/panel, internal/app
 internal/panel
-  server/               路由、中间件、静态资源、SSE
+  server/               路由、中间件、静态资源、SSE、config/apply 进度
   hub/                  单例上游流、环形缓冲、fan-out
-  core/                 统一 Core 接口与数据模型（Connection/Stats/Proxy/Rule/Config）
-  adapters/mihomo/      REST + HTTP 流/WS
+  core/                 统一 Core 接口与数据模型（Connection/Stats/Proxy/Rule/Config 等）
+  adapters/mihomo/      REST + HTTP 流（/traffic /connections /memory /logs）
   adapters/xray/        gRPC（build tag xray）+ 配置校验/应用
-  configstore/          草稿、校验、diff、apply、last-good、审计
-  auth/                 argon2id、session、TOTP、CSRF
-  obs/                  结构化日志、脱敏、指标
-web/                    SolidJS 源码（Vite；构建产物 embed 到 internal/panel/web/dist）
+  configstore/          草稿、校验、diff、apply、last-good、审计（FileStore/MockStore/XrayStore）
+  profiles/             订阅档案、内置订阅、用量解析、备份 bundle
+  syncview/             state.json 安全子集投影（O1）
+  audit/                写操作审计（O4；环形 200 + actions.jsonl）
+  auth/                 argon2id、session、TOTP、CSRF、限流
+  panelcfg/             panel.yaml 严格解析与默认值
+  mock/                 确定性假内核（UI/压测/截图）
+  webui/                内嵌前端资源（make web-build 生成 dist，产物不入库）
+web/                    SolidJS 源码（Vite；构建到 internal/panel/webui/dist）
+api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69 schemas）
 ```
 
-依赖方向：`cli → panel → {hub, core, adapters, configstore, auth, obs} → model`；面板可复用 `validate/fsutil/deploy/state/log` 的既有安全模式；**同步流水线不得反向依赖面板**。
+依赖方向：`cli → panel → {server, hub, core, adapters, configstore, profiles, syncview, audit, auth, panelcfg} → model`；面板可复用 `validate/fsutil/deploy/state/log` 的既有安全模式；**同步流水线不得反向依赖面板**。
 
 ### 16.4 数据通道与内存预算
 
 - mihomo：`/traffic`、`/connections?interval=ms`、`/memory`、`/logs` 各一条上游流；`/connections` 全量快照由 `core` 转为增量事件。
 - Xray：`StatsService` 1s 轮询聚合 + `Handler/Routing` 按需调用；不做流式连接列表。
-- SSE 事件：`traffic`（1s）、`connections`（增量+周期全量）、`logs`（tail）、`state`（sync/内核状态）。
+- SSE 事件：`traffic`（1s）、`connections`（增量+周期全量）、`logs`（tail）、`state`（sync/内核状态）；`/api/v1/events` 单条上游流。
 - 预算（CI / 压测门禁）：
 
-| 指标 | 上限 | 测量方式 |
-|---|---|---|
-| 首屏 JS gzip / CSS gzip | 120KB / 15KB | Vite 构建报告脚本 |
-| 浏览器 JS 堆 @500 连接 | 25MB | Chrome Memory 压测 |
-| 面板后端 RSS @5k 连接 | 80MB | 压测 + pprof |
-| 空闲 CPU | 1% | 24h soak |
-| 24h 内存漂移 | +5% 内 | soak 报告 |
+| 指标 | 上限 | 测量方式 | 2026-12-15 状态 |
+|---|---|---|---|
+| 首屏 JS gzip / CSS gzip | 120KB / 15KB | Vite 构建报告脚本（`make web-check`） | ✅ 75.0KB / 12.6KB |
+| 浏览器 JS 堆 @500 连接 | 25MB | Chrome Memory 压测 / CDP `Runtime.getHeapUsage` | 历史 2.4 MiB@500（2026-12-14）；截图演示数据 2.4–4.2 MiB@24；@5000 复测待回填 |
+| 面板后端 RSS @5k 连接 | 80MB | 压测 + pprof | ✅ 2026-12-15 负载 23.6MB / 基线 25.3MB（波动） |
+| 空闲 CPU | 1% | 24h soak | ⏳ 待 24h soak |
+| 24h 内存漂移 | +5% 内 | soak 报告 | ⏳ 待 24h soak（120–300s 采样无泄漏迹象） |
 
-### 16.5 配置下发与安全
+> 预算口径：面板后端 RSS 不含 mihomo 内核自身内存（生产 mihomo 约 109MB 属内核进程）；生产面板 RSS 约 14.8MB（2026-12-15 观测）。任何一项超预算：先优化，不得直接放宽阈值。
+
+### 16.5 配置下发与安全（P3，2026-12-14 落地；2026-12-15 核对行为差异）
 
 - 流程（D15）：表单/原文 → L1 → 内核原生校验 → diff → 原子写 → 重载/重启 → 探测 → 失败回滚 last-good。
-- 认证：默认单管理员；argon2id 口令 + 签名 session cookie（`HttpOnly/Secure/SameSite=Strict`）+ 可选 TOTP；登录限流；CSRF token；CSP 无外链。
+- 认证：默认单管理员；argon2id 口令 + 签名 session cookie（`HttpOnly`/`SameSite=Lax`/`Secure` 可选）+ 可选 TOTP；登录限流；CSRF token；无外链资源（见 §11.4）。
 - 密钥：mihomo Secret / Xray API 凭据只存服务端 0600 文件；前端永不接触 secret；日志/审计全脱敏。
-- 危险操作（关全部连接、切换内核、覆盖配置）需要二次确认；所有 apply 写审计（who/when/diff hash/result）。
+- 危险操作（关闭全部连接、覆盖配置等）需要二次确认；所有 apply 写审计（who/when/diff hash/result）。
 
-P3 落地细节（2026-12-14）：
+**P3 落地与当前行为**：
 
-- 目标文件：`mirage serve` 面板编辑**当前 mihomo live 配置**（`config.live_path`，默认 `/etc/mihomo/config.yaml`），不是订阅输入层；面板 apply 后若下次 `mirage sync` 运行会按输入重新渲染覆盖——P3 明确此边界，输入层编辑留待 P5+。
-- 端点（`/api/v1/config/*`）：`GET edit`（返回 live 原文 + sha256 + 路径）、`POST validate`（L1 + `mihomo -t`，错误返回可读 stderr 摘要）、`POST diff`（行级近似 diff：公共前后缀 + 变更块，返回 unified 文本与 added/removed 计数）、`POST apply`（校验→备份→原子写→重载→探测，失败自动回滚）、`GET history`（最近审计，默认 20 条）。
-- apply 流程与失败语义：内容与当前 live 相同 → no-op（不重载）；L1 或 `mihomo -t` 失败 → 400，live 字节不变；写入前把当前 live 备份到 `config.history_dir`（默认 `/var/lib/mirage/panel-history`，0600）；原子写（0640、属组 `config.group`）；随后 `PUT /configs?force=true` 重载并探测 `GET /version`；重载或探测失败 → 用备份回滚并再次重载（复用 `internal/deploy`），返回 500 且 `rolled_back=true`；回滚也失败 → 500 并提示人工介入。
+- 目标文件：`mirage serve` 面板编辑**当前 mihomo live 配置**（`config.live_path`，默认 `/etc/mihomo/config.yaml`），不是订阅输入层；面板 apply 后若下次 `mirage sync` 运行会按输入重新渲染覆盖——P3 明确此边界，输入层编辑留待后续。
+- 端点（`/api/v1/config/*`）：`GET edit`（live 原文 + sha256 + 路径）、`POST validate`（L1 + `mihomo -t`，错误返回可读 stderr 摘要）、`POST diff`（行级近似 diff：公共前后缀 + 变更块，返回 unified 文本与 added/removed 计数）、`POST apply`（校验→备份→原子写→重载→探测，失败自动回滚）、`GET apply/progress`（应用阶段）、`GET history`（最近审计，默认 20 条，最大 200）。
+- **状态码与回滚语义（按 2026-12-15 代码实测）**：
+  - 内容与当前 live 相同 → 200 `applied=false`（no-op，不重载）；
+  - L1 或 `mihomo -t` 失败 → **400** `invalid=true`、`rolled_back=false`，live 字节不变；
+  - 重载/探测失败且**回滚成功** → **500** 且 `rolled_back=true`（已回滚到应用前版本，前端提示“配置被内核拒绝，已回滚”）；
+  - **回滚也失败** → **500** 且 `rolled_back=false`（需人工介入；旧稿在 P3/P4 处写 `rolled_back=true` 有误，已修正）；
+  - 其它 apply 失败（读 live/备份/写临时文件/原子写/无 controller 等）→ 500，`rolled_back=false`；
+  - 未配置 `config.live_path` 时配置写接口返回 **501**。
+- **应用进度**：`GET /api/v1/config/apply/progress` 返回 `{stage, finished, started_at?, error?}`，阶段为 `idle/validating/writing/reloading/probing/done/failed`。mihomo `FileStore` 通过 `SetOnStage` 报告真实阶段；`MockStore` 仅报告 `validating/writing`；**`XrayStore` 未实现 `SetOnStage`，Xray apply 期间进度可能停留在 `validating` 直到 `done/failed`**（已知差异，前端轮询失败不阻塞应用）。
+- apply 写入前把当前 live 备份到 `config.history_dir`（默认 `/var/lib/mirage/panel-history`，0600）；原子写（0640、属组 `config.group`）；随后 `PUT /configs?force=true` 重载并探测 `GET /version`；失败用备份回滚并再次重载（复用 `internal/deploy`）。
 - 审计：`history_dir/audit.jsonl`（0600，每次 append 一行 JSON：time、actor（P6 前固定 `local`）、action、result（applied|rolled-back|rollback-failed|no-op|invalid）、sha256 前后、diff hash、message），日志/审计不写入配置内容。
-- 开发模式：`--mock-core` 使用内存 Store（默认走校验但不调用 mihomo，便于 UI 开发）；真实模式未配置 `config.live_path` 时写接口返回 501。
-- 校验工作目录：`config.workdir` 必须是 mihomo 实际工作目录（含 `geoip.dat`/`geosite.dat`/`country.mmdb` 等），生产为 `/etc/mihomo`；若指向空目录，`mihomo -t` 可能尝试联网下载 geo 文件而超时（P3 实测）。
-- 安全边界：P3 无鉴权，默认仅监听 127.0.0.1；写接口要求同源 JSON、`Cache-Control: no-store`；P6 加鉴权/CSRF 后开放远程监听；P3 起「面板不得直接写 live」由 `configstore` 单测覆盖（坏配置 live 不变、重载失败回滚）。
+- 开发模式：`--mock-core` 使用内存 Store（走校验但不调用 mihomo，便于 UI 开发）；真实模式未配置 `config.live_path` 时写接口返回 501。
+- 校验工作目录：`config.workdir` 必须是 mihomo 实际工作目录（含 `geoip.dat`/`geosite.dat`/`country.mmdb` 等），标准布局为 `/etc/mihomo`（实际布局见 §6.1）；若指向空目录，`mihomo -t` 可能尝试联网下载 geo 文件而超时（P3 实测）。
+- **配置编辑形态**：当前为「运行时设置表单（`PATCH /api/v1/configs/runtime`，只改运行态、不落盘、不写 live、不进 last-good/审计；Xray 模式隐藏）+ live 原文编辑器（走 D15）」。live 的结构化表单编辑未实现；D15 的“表单+原文”在现版本体现为这两条路径，若后续新增结构化表单须接入完整安全流水线。
+- 安全边界：P3 起「面板不得直接写 live」由 `configstore` 单测覆盖（坏配置 live 不变、重载失败回滚）；P6 加鉴权/CSRF 后开放远程监听。
 
-### 16.6 Xray 适配（v1 边界）
+### 16.6 Xray 适配（v1 边界，P4/P4.2；2026-12-15 核对）
 
 - 能力：统计（inbound/outbound/user；tag 形如 `<level>>>>[name]>>>traffic>>>uplink|downlink`）、配置查看/校验/应用/重启、Handler/Routing 热操作（按 xray-core 版本做能力位探测）。
-- 降级：无连接列表 → 只展示按 tag 聚合；`/logs` 无推送 → 轮询 journal。
-- 配置应用：`xray run -test -c <tmp>` → 原子写 → `systemctl restart xray`（命令可配置）→ 健康探测 → 失败回滚。
-- 构建：`xray` build tag 引入 grpc/protobuf；无 tag 构建时面板显示"未编译 Xray 支持"。
+- 降级：无连接列表 → 只展示按 tag 聚合；`/logs` 无推送 → 轮询 journal（当前日志页在 Xray 模式不显示，见下）。
+- 配置应用：`xray run -test -c <tmp>.json` → 备份 → 原子写 → 重启（`config.restart_argv`，默认 `systemctl restart xray`，参数数组不拼 shell）→ 健康探测（gRPC `GetSysStats`）→ 失败回滚并再次重启/探测。
+- 构建：xray build tag 引入 grpc/protobuf；无 tag 构建时面板显示"未编译 Xray 支持"；`make build-xray` 或发布 xray 变体。
+- **当前页面集（2026-12-15）**：Xray 模式可见 **总览 / 流量 / 订阅 / 配置 / 设置** 5 个 tab；连接/代理/规则/日志返回 501 并在前端隐藏。总览以「标签流量」表替代热门代理/规则命中/延迟卡。
+- **标签聚合**：`GET /api/v1/xray/tags` 返回 `[{kind,tag,up,down}]`（inbound/outbound/user，排除 `api`）；mihomo 或不支持的内核返回 501；前端总览页在 xray 模式展示「标签流量」表（5s 刷新）。
+- **统计前置条件（实测）**：Xray-core v26.11.9 需在核心配置显式开启 `policy.system.statsInboundUplink/statsInboundDownlink/statsOutboundUplink/statsOutboundDownlink`；未开启时 `QueryStats` 返回空、面板总览流量恒为 0；前端在标签为空时展示提示（i18n zh/en）。
+- **状态码与回滚语义**：校验失败 → 400 且 live 不变；重启/探测失败且回滚成功 → 500 `rolled_back=true`（`ErrRolledBack`）；回滚也失败 → **500 `rolled_back=false`**（`ErrRollbackFailed`，message 提示人工介入；旧稿写 `rolled_back=true` 有误，已修正）；所有结果写审计。
+- **进度差异**：XrayStore 未实现 `SetOnStage`，apply 进度可能停在 `validating` 直到 `done/failed`（§16.5）。
+- 验证：configstore 单测（注入 Runner/Restart/Probe）覆盖 no-op、成功、校验失败、重启失败回滚、探测失败回滚、回滚失败；Xray-core v26.11.9 沙盒实测 validate 200/400、真实 apply 触发重启并通过探测、相同内容 no-op、注入重启失败后 500 `rolled_back=true` 且 live 字节不变、xray 存活、审计完整。
+- P8.7 交互：provider 详情 `GET /api/v1/providers/{name}`、连接详情只读 Dialog；Xray 模式开放「配置」tab（复用 `XrayStore` 安全下发，隐藏 mihomo 专属运行时设置/缓存清理）。
 
-P4 落地（v1 统计，2026-12-14）：
+### 16.7 里程碑 P0–P14 / O1–O5（全部完成；验收证据见 [plan.md](plan.md)）
 
-- 依赖策略：不依赖 `xray-core` 模块（GPL + 依赖面过大）；手写最小 wire-compatible proto（`api/xray/stats/v1/stats.proto`：StatsService/QueryStats/GetStats/GetSysStats），`protoc` 生成代码并加 `//go:build xray`；仅 `google.golang.org/grpc` + `google.golang.org/protobuf` 两个直接依赖，且只在 `-tags xray` 构建中编译。默认 `make build` 保持轻量；Xray 能力构建用 `make build-xray`（或 `make build-xray BIN=mirage-xray`）。
-- 统计口径：`QueryStats(pattern)` 服务端为子串匹配；汇总 `>>>traffic>>>uplink|downlink`，优先只计 `inbound>>>` 计数，**排除 `inbound>>>api>>>`**（面板轮询自身经 API 入站产生的流量，否则形成自我放大）；无 inbound 计数时回退全部。`GetSysStats` 提供 Alloc/Sys 作为内存指标。
-- 版本探测：优先 `config.binary`（或 `PATH` 中的 `xray`）执行 `xray version` 取首行；失败回退 `xray(unknown)`。
-- 降级：连接列表、连接流、代理分组、规则、日志推送均返回 `core.ErrUnsupported`（HTTP 501，可读错误）；前端在 `kind=xray` 时只保留「总览/流量」页并显示降级提示。
-- 统计前置条件：Xray 需在配置中开启 `policy.system.statsInboundUplink/Downlink` 与 `statsOutboundUplink/Downlink`（v26.11.9 默认关闭；否则统计为空）。面板在 `kind=xray` 且标签为空时展示提示（i18n 中英文），避免误判为面板故障。
-- 配置下发/重启（`xray run -test -c`、原子写、restart、探测、回滚）在 P4.2 实现；P4 v1 的 `config.live_path` 仅用于只读展示（RawConfig）。
-
-P4.2 落地（配置下发/重启/标签聚合，2026-12-14）：
-
-- 配置下发：`configstore.XrayStore` 实现 `Store`：JSON 解析（L1）→ `xray run -test -c <tmp>.json`（临时文件保留 `.json` 扩展名，超时默认 10s；xray 的失败信息在 stdout，错误摘取 stdout+stderr 各截断）→ 备份 `history_dir/backup-*.json`（0600）→ 原子写 live（默认 0640、属组可配）→ 重启 → 探测 → 失败回滚。内容 sha 相同直接 no-op（不校验/不重启）。
-- 失败语义（D15）：校验失败 → 400 且 live 不变；重启失败或探测失败 → 用备份恢复 live 并再次重启+探测，成功则 500 `rolled_back=true`；回滚也失败 → 500 `rolled_back=true` 且 message 提示人工介入（`ErrRollbackFailed`）。所有结果写 `history_dir/audit.jsonl`（applied/no-op/invalid/rolled-back/rollback-failed）。
-- 重启命令：`config.restart_argv`（默认 `["systemctl","restart","xray"]`，参数数组执行、默认超时 30s，不拼 shell）；测试可注入。
-- 健康探测：默认 `xray.Probe`（gRPC `GetSysStats`，默认 3s）；探测失败视同重启失败进入回滚。
-- 标签聚合：`GET /api/v1/xray/tags` 返回 `[{kind,tag,up,down}]`（inbound/outbound/user，排除 `api`）；mihomo 或不支持的内核返回 501；前端总览页在 xray 模式展示「标签流量」表（5s 刷新）。
-- 验证：configstore 单测（注入 Runner/Restart/Probe）覆盖 no-op、成功、校验失败、重启失败回滚、探测失败回滚、回滚失败；Xray-core v26.11.9 沙盒实测：validate 200/400、真实 apply 触发重启并通过探测、相同内容 no-op、注入重启失败后 500 `rolled_back=true` 且 live 字节不变、xray 存活、审计记录完整。
-- 统计前置条件（实测）：Xray-core v26.11.9 需在核心配置显式开启 `policy.system.statsInboundUplink/statsInboundDownlink/statsOutboundUplink/statsOutboundDownlink`；未开启时 `QueryStats` 返回空、面板总览流量恒为 0（沙盒运行配置已按此配置，README 部署说明已标注）。
-
-P8.7 交互增强与 Xray 配置页（2026-12-14）：
-
-- provider 详情：新增 `GET /api/v1/providers/{name}`（`core.ProviderDetailReader`）返回 provider 元信息与节点列表（name/type/alive/delay/history）；mihomo 与 mock 均实现；代理页 provider 行新增「详情」Dialog（含测速地址/更新时间/节点延迟徽标），未知 provider 返回可读错误。
-- 连接详情：连接表行新增「详情」Dialog（连接 ID/建立时间/主机/类型/网络/来源/目标/链路/规则/进程/流量/速率），只读展示，不新增写接口。
-- Xray 配置下发入口：Xray 模式开放「配置」tab（总览/流量/配置），复用 P3 同一套 Store 流水线（`XrayStore`：`xray run -test` 校验 → 备份 → 原子写 → 重启 → 探测 → 失败回滚 → 审计）；配置页在 Xray 模式隐藏 mihomo 专属的运行时设置/缓存清理，并提示「校验后重启 xray-core、失败自动回滚」；未配置 `config.live_path` 时写接口仍返回 501。
-- 验证：Go 单测（provider 详情 adapter/server 200/501、XrayStore 7 用例）+ Xray-core v26.11.9 沙盒实测（validate 200/400、apply 触发重启并通过探测、坏 JSON 400 且 live 不变、注入重启失败 500 且 live 字节不变、审计完整）；前端 tsc/vitest/预算通过。
-
-### 16.7 里程碑 P0–P8（合计约 22–31 人日，详见 plan §11）
-
-| 里程碑 | 交付 | 验收 | 估时 |
+| 里程碑 | 交付摘要 | 状态 | 关键验收/证据 |
 |---|---|---|---|
-| P0 | 立项与契约：OpenAPI、mihomo mock、Go 包骨架、`serve` 空壳、web 脚手架、预算脚本 | `go test ./...` 绿；`serve --mock-core` 可启动；CI 体积门禁可跑 | 2–3d |
-| P1 | hub + mihomo 只读：overview/traffic/connections/proxies/rules/logs、SSE、前端总览/连接/流量 | 单上游流；500 连接渲染达标；mock 集成测试 | 4–5d |
-| P2 | 交互：关连接、切换、测速、provider 更新、规则禁用、日志级别 | 操作幂等/错误可读；UI 状态一致 | 3–4d |
-| P3 | mihomo 配置：双模式编辑、L1+`-t`、diff、apply/reload、回滚 | 坏配置不落 live；回滚三场景测试 | 4–5d |
-| P4 | Xray v1：gRPC 统计、tag 聚合、配置校验/应用/重启 | 沙盒 xray-core 集成；降级提示正确 | 4–5d |
-| P5 | 体验：主题/i18n/移动端/可访问性 | 移动端可用；对比度检查 | 2–3d |
-| P6 | 安全运维：auth/TOTP/限流/审计、`mirage-panel.service`、install.sh 扩展 | 安全清单通过；systemd 沙盒验证 | 2–3d |
-| P7 | 性能专项：5k 压测、24h soak、内存/体积达标 | 全部预算门禁 | 2–3d |
-| P8 | v0.2.0 发布：文档/截图/CHANGELOG/Release（amd64+arm64） | 发布 checklist | 1d |
+| P0 | OpenAPI、mihomo mock、`internal/panel` 骨架、`serve` 空壳、web 脚手架、预算脚本 | ✅ 2026-12-14 | `make check`；`serve --mock-core` 启动；`make web-check` 门禁 |
+| P1 | hub + mihomo 只读（总览/流量/连接/代理/规则/日志）+ SSE + 前端三页 | ✅ 2026-12-14 | 单上游流；500 连接渲染；mock 集成测试 |
+| P2 | 交互：关连接、切换、测速、provider、规则禁用、日志级别 | ✅ 2026-12-14 | 操作幂等/错误可读；mock 状态机 |
+| P3 | mihomo 配置安全下发：校验/diff/apply/reload/回滚/审计 | ✅ 2026-12-14 | 坏配置不落 live；回滚场景测试；§16.5 |
+| P4 | Xray v1：gRPC 统计、tag 聚合、配置校验/应用/重启、降级 | ✅ 2026-12-14 | Xray-core v26.11.9 沙盒；xray build tag；§16.6 |
+| P5 | 主题/i18n/移动端/可访问性 | ✅ 2026-12-14 | 主题/语言持久化；AA 对比度抽检；5 个 vitest |
+| P6 | 认证/TOTP/CSRF/限流/审计、systemd、install.sh 扩展 | ✅ 2026-12-14 | 安全清单；未登录 401、CSRF 403；systemd verify |
+| P7 | 性能专项：5k 压测、soak、预算门禁、连接通道放大修复 | ✅ 2026-12-14 | RSS@5k 23–39MB；JS/CSS 预算；§16.11 |
+| P8 | v0.2.0 发布（随后 v0.2.1/v0.2.2 增量发布） | ✅ 2026-12-14 | tag `v0.2.0/v0.2.1/v0.2.2` 已推送；发布说明/清单/CHANGELOG |
+| P8.5 | Kumo 参考 UI 重构（token/组件/总览/列表页/移动端/可访问性） | ✅ 2026-12-14 | token/组件规范；截图与预算；见 [panel-ui.md](panel-ui.md) |
+| P8.6 | 运行时设置、缓存清理、规则命中/Provider、分组测速、日志运维 | ✅ 2026-12-14 | 7 条新路由；运行时 PATCH 不落盘 |
+| P8.7 | Provider/连接详情、Xray 配置下发页与进度提示 | ✅ 2026-12-14 | `/providers/{name}`、XrayStore、详情 Dialog |
+| P9 | 订阅档案与节点管理、内置订阅 `/sub/{token}` | ✅ 2026-12-14 | profiles 包/server 测试；订阅页 |
+| P10 | 除总览外页面统一改造（page-head/card/工具栏/表格/移动端） | ✅ 2026-12-14 | 预算不超；当前截图集 |
+| P11 | 订阅用量与到期展示（`Subscription-Userinfo`） | ✅ 2026-12-14 | usage 解析/持久化/刷新；用量条；§16.12.1 |
+| P12 | 订阅档案整包备份/恢复（merge/replace） | ✅ 2026-12-14 | bundle/server 测试；设置页备份卡片；§16.12.2 |
+| P13 | 设置页与面板信息 `GET /api/v1/panel` | ✅ 2026-12-14 | 设置页；Xray 允许 settings/subscriptions；§16.13 |
+| P14 | DNS 查询测试（经内核 `/dns/query`） | ✅ 2026-12-14 | adapter/mock/server 测试；Xray 501 降级；§16.14 |
+| O1 | 同步器状态与手动触发（总览同步卡、`/healthz`、`/api/v1/sync*`） | ✅ 2026-12-14 | syncview/server 测试；生产验证；§16.15 |
+| O2 | 4 强调色、i18n 残留清理、死代码、加载骨架 | ✅ 2026-12-14 | 17 vitest；JS 71.7KB；§16.16 |
+| O3 | hash 路由、持久化、未保存守卫、diff 预览、快捷键、CSV | ✅ 2026-12-14 | 28 vitest；CDP e2e；§16.17 |
+| O4 | 订阅复制、全局节点导出、写操作审计、错误文案 | ✅ 2026-12-14 | audit/profiles/server 测试；§16.18 |
+| O5 | 运维手册、v0.3.0 发布说明/清单、升级→回滚→再升级演练 | ✅ 2026-12-14 | [ops-runbook.md](ops-runbook.md)、[release-notes-v0.3.0.md](release-notes-v0.3.0.md)、[release-checklist-v0.3.0.md](release-checklist-v0.3.0.md) |
 
-### 16.8 与 v0.1 的关系
+> 注：P8.5–P8.7 为 v0.2.1/v0.2.2 内容；P9–P14、O1–O5 为 v0.3.0 候选内容。各里程碑原始输出摘要与部署记录见 [plan.md](plan.md)；关键命令与数值在 §16.11/§16.19 保留当前复测结果。
 
-- v0.1 的 sync 能力与发布流程不变；v0.1.0 tag 未单独创建，其内容并入 **v0.2.0**（2026-12-14 已打 annotated tag 并推送；真机验收/24h soak 为发布后回填项，见 plan §7.2 与发布清单）。
+### 16.8 与 v0.1 的关系与版本线
+
+- v0.1 的 sync 能力与发布流程不变；**`v0.1.0` 未单独打 tag**，其同步器内容并入 **`v0.2.0`**（2026-12-14 annotated tag 并推送）；真机验收/24h soak 仍为发布后回填项（§14、[release-checklist.md](release-checklist.md)）。
+- 版本线：`v0.2.0`（统一项目首版）→ `v0.2.1`（Kumo 参考 UI、运行时设置、规则命中/Provider、分组测速、日志运维）→ `v0.2.2`（P8.7 Provider/连接详情、Xray 配置下发页）→ **`v0.3.0` 候选**（P9–P14 + O1–O5；tag 待用户确认）。
 - 阶段二开发期间 `main` 保持可发布；`web/` 构建产物只进二进制、不进仓库（`.gitignore`）。
-- 版本号：阶段二发布 `v0.2.0`；CHANGELOG 区分"同步器修复"与"面板新增"。
-- 文档：本章 + plan §11 为阶段二事实来源；提案文件保留为调研记录。
+- 生产版本记录：2026-12-14 的 0.2.x/0.3.x-dev 部署属历史（见 [plan.md](plan.md) §3/§11）；**当前生产运行 `0.3.4-dev`（commit `ec5e061`），回滚点为 `/home/Mirage/bin/mirage-0.3.3.bak`（0.3.3-dev，commit `c5fe4bb`）**；收尾 HEAD 为 `c022916`（仅依赖整理，不改变生产二进制）。
+- 文档：本章 + [plan.md](plan.md) 为阶段二事实来源；[panel-ui.md](panel-ui.md) 为当前 UI 规范；提案文件保留为调研记录；历史发布说明/清单保留为历史记录。
 
-### 16.9 体验与可访问性（P5 落地）
+### 16.9 体验与可访问性（P5；O2 补充）
 
 目标：在不引入额外运行时依赖、不回退体积预算的前提下，完成主题、i18n、移动端与基本可访问性。
 
 - **主题**：`ThemeMode = auto | light | dark`，持久化 `localStorage("mirage.theme")`；`auto` 通过 `prefers-color-scheme` 实时解析，`<html data-theme>` + `color-scheme` 双写；浅/深主题均以 CSS 变量实现，无内联硬编码颜色（代码块/日志等复用 `--code-bg`）。初始化/监听在 `web/src/theme.ts`，纯函数 `resolveTheme(mode, prefersDark)` 单测覆盖。
-- **i18n**：自研轻量字典（`web/src/i18n.ts`，zh/en 全量 key 对齐，`t(key, vars)` 支持 `{name}` 插值），无第三方 i18n 运行时；locale 持久化 `localStorage("mirage.locale")`，缺省按 `navigator.language` 判定，`<html lang>` 同步；`ruleZh`/`fmtTime` 随 locale 切换（英文保留内核原始类型名）。
-- **移动端**：≤860px 头部换行、标签横向滚动；≤720px 指标卡两列、连接表隐藏次要列（规则/链路/操作）、日志行可换行；表格与虚拟列表保持可用（不引入横向页面滚动）。
-- **可访问性**：跳转主内容链接（skip-link）、`role=tablist/tab` + `aria-selected` + ←/→ 键盘切换、`:focus-visible` 全局焦点环、表单 `label` 关联、表格 `scope="col"`、日志 `role="log" aria-live="polite"`、错误 `role="alert"`、`prefers-reduced-motion` 关闭动画；浅色主题对比度按 WCAG AA 选色。
-- **预算**：P5 完成后首屏 JS gzip 39.8KB（≤120KB）、CSS 3.3KB（≤15KB）；未新增 npm 依赖（theme/i18n 自研）；新增 5 个 vitest 用例（i18n 3 + theme 2），合计 16 passed。
-- **边界**：服务端返回的错误文案仍为中文（P6/P8 可按需要扩展）；未引入自动化 axe 审计（P7 性能/质量专项可选）；uPlot 图表内部 DOM 的可访问性有限，以数据表/文本摘要作为替代信息。
+- **强调色（O2）**：`Accent = orange|blue|green|violet`，`data-accent` 驱动 `--brand*` 亮/暗调色板；默认橙；持久化 `localStorage("mirage.accent")`；设置页单选卡；不改变图表/状态色。
+- **i18n**：自研轻量字典（`web/src/i18n.ts` + `i18n-extra.ts`，zh/en 全量 key 对齐，`t(key, vars)` 支持 `{name}` 插值），无第三方 i18n 运行时；locale 持久化 `localStorage("mirage.locale")`，缺省按 `navigator.language` 判定，`<html lang>` 同步；`ruleZh`/`fmtTime` 随 locale 切换（英文保留内核原始类型名）。
+- **移动端**：≤860px 头部换行、标签横向滚动；≤720px 指标卡两列、连接表隐藏次要列、日志行可换行；表格与虚拟列表保持可用（不引入横向页面滚动）。响应式断点与移动端截图见 [panel-ui.md](panel-ui.md) 与 [screenshots/README.md](screenshots/README.md)。
+- **可访问性**：跳转主内容链接（skip-link）、`role=tablist/tab` + `aria-selected` + ←/→ 键盘切换、`:focus-visible` 全局焦点环、表单 `label` 关联、表格 `scope="col"`、日志 `role="log" aria-live="polite"`、错误 `role="alert"`、`prefers-reduced-motion` 关闭动画；浅色主题对比度按 WCAG AA 选色；Dialog 焦点陷阱与 Esc/遮罩关闭、关闭后焦点还原。
+- **加载态（O2）**：`SkeletonRows`（`role=status` + `aria-label`）用于代理/规则/配置/订阅页首次加载；空态只在 `!loading()` 后出现。
+- **边界**：服务端错误文案仍为中文（英文界面可能显示中文后端错误）；未引入自动化 axe 审计；uPlot 图表内部 DOM 的可访问性有限，以数据表/文本摘要作为替代信息；不提供多用户偏好同步。
 
-### 16.9.1 UI 参考落地（2026-12-14 复核）
+> 2026-12-15 真实浏览器回归发现并修复了登录页与 Icon 渲染问题（§16.19）；当前 UI 截图见 `panel-overview.png`、`panel-settings.png` 等，索引见 [screenshots/README.md](screenshots/README.md)。
 
-> 按 `@cloudflare/kumo@2.20.0`（MIT）取证，重做语义 token（canvas/base/elevated/recessed/tint、line/hairline、focus、阴影档位、圆角 4/6/8/10/12）与组件配方（按钮/输入/徽章/表格/segmented tabs/dialog/switch/tooltip/toast/empty），登记差异（保留 Mirage 橙品牌、SolidJS+CSS 变量替代 Tailwind/React、内联 SVG 图标）。取证记录见 `docs/kumo-reference.md`，落地与截图见 `docs/panel-ui.md §9`，页面在 `web/src/styles/{tokens,ui}.css` 与 `web/src/components/ui/`。
+### 16.9.1 UI 参考落地（Kumo 参考）
+
+> 按 `@cloudflare/kumo@2.20.0`（MIT）取证，重做语义 token（canvas/base/elevated/recessed/tint、line/hairline、focus、阴影档位、圆角 4/6/8/10/12）与组件配方（按钮/输入/徽章/表格/segmented tabs/dialog/switch/tooltip/toast/empty），登记差异（保留 Mirage 橙品牌、SolidJS+CSS 变量替代 Tailwind/React、内联 SVG 图标）。取证记录见 [kumo-reference.md](kumo-reference.md)；当前 UI 规范与组件清单见 [panel-ui.md](panel-ui.md)；页面在 `web/src/styles/{tokens,ui}.css` 与 `web/src/components/ui/`。
 
 ### 16.9.2 P8.6 页面能力增强（2026-12-14）
 
 在不改变 D15 安全下发边界的前提下，把面板从"只读 + 少量操作"扩展为"可运维"：
 
-- **运行时设置（不落盘）**：`GET/PATCH /api/v1/configs/runtime`，白名单字段 `mode`、`log-level`、`mixed-port`、`allow-lan`、`ipv6`、`bind-address`、`tcp-concurrent`、`unified-delay`、`find-process-mode`、`interface-name`、`routing-mark`、`tun.enable`；PATCH 经 `PATCH /configs` 立即生效，**不写 live 配置文件**，内核重启后恢复文件配置；非法字段/取值 400，未知能力 501。
+- **运行时设置（不落盘）**：`GET/PATCH /api/v1/configs/runtime`，白名单字段 `mode`、`log-level`、`mixed-port`、`allow-lan`、`ipv6`、`bind-address`、`tcp-concurrent`、`unified-delay`、`find-process-mode`、`interface-name`、`routing-mark`、`tun.enable`；PATCH 经 `PATCH /configs` 立即生效，**不写 live 配置文件**，内核重启后恢复文件配置；非法字段/取值 400，未知能力 501。前端配置页当前展示 8 个常用字段（mode/log-level/mixed-port/bind-address/allow-lan/ipv6/tcp-concurrent/unified-delay）。
 - **缓存运维**：`POST /api/v1/cache/fakeip/flush`、`POST /api/v1/cache/dns/flush`。
 - **规则可观测/可操作**：`/rules` 透出 `hit_count/hit_at/miss_count/miss_at`；页面支持搜索、启用/禁用过滤、按命中排序、规则 Provider 更新（`GET /api/v1/rule-providers`、`PUT /api/v1/rule-providers/{name}`）。
 - **代理运维**：`GET /api/v1/groups/{name}/delay` 全组测速；代理页支持节点搜索、按延迟排序、可用数统计。
-- **连接运维**：按流量/建立时间排序、筛选结果流量合计、"关闭筛选结果"批量操作。
-- **日志运维**：级别过滤、关键字搜索、暂停/继续、清空、自动滚动。
-- **总览**：新增「规则命中 Top5」。
-- 所有写操作沿用 P6 鉴权 + CSRF；运行时设置与规则临时禁用均属"内核运行态"，**不是**配置下发，不进入 last-good/审计；配置下发仍走 §16.5/D15。
+- **连接运维**：按流量/建立时间排序、筛选结果流量合计、关闭筛选结果/关闭全部（Dialog 确认）；**没有**逐行勾选多选。
+- **日志运维**：级别过滤、关键字搜索、暂停/继续、清空、自动滚动、CSV 导出；内存保留最近 500 条（初始回填 200 条）。
+- **总览**：新增「规则命中 Top5」；同步器状态卡（O1）。
+- 所有写操作沿用 P6 鉴权 + CSRF；运行时设置与规则临时禁用均属"内核运行态"，**不是**配置下发，不进入 last-good/回滚；但写操作审计会记录 `runtime.patch`/`rules.disable`（§16.18）；配置下发仍走 §16.5/D15。
 
 ### 16.10 安全运维（P6 落地）
 
@@ -1126,23 +1188,23 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
     enabled: true
     file: /etc/mirage/panel-users.yaml   # 0600，仅存 argon2id 哈希
     session_ttl: 12h                    # 可选，默认 12h
-    cookie_secure: false                # 走 HTTPS 反代时置 true
+    cookie_secure: false                # 走 HTTPS 反代时置 true（生产为 true）
     totp: false                         # 可选；用户文件含 totp_secret 时启用
   ```
   `auth.enabled=false`（默认）时行为与 P5 完全一致，但 `serve` 启动日志明确打印 `WARN auth disabled`；`auth.enabled=true` 时必须显式配置 `auth.file`，文件缺失/格式错误启动即失败（65），不静默降级。
-- **用户文件**：YAML `users: [{username, password_hash, totp_secret?}]`，`password_hash` 为 PHC 字符串（`$argon2id$v=19$m=65536,t=3,p=2$<salt>$<hash>`）。提供 `mirage serve --hash-password` 辅助生成（stdin 读密码，避免出现在 shell 历史/进程参数）；`golang.org/x/crypto/argon2` 为白名单依赖。
+- **用户文件**：YAML `users: [{username, password_hash, totp_secret?}]`，`password_hash` 为 PHC 字符串（`$argon2id$v=19$m=65536,t=3,p=2$<salt>$<hash>`）。提供 `mirage serve --hash-password` 辅助生成（stdin 读密码，避免出现在 shell 历史/进程参数）；`golang.org/x/crypto/argon2` 为白名单依赖。详见 [security-totp.md](security-totp.md)。
 - **会话与 CSRF**：登录成功签发随机 32 字节 session（内存表，带过期），Cookie `mirage_session`：`HttpOnly; SameSite=Lax; Path=/; Secure=<cookie_secure>`；登录响应同时返回 `csrf_token`，之后所有非 GET 请求必须携带 `X-CSRF-Token` 且与会话绑定（双重校验：Origin/Host 校验 + token 匹配）。SSE（GET）依赖 Cookie，不受 CSRF header 限制。
-- **TOTP（可选）**：RFC 6238 SHA-1 / 30s / 6 位，允许 ±1 窗口；仅当用户配置 `totp_secret` 且 `auth.totp=true` 时登录要求 `totp` 字段。实现使用标准库 `crypto/hmac`，不引入额外依赖。
+- **TOTP（可选）**：RFC 6238 SHA-1 / 30s / 6 位，允许 ±1 窗口；仅当用户配置 `totp_secret` 且 `auth.totp=true` 时登录要求 `totp` 字段。标准库 `crypto/hmac`，不引入额外依赖。
 - **限流与锁定**：登录接口按来源 IP 令牌桶（默认 10 次/分钟）；连续失败 5 次锁定 5 分钟（内存计数，重启复位）。所有 API 统一 JSON 错误，401 不泄漏"用户是否存在"。
-- **审计**：登录成功/失败、登出、配置 apply（已有 audit.jsonl）统一结构化日志（`slog`，含 remote、user、result；不含密码/token）。
-- **端点**：`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/auth/session`（返回 `authenticated/user/csrf_token`，未登录 401）；中间件保护全部 `/api/v1/*`（login/session 除外），未认证返回 401 JSON；静态资源不保护（登录页需要加载）。
-- **systemd 与安装**：新增 `deploy/mirage-panel.service`（`Type=simple`、`ExecStart=/opt/mirage/mirage serve --listen 127.0.0.1:8081`、加固项同 mirage-sync、读写 `/etc/mirage /var/lib/mirage /etc/mihomo`）；`scripts/install.sh --panel` 安装/启用该 unit，`--panel-user` 创建 `/etc/mirage/panel-users.yaml` 占位（0600）并提示 `--hash-password` 用法；`systemd-analyze verify` 纳入验收。
-- **安全清单（P6 验收）**：默认仅 127.0.0.1 监听；开启 auth 后未登录 API 全部 401；CSRF 缺失的非 GET 请求 403；登录暴力尝试触发限流/锁定；日志不含密码/token/secret；面板配置下发仍走 D15；`mirage-panel.service` 沙盒下可启动。
+- **审计**：登录成功/失败、登出、配置 apply（`audit.jsonl`）与 17 类写操作（`actions.jsonl`，O4）结构化记录；不含密码/token/配置内容。
+- **端点与挂载**：`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/auth/session`（返回 `authenticated/user/csrf_token`，未登录 401）；**仅当 `auth.enabled=true` 时挂载 `/api/v1/auth/*` 并保护全部 `/api/v1/*`**（login/session 除外），未认证返回 401 JSON；静态资源不保护（登录页需要加载）；`/healthz` 与 `/sub/{token}` 免鉴权。
+- **systemd 与安装**：`deploy/mirage-panel.service`（`Type=simple`、`Restart=always`、加固项同 mirage-sync、读写 `/etc/mihomo /var/lib/mirage`）；`scripts/install.sh --panel` 安装/启用该 unit，`--panel-user` 创建 `/etc/mirage/panel-users.yaml` 占位（0600）并提示 `--hash-password` 用法；`systemd-analyze verify` 纳入验收。
+- **安全清单（P6 验收）**：默认仅 127.0.0.1 监听；开启 auth 后未登录 API 全部 401；CSRF 缺失的非 GET 请求 403；登录暴力尝试触发限流/锁定；日志不含密码/token/secret；面板配置下发仍走 D15；`mirage-panel.service` 沙盒下可启动。2026-12-15 生产复核：未登录访问 `/api/v1/meta` → 401；真实 Chromium 登录成功、9 tab 正常；会话 Cookie `HttpOnly`。
 
-### 16.11 性能验证（P7 落地）
+### 16.11 性能验证（P7 落地；2026-12-15 复测）
 
-- **环境**：Debian 13（kernel 6.12, 6 vCPU / i7-12700H）、Go 1.24.4；mock 内核（`--mock-core --mock-connections N`），前端资源同一 commit 构建。
-- **基准测试**（`go test ./internal/panel/server -run '^$' -bench . -benchmem`，5k 连接、单次 10 迭代）：
+- **环境**：Debian 13（kernel 6.12, 6 vCPU / i7-12700H）、Go 1.24.4；mock 内核（`--mock-core --mock-connections N`），前端资源同一 commit 构建。2026-12-15 复测同环境 mock 压测。
+- **基准测试**（`go test ./internal/panel/server -run '^$' -bench . -benchmem`，5k 连接、单次 10 迭代；2026-12-14）：
 
   | 基准 | 耗时/op | 分配/op |
   |---|---|---|
@@ -1155,12 +1217,14 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 
   | 场景 | 完整连接接口 p50/p95 | overview p50/p95 | 进程 RSS（负载） | goroutine | CPU |
   |---|---|---|---|---|---|
-  | 500 连接 | 0.86 / 1.22 ms | 0.28 / 0.50 ms | 16.4 MB | 15 | 2.0% |
-  | 5000 连接 | 6.09 / 8.71 ms | 1.58 / 2.77 ms | 22.7–38.6 MB | 15 | 8.4% |
+  | 500 连接（2026-12-14） | 0.86 / 1.22 ms | 0.28 / 0.50 ms | 16.4 MB | 15 | 2.0% |
+  | 5000 连接（2026-12-14） | 6.09 / 8.71 ms | 1.58 / 2.77 ms | 22.7–38.6 MB | 15 | 8.4% |
+  | 5000 连接（2026-12-15 复测，10s） | **6.58 / 9.77 ms**（body 1.78MB） | **1.45 / 2.29 ms** | 基线 25.3MB / 负载 23.6MB（波动） | 15 | 8.2% |
 
-- **发现并修复的通道放大**：`connections` SSE 快照（5k 连接约 1.78 MB）原先由每个订阅者各自 `json.Marshal`，10 客户端下 RSS 峰值 99–114 MB。改为**发布端只序列化一次、订阅者共享同一份字节**，`connections` 通道缓冲降为 1（慢客户端丢旧帧），并分块写响应避免整块拷贝；修复后同场景 RSS 稳定在 23–39 MB。协议不变（仍为 `{"connections":[...]}`，由 `TestConnectionsEventPayload` 守护）。
-- **soak**：`perf.sh --soak SEC` 保持 10 个 SSE 客户端并每 5s 采样 RSS/goroutine；120–300s 数据显示 RSS 不随采样点单调增长（波动受 GC 目标影响）、goroutine 回落至 15、inuse heap ≈ 3.6–4.1 MB，无泄漏迹象。**24h 长跑由 `scripts/perf.sh --soak 86400` 在目标机执行，列入 P8 发布清单**（本轮受会话时长限制未跑满）。
-- **预算对照**：首屏 JS gzip 41.1 KB（≤120 KB）、CSS 3.5 KB（≤15 KB）；后端 RSS@5k ≈ 23–39 MB（≤80 MB）。**浏览器 JS 堆 ≤25 MB@500 连接**需真实浏览器测量（Chrome DevTools/Performance monitor），列入 P8 发布清单；当前前端 500 行连接列表使用固定行高虚拟化（仅渲染可视窗口约 20 行），理论驻留远低于预算。
+  2026-12-15 复测 filtered 路径 p50 **3.90ms**；完整数值与历史记录见 [perf-report.md](perf-report.md)。
+- **发现并修复的通道放大（P7 历史）**：`connections` SSE 快照（5k 连接约 1.78 MB）原先由每个订阅者各自 `json.Marshal`，10 客户端下 RSS 峰值 99–114 MB。改为**发布端只序列化一次、订阅者共享同一份字节**，`connections` 通道缓冲降为 1（慢客户端丢旧帧），并分块写响应避免整块拷贝；修复后同场景 RSS 稳定在 23–39 MB。协议不变（仍为 `{"connections":[...]}`，由 `TestConnectionsEventPayload` 守护）。
+- **soak**：`perf.sh --soak SEC` 保持 10 个 SSE 客户端并每 5s 采样 RSS/goroutine；2026-12-14 的 120–300s 数据显示 RSS 不随采样点单调增长、goroutine 回落至 15、inuse heap ≈ 3.6–4.1 MB，无泄漏迹象。**24h 长跑由 `scripts/perf.sh --soak 86400` 在目标机执行，仍待回填**（§14）。
+- **预算对照**：2026-12-15 `make web-check`：JS gzip **75.0 KB**（≤120 KB）、CSS gzip **12.6 KB**（≤15 KB）；后端 RSS@5k 负载 23.6MB（≤80 MB）；浏览器 JS 堆：历史 2026-12-14 实测 2.4 MiB@500、5.2 MiB@5000，2026-12-15 截图/浏览器演示数据（24 连接）约 2.4–4.2 MiB；**最终 @5000 复测待目标机 Chrome CDP**，前端 500/5000 行连接列表使用固定行高虚拟化（仅渲染可视窗口约 20 行）。
 - **复现**：
 
   ```bash
@@ -1181,15 +1245,22 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
   - `POST /api/v1/profiles/{id}/nodes`（导入，body `{yaml,replace}`）
   - `DELETE /api/v1/profiles/{id}/nodes/{name}`（删除节点）
   - `GET /api/v1/profiles/{id}/nodes/export?format=yaml|json`
+  - `POST /api/v1/profiles/{id}/duplicate`（O4 复制）、`GET /api/v1/profiles/export?format=yaml|json`（O4 全局节点导出）
   - `GET /api/v1/profiles/{id}/subscription`（YAML 预览）
-  - `GET /sub/{token}`（内置订阅输出；不做鉴权，token 即凭证，Cache-Control: no-store）
+  - `GET /sub/{token}`（内置订阅输出；不做鉴权，token 即凭证，`Cache-Control: no-store`）
 - **安全**：订阅拉取限制 20s 超时、5 MiB 上限、拒绝 HTML、错误信息脱敏 URL；公开订阅 token 为 32 位 hex；建/改订阅需管理员会话（P6）；节点内容属于敏感数据，不写日志。SSRF 边界：只允许 http(s)，管理员可填内网地址（自建面板/私有订阅场景），面板默认仅监听 127.0.0.1。
-- **与 sync 的关系**：内置订阅链接可直接填入 `sources.yaml` 的 `source.url`（本机/反代均可），sync 仍是唯一写 live 的入口；下一阶段可评估「面板内触发 sync」与订阅用量展示，届时单独决策。
+- **与 sync 的关系**：内置订阅链接可直接填入 `sources.yaml` 的 `source.url`（本机/反代均可），sync 仍是唯一写 live 的入口（面板配置下发除外）；O1 已实现「面板内触发 sync」与订阅用量展示。
 - **测试**：profiles 包（CRUD/持久化权限/导入去重与覆盖/导出/内置 token/内容校验/远程拉取错误分类）、server 层（列表/创建/节点导入冲突 409/导出/公开订阅/未启用 501/刷新失败 502 且快照不变）。
 
-### 16.12.1 订阅用量与到期展示（P11，2026-12-14）
+#### 16.12.1 订阅用量、到期与同步间隔（P11，2026-12-14；2026-12-15 修复）
 
-- **来源**：远程订阅响应头 `Subscription-Userinfo: upload=…; download=…; total=…; expire=…`（字节；expire 为 Unix 秒）；`Profile-Update-Interval` 同步为 `interval_hours`（缺失保留输入值）。解析失败/缺失不影响订阅本身，`usage` 字段省略。manual 档案不携带 usage。
+- **来源**：远程订阅响应头 `Subscription-Userinfo: upload=…; download=…; total=…; expire=…`（字节；expire 为 Unix 秒）；`Profile-Update-Interval`（小时）同步为 `interval_hours`。
+- **间隔落库（2026-12-15 修复，`715400b`）**：此前远程创建/刷新虽解析 `Profile-Update-Interval`，但未写入档案（`interval_hours` 停留在请求值/默认值）。现：
+  - 创建时：请求未给 interval → 取响应头，否则默认 12 小时；
+  - 刷新（`ReplaceContent`）时：响应头存在且 >0 → 更新 `interval_hours`；响应头缺失 → 保留原值；
+  - `Store.ReplaceContent` 增加 `intervalHours` 参数；新增存储层与 server 测试 `TestProfileIntervalFromUpstream`；OpenAPI 描述同步。
+  - 该值目前仅作为档案元数据展示/后续调度输入，**sync timer 仍固定 30 分钟**，自适应调度未实现（§14）。
+- **用量解析**：解析失败/缺失不影响订阅本身，`usage` 字段省略；manual 档案不携带 usage。
 - **持久化**：原始头值存入档案记录 `userinfo`（0600 文件内）；刷新（`ReplaceContent`）时随正文一起替换，无头则清空；读取时解析为 `Summary.usage`（`upload/download/total/expire`）。
 - **前端**：订阅卡片展示用量条（已用%/进度、已用/总量、剩余天数或已过期、上传/下载），≥80% 橙色、≥95% 或已过期红色；`total=0` 仅显示已用；`expire=0` 显示"长期有效"。
 - **安全/边界**：只读取与展示，不参与 sync/配置下发；用量值仅来自订阅端声明，不做计费/配额判断。
@@ -1202,19 +1273,21 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 - **语义**：merge=保留已有、同名跳过（结果含 `skipped_names`）；replace=先清空再导入；导入前整包预校验（schema/kind/名称唯一/类型/URL/内容），任何非法则不产生变更；档案 token 视为偏好值，非法/冲突时回退为新生成（`Create` 内校验 32 位小写 hex 与占用）；`/sub/{token}` 与用量随档案恢复。
 - **安全**：导出/导入均要求已鉴权会话（P6 middleware）；未启用鉴权时按其余 API 同等对待（仅本机监听建议）；错误信息不包含档案内容；审计走服务端日志（imported/skipped/mode）。
 - **测试**：`profiles/bundle_test.go`（导出、merge/replace、非法零变更、token 冲突回退、SubToken 校验）；`server/backup_test.go`（导出头/内容不含敏感字段、merge/replace、公开订阅 token、非法请求 400、未启用档案 501）。
+- **前端**：备份/恢复入口已从配置页迁至设置页（§16.13）；导出下载、导入文件选择 → 合并/替换 Dialog（替换为危险确认）→ 结果 Toast/跳过名单。当前截图见 `panel-settings.png`。
 
 ### 16.13 设置页与面板信息（P13，2026-12-14）
 
-- **定位**：新增独立「设置」tab（`settings`），集中展示「外观与语言」「备份与恢复」「关于」「高级提示」；配置页保留运行时设置、配置编辑、下发审计、diff 等高频运维操作。
+- **定位**：新增独立「设置」tab（`settings`），集中展示「外观与语言」「网络工具」「备份与恢复」「操作审计」「关于」；配置页保留运行时设置、配置编辑、下发审计等高频运维操作。
 - **后端**：`GET /api/v1/panel`（无缓存）返回 `PanelInfo{version, commit, started_at, auth_enabled, totp_enabled}`；`started_at` 为面板进程启动时间（serve 启动时注入，测试/未注入时回退 server 创建时间）；`PanelInfo` 由 `cli/serve` 通过 `panel.Options.Panel` 透传 `version.Version/Commit` 与 `cfg.Auth.Enabled/TOTP`。不包含任何密钥/用户/节点信息。
 - **前端**：
-  - 外观与语言：主题三选一（跟随系统/浅色/深色，`option-card` 单选，写入 `mirage.theme`，立即生效）；语言二选一（中文 / English，写入 `mirage.locale`，立即生效）。
-  - 备份与恢复：由配置页迁移而来（行为与 API 不变，见 §16.12.2），减少配置页信息密度。
+  - 外观与语言：主题三选一（跟随系统/浅色/深色，`option-card` 单选，写入 `mirage.theme`，立即生效）；强调色四选一（O2）；语言二选一（中文/English，写入 `mirage.locale`，立即生效）。
+  - 网络工具：DNS 查询测试（P14）。
+  - 备份与恢复：由配置页迁移而来（行为与 API 不变，见 §16.12.2）。
+  - 操作审计（O4）：最近 30 条写操作（时间/操作者/操作/目标/结果/详情）。
   - 关于：面板版本、commit、内核类型与版本、面板运行时长（前端按 `started_at` 计算，30s 刷新）、访问认证状态、TOTP 状态、当前用户、资源预算声明。
-  - 高级提示：运行时设置/缓存清理/规则命中在「配置」页；下发审计与备份说明。
-  - Xray 模式允许 `settings` 与 `subscriptions` 标签（此前会被重置回总览，本次一并修复）。
-- **测试**：`server/panel_test.go`（字段解析、默认 StartedAt 回退、鉴权/TOTP 布尔）；`make check` 全绿；vitest 16 passed；`make web-check` JS 67.1KB / CSS 12.0KB（gzip，上限 120/15）。
-- **截图**：`docs/screenshots/p13/settings.png`、`settings-import.png`。
+  - Xray 模式允许 `settings` 与 `subscriptions` 标签（P13 修复此前被重置回总览的问题）；Xray 也允许 `config`（P8.7）。
+- **测试**：`server/panel_test.go`（字段解析、默认 StartedAt 回退、鉴权/TOTP 布尔）；`make check` 全绿；当前 vitest 33 passed；`make web-check` JS 75.0KB / CSS 12.6KB（gzip，上限 120/15）。
+- **截图**：`panel-settings.png`、`panel-dark-settings.png`、`panel-mobile-settings.png`、`panel-en-settings.png`（当前 UI，索引见 [screenshots/README.md](screenshots/README.md)）。
 
 ### 16.14 DNS 查询测试（P14，2026-12-14）
 
@@ -1225,7 +1298,7 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
   - 输入校验：`name` 去空白后 1–253 字符，仅允许字母/数字/`-`/`.`/`_`（IDN 需先转 punycode，面板不代转）；`type` 默认 `A`。上游返回非 200 → 可读错误（500，含状态码与脱敏摘要）。
 - **API**（需鉴权）：`GET /api/v1/dns/query?name=&type=` → 200 `{name, type, rcode, status, answers}`；参数非法 400；内核不支持（Xray / 未实现 `DNSTester`）501；上游失败 500。`Cache-Control: no-store`，查询内容不写日志。
 - **mock**：确定性内置回答（`example.com` → A `203.0.113.10`、`203.0.113.11`；`github.com` → `140.82.112.3`；`ipv6.example.com` → AAAA `2001:db8::1`；`nxdomain.invalid` → NXDOMAIN；其它 → `203.0.113.1`）。
-- **前端**：设置页新增「网络工具」卡片（DNS 查询测试）：域名输入 + 类型 Select + 查询按钮；结果区展示 RCode 徽标（NOERROR=ok、NXDOMAIN=neutral、其余=danger）与答案表格（类型/名称/TTL/值），空结果显示提示；Xray 模式显示「当前内核不支持 DNS 查询测试」并隐藏表单；回车即查询，按钮带 search 图标与忙碌态。
+- **前端**：设置页「网络工具」卡片（DNS 查询测试）：域名输入 + 类型 Select + 查询按钮；结果区展示 RCode 徽标（NOERROR=ok、NXDOMAIN=neutral、其余=danger）与答案表格（类型/名称/TTL/值），空结果显示提示；Xray 模式显示「当前内核不支持 DNS 查询测试」并隐藏表单；回车即查询，按钮带 search 图标与忙碌态。
 - **边界**：只读；不提供自定义 DNS 服务器/代理参数；不经面板自身解析（必须经内核）；鉴权沿用 P6；不改变预算（JS 增量 < 3KB gzip）。
 - **测试**：adapter（fake mihomo `/dns/query`、类型/状态映射、非 200、坏响应）；mock；server（200/400 非法 name/非法 type/501/上游错误）；i18n key 对齐由既有测试保证。
 
@@ -1241,45 +1314,117 @@ P8.7 交互增强与 Xray 配置页（2026-12-14）：
 - **总览卡片**：`overview.sync.*`（zh/en）；展示结果 Badge（成功/无变更/已写入未重载/已回滚/校验拒绝/订阅源不可用/读写失败/环境错误/配置错误/失败）、最近尝试/成功、节点数、配置 SHA、last-good SHA、待重载、状态目录、`last_error`、`last_run`；动作：刷新、立即同步（未配置或不可用时显示提示）；15s 轮询（`?offline=1` 跳过，手动触发运行期间不轮询）。
 - **安全/边界**：手动同步不改变面板的安全下发路径（仍由 `mirage sync` 自己校验/回滚）；不提供任意命令；`run_command` 以面板进程用户运行（生产为 `www`，需对 `--dir/--state-dir/--config` 有写权限，与 `mirage-sync.service` 一致）；与 timer 并发时依赖 sync 自身 state 文件锁（`ErrLocked` → 退出 75，面板按临时失败提示）。
 - **测试**：panelcfg（默认/自定义/校验）、syncview（无 state/快照/坏 JSON/未配置/成功/非零退出/超时/并发忙/输出截断）、server（healthz、未启用 501、状态投影、执行、语义退出码）。
-- **部署**：生产 `panel.yaml` 配 `sync.state_dir: /home/Mirage/state` 与 `run_command: ["/home/Mirage/bin/mirage","sync","--dir","/home/Mirage/config","--config","/home/Mirage/mihomo/config.yaml","--state-dir","/home/Mirage/state","--mihomo","/home/Mirage/bin/mihomo"]`。
-
+- **生产配置（2026-12-15）**：`sync.state_dir=/home/Mirage/state`；`run_command` 为固定 argv 的 `/home/Mirage/bin/mirage sync --dir /home/Mirage/config --config /home/Mirage/mihomo/config.yaml --state-dir /home/Mirage/state --mihomo /home/Mirage/bin/mihomo`；`sync.timeout=120s`。生产已验证手动触发与真实 state 展示（2026-12-14）；2026-12-15 上游证书过期期间 state 为 `source-unavailable`（§16.19）。
 
 ### 16.16 O2：UI 一致性、强调色主题与加载态（2026-12-14）
 
-- **范围**：U1 i18n 残留、U2 死代码、U3 强调色主题、U4 加载/空态（排期见 [`optimization-roadmap.md`](optimization-roadmap.md)）。
+- **范围**：U1 i18n 残留、U2 死代码、U3 强调色主题、U4 加载/空态（排期见 [optimization-roadmap.md](optimization-roadmap.md)）。
 - **强调色主题**：`web/src/theme.ts` 增加 `Accent = orange|blue|green|violet`（`ACCENT_OPTIONS`、`normalizeAccent`、`accent` 信号、`setAccent`、`initTheme` 应用 `data-accent`）；`tokens.css` 为 blue/green/violet 提供亮/暗两套 `--brand/--brand-hover/--brand-fg/--brand-soft` 覆盖；默认 `orange` 保持 Mirage 品牌橙。持久化 `localStorage["mirage.accent"]`；设置页「外观与语言」新增强调色单选卡（色点 + `aria-pressed`），即时生效。不改动图表/状态色（up/down/memory）与预算。
 - **i18n 补全**：`charts.tsx` 系列 label 改用 `chart.up/down/memory`；`Donut.tsx` aria-label 改 `chart.share`；`Dialog` 默认文案改 `dialog.close/cancel/confirm`；`i18n-extra` 新增 `common.loading`、`accent.*`、`settings.accent*`、`chart.*`（zh/en）。英文界面不再出现硬编码中文。
 - **死代码清理**：删除无引用的 `web/src/components/Card.tsx` 与 `web/src/components/UPlotChart.tsx`（统一使用 Kumo 组件与 `charts.tsx`）。
-- **加载态**：新增 `SkeletonRows({rows?,height?})`（`role=status`、`aria-label=t("common.loading")`）；Proxies/Rules/Config 增加 `loading` 信号，加载期间显示骨架、空态仅在 `!loading()` 时出现；Subscriptions 加载时显示骨架卡片；加载失败仍保留错误条。
-- **截图**：`docs/screenshots/o2/{settings-default,settings-accent-blue,overview-accent-blue,overview-dark-en-green}.png`。
-- **验证**：`npx tsc --noEmit`、`npm test`（17 用例）、`make web-check`（JS 71.7KB / CSS 12.5KB gzip，上限 120/15）、`make check` 全绿。
+- **加载态**：新增 `SkeletonRows({rows?,height?})`（`role=status`、`aria-label=t("common.loading")`）；Proxies/Rules/Config/Subscriptions 增加 `loading` 信号，加载期间显示骨架、空态仅在 `!loading()` 时出现；加载失败仍保留错误条。
+- **验证**：`npx tsc --noEmit`、`npm test`（17 用例，当时）、`make web-check`（JS 71.7KB / CSS 12.5KB gzip，当时值）、`make check` 全绿；当前最终值为 JS 75.0KB / CSS 12.6KB、vitest 33。
+- **当前外观截图**：`panel-settings.png`（云橙）、`panel-en-overview.png`（英文）、`panel-dark-overview.png`（暗色）、`panel-dark-settings.png`；索引见 [screenshots/README.md](screenshots/README.md)。
 
+### 16.17 O3：交互体验（2026-12-14；保留规范）
 
-### 16.17 O3：交互体验（2026-12-14）
-
-- **范围**：I1 hash 路由与筛选/排序持久化、I2 未保存守卫与应用前 diff 预览、I3 快捷键、I4 连接/日志导出（排期见 [`optimization-roadmap.md`](optimization-roadmap.md)）。
-- **hash 路由**：`web/src/persist.ts` 的 `readHashTab` 解析 `#/<tab>`；`App` 初始化从 `location.hash` 读取 tab；点击/键盘切换通过 `history.replaceState` 同步 hash，浏览器前进/后退由 `hashchange` 处理；非法或 Xray 不可用 tab 回退 `overview`；`skip-link` 的 `#/main`→`#main` 不参与路由。
+- **范围**：I1 hash 路由与筛选/排序持久化、I2 未保存守卫与应用前 diff 预览、I3 快捷键、I4 连接/日志导出（排期见 [optimization-roadmap.md](optimization-roadmap.md)）。
+- **hash 路由**：`web/src/persist.ts` 的 `readHashTab` 解析 `#/<tab>`；`App` 初始化从 `location.hash` 读取 tab；点击/键盘切换通过 `history.replaceState` 同步 hash，浏览器前进/后退由 `hashchange` 处理；非法或 Xray 不可用 tab 回退 `overview`；`skip-link` 的 `#main` 不参与路由。
 - **持久化**：`persistedChoice(key, fallback, allowed)` 带白名单校验写 `localStorage`（存储不可用/非法值静默回退）：连接排序 `mirage.connections.sort`、规则过滤/排序 `mirage.rules.filter` / `mirage.rules.sort`、代理排序 `mirage.proxies.sort`、日志级别 `mirage.logs.level`。
 - **未保存守卫**：`web/src/guard.ts` 模块级 `unsaved` 信号；配置页 `dirty = content() !== original()` 同步到守卫；切 tab（点击、键盘、hashchange）时若有未保存修改，弹出确认 Dialog（留在本页 / 放弃并离开）；`beforeunload` 同时拦截刷新/关闭；放弃离开后重置 dirty 与原文。
 - **应用前 diff 预览**：配置页点击「应用并热重载」时先请求 `POST /api/v1/config/diff`，在确认 Dialog（`size="lg"`）内展示 `+N / -M` 与 unified diff（`.apply-preview` / `.apply-diff`）；diff 获取失败不阻塞确认，仍由服务端校验兜底。
 - **快捷键**：`/` 聚焦当前页搜索框（`#page-search`；输入框/下拉/文本域内不触发，当前页无搜索框则忽略）；配置页 `Ctrl/Cmd+S` 触发校验（不应用，避免误触；弹窗/忙碌/加载中忽略）。
 - **导出**：`web/src/export.ts`（RFC4180 转义、UTF-8 BOM、`connections-YYYYMMDD-HHMMSS.csv` 文件名）；连接页导出当前筛选/排序结果（时间/主机/规则/链路/来源/目标/流量），日志页导出当前级别/搜索过滤结果（时间/级别/消息）；导出后 Toast 提示条数，不落盘、不上传。
 - **i18n**：新增 `unsaved.*`、`config.unsaved`、`config.previewDiff`、`connections.export/exported/thSource/thTarget/exportUp/exportDown`、`logs.export/exported/thTime/thLevel/thMessage`（zh/en）。
-- **测试**：`web/src/export.test.ts`、`web/src/persist.test.ts`（合计 11 用例，vitest 总 28）；CDP e2e 验证直达 hash、刷新保留 tab、未保存拦截（留/离）、`/` 聚焦、排序持久化、导出 CSV（BOM+中文表头）、应用前 diff 预览。
-- **截图**：`docs/screenshots/o3/{config-unsaved,unsaved-dialog,apply-preview,connections-export}.png`。
-- **验证**：`npx tsc --noEmit`、`npm test`（28）、`make web-check`（JS 73.6KB / CSS 12.6KB gzip，≤120/15）、`make check` 全绿。
+- **测试**：`web/src/export.test.ts`、`web/src/persist.test.ts`（O3 时合计 11 用例，vitest 当时 28；2026-12-15 共 7 文件 33 用例）；CDP e2e 验证直达 hash、刷新保留 tab、未保存拦截（留/离）、`/` 聚焦、排序持久化、导出 CSV（BOM+中文表头）、应用前 diff 预览。
+- **验证（O3 当时）**：`npx tsc --noEmit`、`npm test`（28）、`make web-check`（JS 73.6KB / CSS 12.6KB gzip，≤120/15）、`make check` 全绿；当前最终预算为 JS 75.0KB / CSS 12.6KB。
+- **当前 UI 参考**：配置页/编辑器/审计见 `panel-config.png`；连接页工具栏（排序/导出/关闭全部）见 `panel-connections.png`；日志页导出见 `panel-logs.png`；索引见 [screenshots/README.md](screenshots/README.md)。
 
-### 16.18 O4：功能补齐（2026-12-14）
+### 16.18 O4：功能补齐（2026-12-14；保留规范并修正行为差异）
 
-- **范围**：F4 订阅复制与全局节点导出、F5 写操作审计、F6 错误文案补漏（排期见 [`optimization-roadmap.md`](optimization-roadmap.md)）。
+- **范围**：F4 订阅复制与全局节点导出、F5 写操作审计、F6 错误文案补漏（排期见 [optimization-roadmap.md](optimization-roadmap.md)）。
 - **订阅复制**：`POST /api/v1/profiles/{id}/duplicate` → 201 返回新 Detail（新 ID `p-<8hex>`、新内置订阅 token、名称追加 ` (副本)`；复制内容/类型/URL/UA/更新间隔/userinfo，创建与更新时间取当前，`last_error` 清空；副本与原件互不影响）。`profiles.Store` 增加 `Duplicate(id)`。
 - **全局节点导出**：`GET /api/v1/profiles/export?format=yaml|json`（默认 yaml）→ attachment `profiles-nodes.yaml|json`、no-store；结构 `NodesExport{Schema:1, Kind:"mirage-profiles-nodes", ExportedAt, Profiles:[{name,type,proxies}]}`；**只含节点 proxies**，不含订阅 URL、内置 token、用量与其它配置；空库返回空 `profiles: []`；非法格式 400。
 - **写操作审计**：新包 `internal/panel/audit`（`Entry{Time,Actor,Action,Target,Result,Detail}`；环形缓冲 200 条；`history_dir` 可用时追加 `actions.jsonl`（0600，重启后读尾部回显）；`Detail` ≤200、`Target` ≤120 rune，去换行；不记录请求体、凭据、配置内容）。
   - 记录点：`connection.close`/`connection.close_all`、`proxy.select`、`provider.update`/`provider.healthcheck`、`rules.disable`、`configs.patch`、`runtime.patch`、`rule_provider.update`、`cache.flush`、`profile.create/update/delete/refresh/import_nodes/remove_node/duplicate`、`backup.import`、`config.apply`、`sync.run`；失败同样记录（result=error，detail 追加 ` | 错误原因`）。
   - 操作者：已鉴权用户（auth 中间件写入 context）；未启用鉴权（本机直连）时为 `local`。
   - 读取：`GET /api/v1/audit/actions?limit=50`（最大 200，新→旧）；鉴权保护；Xray 模式同样可用。旧的 `GET /api/v1/config/history` 保留为配置下发专用审计。
-- **F6 错误文案**：规则禁用越界/非法下标可读错误（`规则下标 9 越界`）；审计失败原因带可读文案；其余写操作沿用既有可读映射（400/404/409/501）。
+- **F6 错误文案与状态码（2026-12-15 核对）**：
+  - `PATCH /api/v1/rules/disable`：key 非数字 → 400；负下标 → 400；**越界下标**由内核/mock 返回可读错误 → **500**（如「规则下标 9 越界」）；空对象在真实 mihomo 适配器报「禁用规则集合为空」→ 500（mock 为空操作 204）。前端正常操作不会发送空对象。
+  - `PATCH /api/v1/configs`：非 `log-level` 键 → 400；`log-level` 非字符串/空 → 400；**非法 log-level 取值**由内核/mock 拒绝 → **500**（可读错误，如「不支持的日志级别」）。
+  - `GET /api/v1/providers/{name}`：未知 provider → **500**（adapter/mock 返回普通 error，未映射为 404）；不支持 provider 详情的核心 → 501；`PUT /providers/{name}` 未知 provider 同样 500。
+  - 其余写操作沿用既有可读映射（400/404/409/501）；配置 apply 的回滚语义见 §16.5（`rolled_back=true` 已回滚 / `false` 回滚失败）。
+  - 上述 500 均为"上游内核/适配器返回可读错误、服务端未细分 4xx"的已知行为差异，记录于此；若后续需要细分状态码，须同步更新 [OpenAPI 契约](../api/openapi.yaml) 与前端提示。
 - **前端**：订阅页工具栏「导出全部节点」（格式选择 YAML/JSON + 空态提示 + Toast）与卡片「复制」图标按钮（复制后刷新列表 + Toast）；设置页新增「操作审计」卡片（最近 30 条：时间/操作者/操作/目标/结果 Badge/详情；刷新、空态、骨架、错误 banner；不展示请求体与凭据）。
 - **测试**：`audit_test.go`（Record/Recent/limit/默认值/截断/文件持久化/重启重载/环形上限）；`profiles/export_test.go`（复制独立性与写盘重读、全局导出 YAML/JSON 不含 URL/token/userinfo、空库、非法格式）；`server/audit_test.go`（写操作审计 ok/error、鉴权上下文 actor、复制/导出/审计、凭据不落审计、导出不泄露 token/URL）。CDP 核对截图与 mock 冒烟。
-- **截图**：`docs/screenshots/o4/{settings-audit,subscriptions-actions,subscription-duplicated}.png`。
+- **当前 UI 参考**：`panel-subscriptions.png`（复制/导出全部节点/用量条）、`panel-settings.png`（操作审计）；索引见 [screenshots/README.md](screenshots/README.md)。
 - **边界**：审计为单机轻量（内存 200 条 + 可选 JSONL，无 rotation/远程汇聚）；全局导出不导入（节点回灌通过单档案导入或备份导入）；订阅复制不做名称唯一性约束；不改变既有安全下发与鉴权边界。
+
+### 16.19 2026-12-15 收尾：文档 / 清理 / 修复 / 验证
+
+> 本节记录 v0.3.0 发布候选收尾的最终事实。生产地址、上游 URL、controller secret、面板口令/哈希等不入库。历史过程细节与旧生产版本保留在 [plan.md](plan.md) 的历史段；当前状态以本节为准。
+
+#### 16.19.1 收尾提交（6 个：5 个代码/契约 + 1 个依赖整理，至 `c022916`）
+
+| 提交 | 内容 |
+|---|---|
+| `715400b` | `fix(panel)`：登录页回归、Icon 渲染回归、`Profile-Update-Interval` 落库 |
+| `cb4bc6c` | `fix(fetch)`：TLS 证书校验失败细分五类 + 确定性测试（§7.2） |
+| `d1b6afc` | `test(cli)`：serve 测试按 xray build tag 拆分；CI 增加 xray 测试与前端测试；Makefile 默认 `VERSION=0.3.4-dev`、`RELVER=0.3.0` |
+| `9521b86` | `docs(api)`：OpenAPI v0.3.0 全量契约（56 ops / 50 paths / 69 schemas） |
+| `ec5e061` | `docs`：CHANGELOG Unreleased 同步 2026-12-15 修复与契约补齐 |
+| `c022916` | `chore(deps)`：`go mod tidy` 将 `golang.org/x/crypto` 标为直接依赖（仅 `go.mod`/`go.sum`，无代码/二进制变化） |
+
+> 6 个收尾提交 = 5 个代码/契约提交 + 1 个依赖整理提交；**生产运行二进制与 `make release RELVER=0.3.0` 验证构建仍基于 `ec5e061`**（`c022916` 仅依赖标记，不改变代码/二进制；tag 确认后在包含依赖整理的最终 tag 提交上重建）。文档重写与截图替换作为**独立 docs 提交**由 lead 收口（不包含在上述 6 个提交内）；本轮不修改代码/二进制，不提交 git，不触碰非 git 文档。
+
+#### 16.19.2 修复与契约
+
+1. **登录页回归（`715400b`）**：P12 引入的 `authAPI.session()` 逻辑把"JSON 可解析"当作会话；鉴权启用时未登录的 `401 {"error":…}` 被误判为已登录，登录表单不出现。新增纯函数 `parseSessionResponse`（200 会话 / 200 SPA 回退匿名 / 401 抛 `ApiError`），5 个 vitest；真实 Chromium 验证登录页出现 → 登录成功 → 9 个 tab 正常。
+2. **Icon 回归（`715400b`）**：`Icon` 的 `PATHS` 原为模块级静态 JSX 节点，同一图标复用时 Solid 搬移 DOM，导致头部 tab/主题图标缺失；改为**工厂函数**，每次渲染创建独立节点；头部与设置页图标恢复。
+3. **Profile-Update-Interval（`715400b`）**：远程创建/刷新时把响应头写入档案 `interval_hours`（缺失保留原值；创建缺省补 12）；`Store.ReplaceContent` 增加参数；新增 `TestProfileIntervalFromUpstream`；OpenAPI 描述同步（§16.12.1）。
+4. **TLS 诊断（`cb4bc6c`）**：五类文案（过期/尚未生效/不受信任/主机名不匹配/其它无效），均永久失败（69、不重试）、URL 脱敏；兼容 Go 1.24 将 NotYetValid 报为 Expired 的行为（golang/go#76020）；`fetch` 新增表驱动与确定性证书单测；§7.2 已同步。
+5. **xray 标签测试与 CI（`d1b6afc`）**：`serve_test.go` 拆分 `serve_noxray_test.go`（`!xray` 未编译断言）与 `serve_xray_test.go`（xray 构建验证初始化并走到 auth 文件校验，不绑定 8081/6060）；CI `check` job 增加 `go test -tags xray ./... -count=1`，`web` job 增加 `cd web && npm test`；当前 CI 另有 xray build/vet 与 linux/arm64 交叉构建。
+6. **Makefile 默认版本（`d1b6afc`）**：`VERSION ?= 0.3.4-dev`、`RELVER ?= 0.3.0`（可命令行覆盖）。
+7. **OpenAPI 全量（`9521b86`）**：`api/openapi.yaml` 重写为 v0.3.0 全量契约（56 ops / 50 paths / 69 schemas；`servers=[/]`；cookieAuth + csrfToken；覆盖 profiles/backup/sync/audit/dns/runtime/config apply progress/auth/healthz/sub 等；P9–P14/O1–O4 端点此前未覆盖的限制已解决）。YAML 解析与路由差集校验通过（一次性校验，未纳入 CI 常驻门禁）。
+8. **已知行为差异**：统一记录于 §16.5/§16.6/§16.18（`rolled_back=true` = 已回滚 vs `false` = 回滚失败；rules disable 越界 500；providers 未知 500；Xray apply 进度可能停在 validating；configs/rules 状态码；auth 未启用时 `/api/v1/auth/*` 落入 SPA 回退）。
+
+#### 16.19.3 本地验证（2026-12-15）
+
+- **后端**：`make check` 全绿（build/vet/test/gofmt）；`go test -race ./...` 全绿；`go test -tags xray ./...` 全绿；`go build -tags xray ./...`、`go vet -tags xray ./...` 通过；linux/arm64 交叉构建通过；Go 测试函数 365 个（当前工作树统计）。
+- **前端**：`vitest` **7 文件 / 33 passed**（较 O4 的 28 增加登录/认证 5 个）；`tsc --noEmit` 通过；`make web-check`：JS gzip **75.0KB**（≤120）、CSS gzip **12.6KB**（≤15）。
+- **OpenAPI**：56 ops / 50 paths / 69 schemas；YAML 解析与路由差集校验通过。
+- **真实内核 E2E（沙箱，未触碰生产）**：`scripts/e2e-real.sh`（合成订阅 + 真实 mihomo v1.19.34）**PASS=13 / FAIL=0**；覆盖 dry-run/`-t`、首写、热重载、no-op、面板不可达 75、`--no-reload` 失败 0、恢复、无 secret 泄露；TUN 未启用。
+- **性能（2026-12-15，mock，5000 连接 / 10s）**：connections p50 **6.58ms** / p95 **9.77ms**（body 1.78MB）；overview p50 **1.45ms** / p95 **2.29ms**；filtered p50 **3.90ms**；RSS 基线 25.3MB / 负载 23.6MB（波动）；goroutines 15；CPU 8.2%。历史 P7 数据保留在 [perf-report.md](perf-report.md) 与 §16.11。
+- **真实浏览器 UI 验证**：mock 与生产两种环境；登录页 → 登录 → 9 个 tab 渲染正常无错误横幅；设置页主题/图标与总览 tab 图标修复后均显示；固定截图见 [screenshots/README.md](screenshots/README.md)（19 张，浏览器 JS 堆约 2.4–4.2 MiB@演示数据 24 连接）。
+- **发布产物验证**：`make release RELVER=0.3.0` 从 `ec5e061` 成功构建 4 个二进制（linux/amd64+arm64 × 普通/xray，`version=0.3.0`）+ `SHA256SUMS`；`c022916` 仅整理 `go.mod`/`go.sum`，不改变构建产物。**构建产物收尾时清理、不入库；v0.3.0 tag 确认后需在最终 tag 提交（含依赖整理与 docs 收尾）上重新执行 `make release RELVER=0.3.0`**（不得把收尾时的 dist 当作最终上传物，也不虚构最终 tag 提交 hash）。
+
+#### 16.19.4 生产升级、清理与事件（2026-12-15）
+
+- **生产升级**：`/home/Mirage` 由 `0.3.3-dev`（commit `c5fe4bb`，上一运行版本）升级为 `0.3.4-dev`（commit `ec5e061`，linux/amd64，plain 构建含内嵌前端）；回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`。面板/内核/反代/timer 四服务 active；`/healthz` 返回 `{"status":"ok","version":"0.3.4-dev","commit":"ec5e061",...}`；未登录 `/api/v1/meta` → 401；真实 Chromium（忽略自签证书）登录成功，9 个 tab 可切换、无错误横幅，会话 Cookie `HttpOnly`。
+- **systemd/配置调整**：`mirage-panel.service` 移除 `--pprof`（6060 不再监听；`--pprof` 仍为可选开发/压测开关），Description 更新；`mirage-sync.timer` 的 `OnBootSec` 由 60s 对齐仓库模板 45s；`panel.yaml` 配置 `sync.state_dir`/`run_command`/`timeout` 与 `config.live_path/history_dir`、`profiles.dir`（生产布局见 §6.1）。
+- **部署清理**：`/home/Mirage` **260MB → 85MB**。删除 22 个旧版本/临时二进制（0.1.0–0.3.2 各备份、arm64 临时件等）、测试产物/旧截图目录、overlay/panel 旧备份、旧日志与临时脚本；保留当前二进制、mihomo、回滚备份 `mirage-0.3.3.bak`、当前配置/状态/live/last-good、`panel-history`、`panel-profiles`、日志、nginx 配置/TLS、脚本、deploy、LICENSE 与**全部非 git MD 文档**。**非 git MD（如历史部署文档、测试报告、历史发布粘贴稿）按用户约束未修改/未删除**；其中部分内容已过时（systemd 化/新版本），以 git 文档为准。
+- **仓库截图替换**：删除旧的分阶段验收截图 **97 张**（sprint-a/b/c、kumo-fidelity、p8-6/p8-7/p8-8/p8-9、p9–p14、o1–o4、旧 panel-*.png、xray-*.png），替换为当前 UI 截图 **19 张** + [screenshots/README.md](screenshots/README.md)（合成数据、mock 内核 + `*.example.com`、全零 UUID、临时 state；采集日期 2026-12-15）。构建产物（`dist/`、根 `mirage`/`mirage-xray`、`web/dist`、`internal/panel/webui/dist` 资产）收尾清理、不入库；`web/node_modules` 保留作开发依赖。
+- **生产同步失败事件（上游证书过期）**：
+  - 现象：`mirage-sync` 自 2026-12-14 23:19 左右起每 30 分钟失败，退出码 **69**（source-unavailable），journald 每轮 ERROR；
+  - 根因：上游 3x-ui 面板 HTTPS 证书（Let's Encrypt IP 证书）于 **2026-12-14T15:19:02Z（北京时间 23:19:02）过期**；本机系统时间正确；不是 Mirage 缺陷；
+  - 行为验证（2026-12-15，新二进制）：手动 sync 退出 69；**live 与 last-good sha 不变**（`579bb8bd…`；失败不炸线）；state 记录 `last_error` 含新文案「TLS 证书已过期（请在上游面板续期证书，或检查本机系统时间）」；`last_success_at` 保持 2026-12-14T23:10:09+08:00；`reload_pending=false`；
+  - 处置：在上游面板续期证书（或检查其 ACME/反向代理）；恢复后下一轮 timer 或手动 sync 自动恢复，无需改 Mirage/live；**不跳过 TLS 校验**；当前无自定义 CA 配置项（系统信任库或 `SSL_CERT_FILE` 可影响 Go 根证书）。截至 2026-12-15 收尾核验仍待上游恢复。README 故障排查与运维文档记录该处理步骤；release notes 仅写一般性 TLS 诊断改进。
+- **资源观测（2026-12-15 10:59）**：面板（0.3.4-dev，无 pprof）RSS ≈ **14.8MB**（重启后完成一次浏览器登录；argon2id 登录校验有 64MiB 瞬时峰值，非常驻）；mihomo v1.19.34 RSS ≈ 109MB（内核自身，不计入面板后端预算）；预算口径见 §16.4 / [perf-report.md](perf-report.md)。
+
+#### 16.19.5 后续（未完成项）
+
+1. **v0.3.0 tag / GitHub Release**：待用户确认后打 annotated tag 并推送；tag 确认后在最终 tag 提交上重新执行 `make release RELVER=0.3.0`，上传 4 二进制 + SHA256SUMS 与发布说明。
+2. **24h soak**：目标机执行 `scripts/perf.sh --connections 5000 --soak 86400`，回填 [perf-report.md](perf-report.md)。
+3. **Debian 12 arm64 真机验收**：安装/重启/timer/POC-4 TUN/POC-5 故障演练，回填 §12.5/§12.7 与 [release-checklist.md](release-checklist.md)。
+4. **浏览器堆@5000 复测**：目标机 Chrome CDP `Runtime.getHeapUsage`；历史 5.2MiB@5000（2026-12-14）待复核。
+5. **上游证书续期**：恢复生产同步（自动恢复，无需改配置）；可选检查上游 ACME/反代证书续期机制。
+6. **其它已列候选**：自适应同步周期、节点自动分组、只读账号/多用户、live 配置结构化表单、3x-ui 版本确认（§14）。
+
+---
+
+## 17. 文档与截图索引
+
+- 当前 UI 规范：[panel-ui.md](panel-ui.md)；Kumo 取证：[kumo-reference.md](kumo-reference.md)；MetaCubeXD 对照：[panel-parity.md](panel-parity.md)。
+- 当前截图（19 张）：[screenshots/README.md](screenshots/README.md)；`panel-overview.png`、`panel-connections.png`、`panel-traffic.png`、`panel-proxies.png`、`panel-subscriptions.png`、`panel-rules.png`、`panel-logs.png`、`panel-config.png`、`panel-settings.png`、`panel-login.png`、`panel-dark-{overview,connections,config,settings}.png`、`panel-mobile-{overview,connections,settings}.png`、`panel-en-{overview,settings}.png`。旧的分阶段截图（sprint/p8–p14/o1–o4/xray）已清理，不再引用。
+- 运行态/运维：[runtime-architecture.md](runtime-architecture.md)、[ops-runbook.md](ops-runbook.md)、[security-totp.md](security-totp.md)。
+- 计划与验收：[plan.md](plan.md)、[optimization-roadmap.md](optimization-roadmap.md)、[perf-report.md](perf-report.md)、[release-notes-v0.3.0.md](release-notes-v0.3.0.md)、[release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)；历史版本发布说明/清单与 [release-checklist.md](release-checklist.md) 保留为历史记录。

@@ -1,7 +1,8 @@
 # Mirage Panel v2 —— 自研 mihomo / Xray 控制面板：调研、架构与路线图
 
-> 状态：**已采纳（2026-12-14）**：并入 Mirage 仓库、统一重构、Xray 直连；实施以 `docs/design.md §16` / `docs/plan.md §11` 为准，本文件保留为调研记录。
+> 状态：**调研/参考记录（已采纳并实现，2026-12-14）**：并入 Mirage 仓库、统一重构、Xray 直连；P0–P14 与 O1–O5 已落地，当前实现与验收以 [design.md](design.md) §16、[panel-ui.md](panel-ui.md) 与 [plan.md](plan.md) §11 为准。本文保留调研、架构草案、路线图与历史决策，**不再作为当前实现依据**；文中 v0.2/v0.3 计划、P0–P8 路线图与 2026-12-10 实测数据均属历史记录。
 > 关系：**并入 Mirage 仓库**，Mirage 重构为「面板 + 同步器」统一项目；原 D5"不常驻"仅保留给 sync 子命令（见 design D12）。
+> 最后更新：2026-12-15（仅补充状态与落地对照，核心取证内容未改）。
 
 ---
 
@@ -95,6 +96,7 @@
 - Mirage 继续负责「3x-ui 订阅 → mihomo live 配置」的安全同步（oneshot + timer）。
 - Panel 负责「运行时可视 + 交互 + 核心配置编辑」，也可展示 Mirage 的 `state.json`/`last-good`，并提供「立即同步」按钮调用 `mirage sync`（可选集成，v1.1）。
 - 二者通过文件/子进程解耦，不共享 daemon 生命周期；若未来要合并，需要正式修订 Mirage design D5（不做 daemon），属于独立决策。
+- **落地（2026-12-15）**：O1 已实现面板只读 `state.json`（总览同步器状态卡）与固定 argv 手动触发 `mirage sync`，仍为独立进程、不共享生命周期；见 [design.md](design.md) §16.15。
 
 ---
 
@@ -274,6 +276,8 @@ SSE 消息使用**紧凑数组**（如连接行 `[id,host,rule,chains,dlSpeed,ul
 
 **能力位驱动 UI**：例如 Xray 无连接 API 时，连接页显示"Xray 仅支持流量统计"并隐藏连接表；避免"看似可用实则空"的糟糕体验。
 
+**落地（2026-12-15）**：P4/P4.2 已实现 gRPC 统计（inbound/outbound/user 标签，排除 api 入站）与配置校验/应用/重启/回滚；Xray 仅 `-tags xray` 构建启用，连接/代理/规则/日志/DNS 返回 501、前端只保留总览/流量/订阅/配置/设置；本机与生产当前未启用 Xray，能力经 Xray-core v26.11.9 沙盒验证。v1.1 的 HandlerService 热管理、access log 连接视图与 v1.2 的 3x-ui 适配**未实现**（后续可选）。
+
 ---
 
 ## 7. 安全设计
@@ -288,6 +292,8 @@ SSE 消息使用**紧凑数组**（如连接行 `[id,host,rule,chains,dlSpeed,ul
 ---
 
 ## 8. 路线图（P0–P8，约 5–6 周，单人节奏）
+
+> **历史路线图**：实际实施为 P0–P14 + O1–O5；发布为 v0.2.0（2026-12-14）、v0.2.1、v0.2.2，v0.3.0 为发布候选（tag 待用户确认）。P8 所写「发布 v1.0」未发生；落地差异见 §12。
 
 | 里程碑 | 内容 | 交付/验收 | 估时 |
 |---|---|---|---|
@@ -323,7 +329,7 @@ SSE 消息使用**紧凑数组**（如连接行 `[id,host,rule,chains,dlSpeed,ul
 
 ---
 
-## 10. 决策与结论（2026-12-14 已确认）
+## 10. 决策与结论（2026-12-14 已确认；历史决策记录）
 
 1. **仓库形态** ✅ **并入 Mirage 仓库**（用户确认 2026-12-14），作为统一项目的新子命令/子包；不新建 mirage-panel 仓库。
 2. **"重写该项目"的范围** ✅ **Mirage 一起重构**为「面板 + 同步器」统一项目（design D12）。
@@ -332,6 +338,8 @@ SSE 消息使用**紧凑数组**（如连接行 `[id,host,rule,chains,dlSpeed,ul
 5. **认证**：默认**单管理员**；只读账号作为 P6 可选项。
 6. **双核形态**：默认**单核（mihomo）在线**；P4 决定是否允许 mihomo+Xray 同时管理（面板支持"资产切换"）。
 7. **视觉偏好**：偏**运维控制台（信息密度高）**；默认中文，P5 做中英双语；明/暗/跟随系统。
+
+**决策落地状态（2026-12-15 核对）**：1–3 已落地（仓库并入、统一重构、Xray 直连）；4 的容器/路由器/NAS 镜像未做；5 的只读账号未做（当前单管理员 + 可选 TOTP）；6 双核并存/`mirage-xray` 变体是否单独发布仍待确认（本机与生产当前只运行 mihomo，Xray 仅可选构建）；7 已按 Kumo 路线落地（P8.5/P10/O2）；3x-ui API 适配未做（后续可选）。
 
 ---
 
@@ -353,7 +361,7 @@ SSE 消息使用**紧凑数组**（如连接行 `[id,host,rule,chains,dlSpeed,ul
 
 ---
 
-### 附：本机实测数据（2026-12-10）
+### 附：本机实测数据（2026-12-10，历史取证）
 
 ```
 mihomo v1.19.34 RSS: 43,408 KB (VSZ 1,402,008 KB)
@@ -365,3 +373,23 @@ mihomo /connections?interval=500: HTTP 流快照；单次 GET 也可
 mihomo /logs: GET/WS，?level=&format=structured；info 级别下 3s 内无推送（取决于日志）
 Xray: 本机未安装（P4 用容器/沙盒验证）
 ```
+---
+
+## 12. 落地对照（2026-12-15 补充）
+
+| 提案/草案 | 实际落地与差异 |
+|---|---|
+| 并入 Mirage 仓库、统一项目 | ✅ 单仓库、单二进制两种角色：\`mirage serve\` + \`mirage sync\`；D12/D16 见 [design.md](design.md) |
+| SolidJS + Vite + uPlot、无运行时依赖 | ✅ 当前预算 JS gzip 75.0KB / CSS gzip 12.6KB（上限 120/15）；vitest 7 文件 33 用例 |
+| Core Adapter 统一接口 | ✅ \`internal/panel/core\` + mihomo / mock / xray 适配；xray 仅 \`-tags xray\` 构建 |
+| SSE 单例上游流 + 发布端一次序列化 | ✅ P7 修复并保留；\`connections\` 仍发完整 JSON 对象 \`{"connections":[...]}\`，**未采用**草案的紧凑数组/增量 diff 广播 |
+| 服务端连接上限 2000 / 增量广播 | 未实现该上限：支持 5000 连接 mock 压测（约 1.78MB 快照，前端虚拟化 + 慢客户端丢旧帧）；预算实测 RSS 23.6MB@5k |
+| Xray inbound/user 热管理（HandlerService） | 未实现；当前为 gRPC 统计 + 配置安全下发/重启/回滚；无连接/代理/规则/日志/DNS（501 降级） |
+| Xray 连接视图（access log tail，实验） | 未实现（后续可选） |
+| 配置表单 + 原文双模式 | 实际：运行时设置表单（mihomo，P8.6）+ 原文 YAML/JSON 编辑 + 校验/diff/安全下发（P3；Xray P8.7）；未做通用 YAML 表单生成器 |
+| 3x-ui API 适配（v1.2） | 未实现（后续可选） |
+| 多用户/只读角色、审计轮转 | 未实现：单管理员 + 可选 TOTP；审计为环形 200 + actions.jsonl，无轮转/远程汇聚 |
+| 24h soak、浏览器堆@5000、Debian 12 arm64 真机 | 仍待目标机/用户环境回填（未完成）；2026-12-15 有开发机 5k 压测与沙箱 E2E，见 [perf-report.md](perf-report.md) |
+| 发布版本 | v0.2.0（2026-12-14）、v0.2.1、v0.2.2 已发布；v0.3.0 为发布候选（tag 待确认）；未发布 v1.0 |
+
+相关记录：[design.md](design.md) §16 · [plan.md](plan.md) §11 · [panel-ui.md](panel-ui.md) · [panel-parity.md](panel-parity.md) · [optimization-roadmap.md](optimization-roadmap.md) · [kumo-reference.md](kumo-reference.md) · [screenshots/README.md](screenshots/README.md)

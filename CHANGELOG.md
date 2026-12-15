@@ -2,24 +2,43 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
-## [Unreleased]
+## [Unreleased] — 2026-12-15 收尾（v0.3.0 发布候选）
+
+> **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。本小节与 `[0.3.0]` 共同构成发布候选；`[0.3.0]` 是 2026-12-14 的候选基线。生产验证运行 `0.3.4-dev`（`ec5e061`）；2026-12-15 已用 `make release RELVER=0.3.0` 从 `ec5e061` 验证构建（4 二进制 + `SHA256SUMS`，version=0.3.0），收尾后构建产物清理不入库；**最终 tag 确认后需在 tag 提交上重新执行 `make release RELVER=0.3.0` 重建**。
 
 ### Fixed
 
-- 面板登录页回归（2026-12-15）：`authAPI.session()` 曾把鉴权启用时 `/api/v1/auth/session` 的 401 JSON（`{"error":…}`）当作已登录会话返回，导致未登录访问时登录表单不出现、面板直接显示 401 错误；现由纯函数 `parseSessionResponse` 区分 200 会话 / 200 SPA 回退 / 401 错误，新增 5 个 vitest 用例，并经真实 Chromium 验证登录→9 个 tab 正常。
-- 面板图标消失回归（2026-12-15）：`Icon` 的 `PATHS` 曾保存模块级静态 JSX 节点，同一图标同时出现在头部（主题切换、tab）与页面（总览卡片、设置页主题卡）时被 Solid 搬移，导致头部图标缺失；改为工厂函数，每次渲染创建独立节点。
-- 订阅拉取 TLS 证书错误细分（2026-12-15）：按过期 / 尚未生效 / 不受信任 / 主机名不匹配 / 其它无效输出可操作提示；保持永久失败（69）、不重试与 URL 脱敏；新增确定性证书单测与分类表驱动测试。
-- 订阅档案 `Profile-Update-Interval` 未落库（2026-12-15）：远程订阅创建/刷新时同步为 `interval_hours`（响应头缺失保留原值），新增 `TestProfileIntervalFromUpstream` 与存储层断言。
+- 面板登录页回归（2026-12-15）：`authAPI.session()` 曾把鉴权启用时 `/api/v1/auth/session` 的 401 JSON（`{"error":…}`）当作已登录会话返回，导致未登录访问时登录表单不出现、面板直接显示 401 错误；现由纯函数 `parseSessionResponse` 区分 200 会话 / 200 SPA 回退 / 401 错误，新增 5 个 vitest 用例，并经真实 Chromium 验证登录→9 个 tab 正常。（commit `715400b`）
+- 面板图标消失回归（2026-12-15）：`Icon` 的 `PATHS` 曾保存模块级静态 JSX 节点，同一图标同时出现在头部（主题切换、tab）与页面（总览卡片、设置页主题卡）时被 Solid 搬移，导致头部图标缺失；改为工厂函数，每次渲染创建独立节点。（commit `715400b`）
+- 订阅拉取 TLS 证书错误细分（2026-12-15）：按证书过期 / 尚未生效 / 不受信任 / 主机名不匹配 / 其它无效输出可操作提示；保持永久失败（69）、不重试与 URL 脱敏；新增确定性证书单测与分类表驱动测试；design §7.2 已同步。（commit `cb4bc6c`）
+- 订阅档案 `Profile-Update-Interval` 未落库（2026-12-15）：远程订阅创建/刷新时同步为 `interval_hours`（响应头缺失保留原值；创建缺省补 12h），新增 `TestProfileIntervalFromUpstream` 与存储层断言；OpenAPI 描述同步。（commit `715400b`）
 
 ### Changed
 
-- CI 增加 `go test -tags xray ./... -count=1` 与前端 `npm test`；`internal/cli` 的 serve 测试按 `xray` 构建标签拆分，xray 构建不再尝试绑定 8081。
-- `Makefile` 默认版本更新为 `VERSION=0.3.4-dev`、`RELVER=0.3.0`（仍可命令行覆盖）。
-- `api/openapi.yaml` 补全为 v0.3.0 全量契约（56 个操作 / 50 个 path，覆盖 P0–P14 与 O1–O4；此前仅 P0–P3）。
+- CI 增加 `go test -tags xray ./... -count=1` 与前端 `npm test`（vitest）；`internal/cli` 的 serve 测试按 `xray` 构建标签拆分为 `serve_noxray_test.go` / `serve_xray_test.go`，xray 构建不再尝试绑定 8081/6060；CI 同时执行 xray build/vet 与 arm64 交叉构建。（commit `d1b6afc`）
+- `Makefile` 默认版本更新为 `VERSION=0.3.4-dev`、`RELVER=0.3.0`（仍可命令行覆盖）。（commit `d1b6afc`）
+- 依赖整理：`go mod tidy` 将 `golang.org/x/crypto`（argon2id）从 indirect 归入直接依赖，并清理 `go.sum` 中已不用的旧版本条目；仅 `go.mod`/`go.sum`，无新增/升级依赖、无代码/二进制变化。（commit `c022916`）
+- `api/openapi.yaml` 补全为 v0.3.0 全量契约（56 个操作 / 50 个 path / 69 个 schema，覆盖 P0–P14 与 O1–O4；`servers: [/]`；cookieAuth + csrfToken；YAML 解析与路由差集校验通过）；此前仅 P0–P3 的限制解除。（commit `9521b86`）
+- 部署模板/生产对齐（2026-12-15）：生产 `mirage-panel.service` 移除 `--pprof`（6060 不再监听；`--pprof` 仍为可选开发/压测开关，`scripts/perf.sh` 自带）；Description 更新为「Mirage 自研面板（mihomo/Xray 管理面板）」；`mirage-sync.timer` 的 `OnBootSec=45s` 与仓库模板对齐（原 60s），`OnUnitActiveSec=30min`、`Persistent=true` 不变。
+- 部署清理：生产 `/home/Mirage` 从约 260MB 清理到约 85MB（删除 22 个旧版本/临时二进制、旧截图/测试产物、旧日志/脚本、旧 overlay 备份等）；保留当前二进制、mihomo、回滚备份 `mirage-0.3.3.bak`、配置/状态/live/审计及非 git 部署文档。
+- 仓库清理：删除 97 张分阶段验收旧截图；替换为当前 UI 截图 19 张 + `docs/screenshots/README.md`（浅色中文 10、深色 4、移动端 3、英文 2；全部 mock 内核 + 合成数据，浏览器 JS 堆约 2.4–4.2 MiB@24 连接演示数据）。
+
+### Added
+
+- 文档全量重写（2026-12-15）：`README.md`、`AGENTS.md`、`CHANGELOG.md`、`docs/release-notes-v0.3.0.md`、`docs/release-checklist-v0.3.0.md`、`docs/design.md`、`docs/plan.md`、`docs/ops-runbook.md`、`docs/runtime-architecture.md`、`docs/panel-ui.md`、`docs/optimization-roadmap.md`、`docs/panel-parity.md`、`docs/perf-report.md`、`docs/security-totp.md` 与历史发布记录状态标注；统一版本表述为「最新 tag v0.2.2 / v0.3.0 发布候选（tag 待确认）/ 生产 0.3.4-dev ec5e061」。
+- `docs/screenshots/README.md`：当前 19 张 UI 截图索引、合成数据说明与 CDP 复现命令。
+- 验证证据（2026-12-15，收尾）：`make check`、`go test -tags xray ./...`、`go test -race ./...`、`go vet -tags xray`、xray 构建与 linux/arm64 交叉构建全绿；vitest 7 文件 33 passed；`make web-check` JS gzip 75.0KB / CSS gzip 12.6KB；`scripts/e2e-real.sh` 沙箱 PASS=13 FAIL=0（合成订阅 + 真实 mihomo v1.19.34，TUN 未启用）；`scripts/perf.sh --connections 5000 --duration 10`：connections p50 6.58ms / p95 9.77ms / body 1.78MB，overview p50 1.45ms / p95 2.29ms，filtered p50 3.90ms，RSS 基线 25.3MB / 负载 23.6MB（波动），goroutine 15，CPU 8.2%；`make release RELVER=0.3.0` 验证构建成功（4 二进制 + `SHA256SUMS`，从 `ec5e061`）。
+- 生产验证（2026-12-15）：`/home/Mirage` 升级到 `0.3.4-dev`（`ec5e061`），四服务 active；`/healthz` 200；`/` 经 8443 200；未登录 `/api/v1/meta` 401；真实 Chromium 登录成功、9 个 tab 可切换、无错误横幅；回滚备份 `mirage-0.3.3.bak`（`0.3.3-dev`，`c5fe4bb`）保留。
+- 生产同步事件记录（非缺陷）：2026-12-15 上游 3x-ui 面板 TLS 证书过期，同步按预期退出 69；live 与 `last-good`（sha `579bb8bd…`）未变，`last_result=source-unavailable`、`last_error` 含「TLS 证书已过期…」新文案；待上游续期自动恢复。
+
+### Docs
+
+- 新增/更新文档见上；历史发布记录（v0.1.0、v0.2.0、v0.2.1、v0.2.2）保留为历史，不改变其当时结论。
+- 未修改任何非 git 部署文档（`/home/Mirage/*.md`、`/root/*.md` 等）；生产机初始管理员密码文件仍有效，待用户轮换/清理。
 
 ## [0.3.0] - 2026-12-14
 
-发布候选（待用户确认后打 annotated tag `v0.3.0`）：统一项目优化 O1–O4 与面板能力补齐（P9–P14、P8.7）。发布说明见 [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md)，发布清单见 [docs/release-checklist-v0.3.0.md](docs/release-checklist-v0.3.0.md)。
+发布候选（待用户确认后打 annotated tag `v0.3.0`）：统一项目优化 O1–O5 与面板能力补齐（P9–P14、P8.7）。发布说明见 [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md)，发布清单见 [docs/release-checklist-v0.3.0.md](docs/release-checklist-v0.3.0.md)。
 
 ### Added
 
@@ -73,7 +92,7 @@
 ### Added
 
 - 面板性能专项（P7）：`connections` SSE 快照改为发布端一次序列化并在订阅者间共享（5k 连接 + 10 SSE 场景峰值 RSS 99–114MB → 23–41MB、CPU 40%+ → ~8%）；新增 `scripts/perf.sh`/`make perf`（延迟/RSS/goroutine/CPU/soak/pprof heap）与 `docs/perf-report.md`；`serve --pprof` 本机调试开关（默认关闭）。
-- 面板配置安全下发（P3）：双模式编辑 + L1/`mihomo -t`/`xray run -test` 校验 + diff + 原子写 + 重载/重启 + 探测 + last-good 回滚 + 审计（`panel-history/audit.jsonl`），违例即拒绝且 live 不变。
+- 面板配置安全下发（P3）：live 原文编辑（运行时设置表单于 P8.6 补充；通用 YAML 表单未实现）+ L1/`mihomo -t`/`xray run -test` 校验 + diff + 原子写 + 重载/重启 + 探测 + last-good 回滚 + 审计（`panel-history/audit.jsonl`），违例即拒绝且 live 不变。
 - 面板 Xray 适配（P4）：gRPC 统计（inbound/outbound/user 标签聚合、内存、版本）与配置安全下发（重启/探测/回滚）；无 API 的能力 501 降级；`make build-xray`/`-tags xray` 可选构建。
 - 面板体验（P5）：明/暗/跟随系统主题、中英切换（无运行时依赖）、移动端断点与可访问性（tablist 键盘、skip-link、焦点环、reduced-motion）。
 - 面板鉴权（P6）：argon2id 密码、`serve --hash-password`、会话 Cookie、CSRF token+Origin 双校验、RFC6238 TOTP、登录限流/锁定、`mirage-panel.service` 与 `install.sh --panel`。

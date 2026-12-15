@@ -1,6 +1,7 @@
-# Mirage v0.2.2 发布说明
+# Mirage v0.2.2 发布说明（历史记录）
 
-> 发布状态：**已发布**（2026-12-14，annotated tag `v0.2.2`）。基于 v0.2.1 的界面与运维细节增强版本（P8.7）。
+> 历史版本状态：**已发布**（2026-12-14，annotated tag `v0.2.2`；截至 2026-12-15 为最新正式 tag）。本文件保留发布时内容；升级示例使用当时标准 `/opt/mirage` 布局，当前生产为 `/home/Mirage` 布局、运行 `0.3.4-dev`（`ec5e061`）；v0.3.0 为发布候选（tag 待用户确认）。
+> 原始发布状态：**已发布**（2026-12-14，annotated tag `v0.2.2`）。基于 v0.2.1 的界面与运维细节增强版本（P8.7）。
 
 ## 亮点
 
@@ -19,12 +20,18 @@ systemctl restart mirage-panel
 /opt/mirage/mirage version
 ```
 
+> 历史提示：以上为发布时的标准 `/opt/mirage` 布局示例；生产 `/home/Mirage` 布局与现行升级/回滚步骤见 [ops-runbook.md](ops-runbook.md) §4（运行中二进制用 `install` 原子替换，勿用 `cp` 覆盖；保留回滚备份）。
+
 ## 已知限制
 
-- Xray 模式仍无连接列表/代理/规则 API（降级展示），连接/代理/规则页不可用。
-- 24h soak 与 Debian 12 arm64 真机验收待目标机执行后回填。
+- Xray 模式仍无连接列表/代理/规则 API（降级展示），连接/代理/规则页不可用。**（2026-12-15 补充：P9–P13 后 Xray 模式另可用总览/流量/订阅/配置/设置；连接、代理、规则、日志、运行时设置、DNS 查询仍 501 降级；本机与生产当前未启用 Xray，未做真机部署验收。）**
+- 24h soak 与 Debian 12 arm64 真机验收待目标机执行后回填。**（截至 2026-12-15 仍未回填；浏览器堆@5000 目标机复测同样待回填。）**
 - 配置 apply 期间页面需保持打开（最长约 40s）。
 
 ## 完整变更
 
 见 [CHANGELOG.md](../CHANGELOG.md)。
+
+## 相关记录
+
+[v0.2.2 发布清单](release-checklist-v0.2.2.md) · [v0.2.1 发布说明](release-notes-v0.2.1.md) · [v0.3.0 发布说明（候选）](release-notes-v0.3.0.md) · [screenshots/README.md](screenshots/README.md) · [perf-report.md](perf-report.md)
