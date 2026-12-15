@@ -1,4 +1,5 @@
 import type { Connection, Proxy, Rule } from "./api";
+import { resolveFinalNode } from "./proxy-utils";
 
 /** 连接聚合摘要：仅在内存中保留计数与 Top N，不保留完整连接对象。 */
 export interface ConnProxyRow {
@@ -60,10 +61,11 @@ export interface EgressSummary {
 
 export const EMPTY_EGRESS: EgressSummary = { name: "", delay: 0 };
 
-/** 从代理列表提取 PROXY 分组当前出口节点及其延迟。 */
+/** 从代理列表解析 PROXY 分组的最终出口节点（沿 自动/嵌套分组 now 链路）及其延迟。 */
 export function summarizeEgress(list: Proxy[]): EgressSummary {
   const group = list.find((proxy) => proxy.name === "PROXY" && proxy.group);
-  const name = group?.now ?? "";
+  const selected = group?.now ?? "";
+  const name = selected ? resolveFinalNode(selected, list) : "";
   const node = name ? list.find((proxy) => proxy.name === name && !proxy.group) : undefined;
   return { name, delay: node && node.delay > 0 ? node.delay : 0 };
 }

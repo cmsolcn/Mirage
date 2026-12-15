@@ -3,6 +3,16 @@ import { api, type Provider, type ProviderDetail, type Proxy } from "../api";
 import { t } from "../i18n";
 import { fmtTime } from "../format";
 import { virtualRange } from "../virtual";
+import {
+  canSwitchGroup,
+  canSwitchTo,
+  defaultCurrentGroup,
+  describeMembers,
+  groupEgress,
+  isMemberOfGroup,
+  realNodes,
+  visibleGroups,
+} from "../proxy-utils";
 import { Badge, Button, DetailList, Dialog, EmptyState, Icon, Input, Select, SkeletonRows, StatCard, toast } from "../components/ui";
 import { persistedChoice } from "../persist";
 
@@ -39,7 +49,15 @@ async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<v
   await Promise.all(workers);
 }
 
-// 代理页：KPI、分组卡、虚拟化节点表（搜索/类型/收藏/排序/多选/批量测速/详情）与 Provider 管理。
+/** 分组出口文案：selector 显示“当前成员 → 最终节点”（若成员即最终节点只显示节点）；自动组显示“组名 → 最终节点”。 */
+function egressLabel(group: Proxy, proxies: Proxy[]): string {
+  const { selected, final } = groupEgress(group, proxies);
+  if (!selected) return "-";
+  if (!canSwitchGroup(group)) return `${group.name} → ${final || selected}`;
+  return selected !== final ? `${selected} → ${final}` : selected;
+}
+
+// 代理页：过滤内置伪节点/GLOBAL，按分组 all 渲染 selector 下拉与自动组解析；当前分组 + 节点使用/切换 + 批量测速。
 export default function ProxiesPage() {
   const [proxies, setProxies] = createSignal<Proxy[]>([]);
   const [providers, setProviders] = createSignal<Provider[]>([]);
@@ -58,6 +76,22 @@ export default function ProxiesPage() {
   const [detail, setDetail] = createSignal<ProviderDetail | null>(null);
   const [detailBusy, setDetailBusy] = createSignal("");
   const [nodeDetail, setNodeDetail] = createSignal<Proxy | null>(null);
+  const [currentGroupName, setCurrentGroupName] = createSignal("");
+
+  const groups = createMemo(() => visibleGroups(proxies()));
+  const allNodes = createMemo(() => realNodes(proxies()));
+  const currentGroup = createMemo(() => {
+    const list = groups();
+    return list.find((group) => group.name === currentGroupName()) ?? defaultCurrentGroup(proxies()) ?? list[0];
+  });
+  const currentSwitchable = () => {
+    const group = currentGroup();
+    return !!group && canSwitchGroup(group);
+  };
+  const currentEgressText = () => {
+    const group = currentGroup();
+    return group ? egressLabel(group, proxies()) : "-";
+  };
 
   const load = async () => {
     setLoading(true);
@@ -65,6 +99,8 @@ export default function ProxiesPage() {
       const [list, prov] = await Promise.all([api.proxies(), api.providers().catch(() => [])]);
       setProxies(list);
       setProviders(prov);
+      const shown = visibleGroups(list);
+      setCurrentGroupName((prev) => (shown.some((group) => group.name === prev) ? prev : defaultCurrentGroup(list)?.name ?? shown[0]?.name ?? ""));
       setError("");
     } catch (err) {
       setError(String(err));
@@ -74,8 +110,6 @@ export default function ProxiesPage() {
   };
   onMount(() => void load());
 
-  const groups = () => proxies().filter((proxy) => proxy.group);
-  const allNodes = () => proxies().filter((proxy) => !proxy.group);
   const types = createMemo(() => [...new Set(allNodes().map((node) => node.type).filter(Boolean))].sort());
   const aliveNodes = createMemo(() => allNodes().filter((node) => node.alive));
   const avgDelay = createMemo(() => {
@@ -118,14 +152,12 @@ export default function ProxiesPage() {
     setFavorites(next);
     writeFavorites(next);
   };
-
   const toggleSelected = (name: string) => {
     const next = new Set(selected());
     if (next.has(name)) next.delete(name);
     else next.add(name);
     setSelected(next);
   };
-
   const toggleSelectAll = () => {
     if (allSelected()) {
       setSelected(new Set<string>());
@@ -135,6 +167,7 @@ export default function ProxiesPage() {
   };
 
   const applyDelays = (entries: [string, string][]) => {
+    if (entries.length === 0) return;
     const next = { ...delays() };
     for (const [name, value] of entries) next[name] = value;
     setDelays(next);
@@ -167,30 +200,50 @@ export default function ProxiesPage() {
         } finally {
           done += 1;
           setBatch({ running: true, done, total: names.length });
-          if (entries.length >= 8) {
-            applyDelays(entries.splice(0, entries.length));
-          }
+          if (entries.length >= 8) applyDelays(entries.splice(0, entries.length));
         }
       });
       applyDelays(entries);
       toast(t("proxies.batchDone", { n: names.length }), "ok");
     } finally {
       setBatch({ running: false, done, total: names.length });
+    }
+  };
+
+  const selectMember = async (group: Proxy, name: string) => {
+    if (!canSwitchGroup(group) || busy()) return;
+    setBusy(`select:${group.name}`);
+    setError("");
+    try {
+      await api.selectProxy(group.name, name);
+      toast(t("proxies.switched", { group: group.name, node: name }), "ok");
+      await load();
+    } catch (err) {
+      setError(String(err));
+      toast(t("proxies.switchFailed", { err: String(err) }), "danger");
+    } finally {
       setBusy("");
     }
   };
 
-  const select = async (group: string, name: string) => {
-    setBusy(group);
-    setError("");
-    try {
-      await api.selectProxy(group, name);
-      await load();
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy("");
+  /** 节点行“使用”：把当前 selector 分组切到该节点；自动组禁用并提示。 */
+  const useNode = async (node: Proxy) => {
+    const group = currentGroup();
+    if (!group) return;
+    if (!canSwitchGroup(group)) {
+      toast(t("proxies.autoNoSwitchHint"), "default");
+      return;
     }
+    if (!canSwitchTo(group, node.name, proxies())) {
+      toast(t("proxies.notInGroupHint", { group: group.name }), "default");
+      return;
+    }
+    await selectMember(group, node.name);
+  };
+
+  const selectCurrentGroup = (name: string) => {
+    setCurrentGroupName(name);
+    setSelected(new Set<string>());
   };
 
   const testGroup = async (name: string) => {
@@ -224,7 +277,6 @@ export default function ProxiesPage() {
       setBusy("");
     }
   };
-
   const healthcheckProvider = async (name: string) => {
     setBusy(`health:${name}`);
     try {
@@ -237,7 +289,6 @@ export default function ProxiesPage() {
       setBusy("");
     }
   };
-
   const openProvider = async (name: string) => {
     setDetailBusy(name);
     try {
@@ -249,6 +300,11 @@ export default function ProxiesPage() {
     }
   };
 
+  const groupSelectOptions = (group: Proxy) => {
+    const items = describeMembers(group, proxies()).map((item) => ({ value: item.name, label: item.name }));
+    if (group.now && !items.some((item) => item.value === group.now)) items.unshift({ value: group.now, label: group.now });
+    return items;
+  };
   const typeOptions = () => [{ value: "all", label: t("proxies.typeAll") }, ...types().map((type) => ({ value: type, label: type }))];
   const sortOptions = [
     { value: "default", label: t("proxies.sortDefault") },
@@ -286,40 +342,76 @@ export default function ProxiesPage() {
 
         <section class="panel">
           <div class="panel-head">
-            <h2>{t("proxies.groups")}</h2>
+            <div class="head-stack">
+              <h2>{t("proxies.groups")}</h2>
+              <span class="card-subline muted">{t("proxies.groupsHint")}</span>
+            </div>
             <span class="muted">{t("proxies.groupsCount", { n: groups().length })}</span>
           </div>
           <div class="proxy-groups">
             <For each={groups()}>
-              {(group) => (
-                <div class="group-card">
-                  <div class="group-card-head">
-                    <b>{group.name}</b>
-                    <Badge>{group.type}</Badge>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      icon="gauge"
-                      disabled={groupTesting() === group.name}
-                      onClick={() => void testGroup(group.name)}
+              {(group) => {
+                const selected = () => currentGroup()?.name === group.name;
+                const switchable = canSwitchGroup(group);
+                const egress = () => egressLabel(group, proxies());
+                return (
+                  <div
+                    class="group-card"
+                    classList={{ selected: selected() }}
+                    onClick={() => selectCurrentGroup(group.name)}
+                    aria-current={selected() ? "true" : undefined}
+                  >
+                    <div class="group-card-head">
+                      <button
+                        type="button"
+                        class="group-pick"
+                        aria-pressed={selected()}
+                        title={t("proxies.selectGroup")}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          selectCurrentGroup(group.name);
+                        }}
+                      >
+                        <b>{group.name}</b>
+                        <Badge>{group.type}</Badge>
+                        <Show when={selected()}>
+                          <span class="current-pill">{t("proxies.currentGroupPill")}</span>
+                        </Show>
+                      </button>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        icon="gauge"
+                        disabled={groupTesting() === group.name}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void testGroup(group.name);
+                        }}
+                      >
+                        {groupTesting() === group.name ? t("proxies.testingGroup") : t("proxies.testGroup")}
+                      </Button>
+                    </div>
+                    <div class="group-current">
+                      <span>{switchable ? t("proxies.currentLabel") : t("proxies.autoResolve")}</span>
+                      <b title={egress()}>{egress()}</b>
+                    </div>
+                    <Show
+                      when={switchable}
+                      fallback={<div class="group-auto-hint">{t("proxies.autoSelectHint")}</div>}
                     >
-                      {groupTesting() === group.name ? t("proxies.testingGroup") : t("proxies.testGroup")}
-                    </Button>
+                      <div onClick={(event) => event.stopPropagation()}>
+                        <Select
+                          value={group.now ?? ""}
+                          disabled={busy() === `select:${group.name}`}
+                          ariaLabel={t("proxies.switchGroup", { name: group.name })}
+                          options={groupSelectOptions(group)}
+                          onChange={(value) => void selectMember(group, value)}
+                        />
+                      </div>
+                    </Show>
                   </div>
-                  <div class="group-current">
-                    {t("proxies.currentLabel")} <b>{group.now ?? "-"}</b>
-                  </div>
-                  <Show when={group.type === "select"}>
-                    <Select
-                      value={group.now ?? ""}
-                      disabled={busy() === group.name}
-                      ariaLabel={t("proxies.current", { name: group.name })}
-                      options={groupOptions(group.now, allNodes())}
-                      onChange={(value) => void select(group.name, value)}
-                    />
-                  </Show>
-                </div>
-              )}
+                );
+              }}
             </For>
           </div>
         </section>
@@ -327,9 +419,14 @@ export default function ProxiesPage() {
         <section class="panel">
           <div class="panel-head">
             <div class="head-stack">
-              <h2>{t("proxies.nodes")}</h2>
+              <h2>
+                {t("proxies.nodes")}
+                <span class="current-group-label"> · {t("proxies.currentGroup", { name: currentGroup()?.name ?? "-" })}</span>
+              </h2>
               <span class="card-subline muted">
                 {t("proxies.nodesSummary", { total: allNodes().length, alive: aliveNodes().length })} · {t("proxies.favoritesCount", { n: favorites().size })}
+                <Show when={currentGroup()}> · {t("proxies.currentLabel")}: <b>{currentEgressText()}</b></Show>
+                <Show when={currentGroup() && !currentSwitchable()}> · {t("proxies.autoSelectHint")}</Show>
               </span>
             </div>
             <div class="toolbar-inline">
@@ -353,12 +450,19 @@ export default function ProxiesPage() {
               <Button
                 size="xs"
                 icon="gauge"
+                disabled={batch().running || nodes().length === 0}
+                onClick={() => void batchTest(nodes().map((node) => node.name))}
+              >
+                {batch().running ? t("proxies.batchProgress", { done: batch().done, total: batch().total }) : t("proxies.testAll")}
+              </Button>
+              <Button
+                size="xs"
+                variant={selectedCount() > 0 ? "brand" : "default"}
+                icon="gauge"
                 disabled={batch().running || selectedCount() === 0}
                 onClick={() => void batchTest([...selected()])}
               >
-                {batch().running && batch().total > 0
-                  ? t("proxies.batchProgress", { done: batch().done, total: batch().total })
-                  : t("proxies.batchTest", { n: selectedCount() })}
+                {batch().running ? t("proxies.batchProgress", { done: batch().done, total: batch().total }) : t("proxies.batchTest", { n: selectedCount() })}
               </Button>
             </div>
           </div>
@@ -382,41 +486,78 @@ export default function ProxiesPage() {
                 <div style={`height: ${range().totalHeight}px; position: relative`}>
                   <div style={`transform: translateY(${range().offsetY}px)`}>
                     <For each={rows()}>
-                      {(node) => (
-                        <div class="vtable-row node-row" style={`height: ${ROW_HEIGHT}px`}>
-                          <span class="cell-check">
-                            <input
-                              type="checkbox"
-                              checked={selected().has(node.name)}
-                              aria-label={`${t("proxies.selectNode")} ${node.name}`}
-                              onChange={() => toggleSelected(node.name)}
-                            />
-                          </span>
-                          <button
-                            type="button"
-                            class="icon-btn star-btn"
-                            classList={{ starred: favorites().has(node.name) }}
-                            aria-pressed={favorites().has(node.name)}
-                            aria-label={t("proxies.favorite")}
-                            title={t("proxies.favorite")}
-                            onClick={() => toggleFavorite(node.name)}
-                          >
-                            <Icon name="star" size={15} />
-                          </button>
-                          <span class="ellipsis" title={node.name}>{node.name}</span>
-                          <span><Badge>{node.type || "-"}</Badge></span>
-                          <span class="num mono">{delays()[node.name] ?? (node.delay > 0 ? `${node.delay} ms` : "-")}</span>
-                          <span>
-                            <Badge tone={node.alive ? "ok" : "danger"}>{node.alive ? t("proxies.statusAlive") : t("proxies.statusDead")}</Badge>
-                          </span>
-                          <span class="row-actions">
-                            <Button size="xs" variant="ghost" icon="info" title={t("proxies.nodeDetail")} onClick={() => setNodeDetail(node)} />
-                            <Button size="xs" variant="ghost" icon="gauge" disabled={busy() === `delay:${node.name}`} onClick={() => void testDelay(node.name)}>
-                              {t("proxies.test")}
-                            </Button>
-                          </span>
-                        </div>
-                      )}
+                      {(node) => {
+                        const group = () => currentGroup();
+                        const member = () => !!group() && isMemberOfGroup(node.name, group()!, proxies());
+                        const switchable = () => currentSwitchable();
+                        const exact = () => group()?.now === node.name;
+                        const effective = () => member() && groupEgress(group()!, proxies()).final === node.name;
+                        const pending = () => busy() === `select:${group()?.name ?? ""}`;
+                        return (
+                          <div class="vtable-row node-row" classList={{ current: effective() }} style={`height: ${ROW_HEIGHT}px`}>
+                            <span class="cell-check">
+                              <input
+                                type="checkbox"
+                                checked={selected().has(node.name)}
+                                aria-label={`${t("proxies.selectNode")} ${node.name}`}
+                                onChange={() => toggleSelected(node.name)}
+                              />
+                            </span>
+                            <button
+                              type="button"
+                              class="icon-btn star-btn"
+                              classList={{ starred: favorites().has(node.name) }}
+                              aria-pressed={favorites().has(node.name)}
+                              aria-label={t("proxies.favorite")}
+                              title={t("proxies.favorite")}
+                              onClick={() => toggleFavorite(node.name)}
+                            >
+                              <Icon name="star" size={15} />
+                            </button>
+                            <span class="ellipsis" title={node.name}>
+                              {node.name}
+                              <Show when={effective()}>
+                                <span class="row-current-dot" title={t("proxies.inUse")} />
+                              </Show>
+                            </span>
+                            <span><Badge>{node.type || "-"}</Badge></span>
+                            <span class="num mono">{delays()[node.name] ?? (node.delay > 0 ? `${node.delay} ms` : "-")}</span>
+                            <span>
+                              <Badge tone={node.alive ? "ok" : "danger"}>{node.alive ? t("proxies.statusAlive") : t("proxies.statusDead")}</Badge>
+                            </span>
+                            <span class="row-actions">
+                              <Show
+                                when={member()}
+                                fallback={<span class="muted small">{t("proxies.notInGroup")}</span>}
+                              >
+                                <Show
+                                  when={switchable()}
+                                  fallback={
+                                    <Button size="xs" variant="ghost" icon="lock" disabled title={t("proxies.autoNoSwitchHint")}>
+                                      {t("proxies.autoNoSwitch")}
+                                    </Button>
+                                  }
+                                >
+                                  <Button
+                                    size="xs"
+                                    variant={exact() ? "ghost" : "default"}
+                                    icon={exact() ? "check" : "play"}
+                                    disabled={exact() || pending()}
+                                    title={exact() ? t("proxies.inUse") : t("proxies.useNodeHint", { group: group()?.name ?? "" })}
+                                    onClick={() => void useNode(node)}
+                                  >
+                                    {exact() ? t("proxies.inUse") : t("proxies.useNode")}
+                                  </Button>
+                                </Show>
+                              </Show>
+                              <Button size="xs" variant="ghost" icon="info" title={t("proxies.nodeDetail")} onClick={() => setNodeDetail(node)} />
+                              <Button size="xs" variant="ghost" icon="gauge" disabled={busy() === `delay:${node.name}`} onClick={() => void testDelay(node.name)}>
+                                {t("proxies.test")}
+                              </Button>
+                            </span>
+                          </div>
+                        );
+                      }}
                     </For>
                   </div>
                 </div>
@@ -486,6 +627,7 @@ export default function ProxiesPage() {
                     { label: t("proxies.nodeDelay"), value: delays()[node().name] ?? (node().delay > 0 ? `${node().delay} ms` : "-"), mono: true },
                     { label: t("proxies.nodeStatus"), value: node().alive ? t("proxies.statusAlive") : t("proxies.statusDead") },
                     { label: t("proxies.favorite"), value: favorites().has(node().name) ? t("common.yes") : t("common.no") },
+                    { label: t("proxies.currentGroup", { name: currentGroup()?.name ?? "-" }), value: currentEgressText() },
                   ],
                 },
               ]}
@@ -541,7 +683,7 @@ export default function ProxiesPage() {
                         <span class="muted">{proxy.type || "-"}</span>
                         <span class="num">
                           <Badge tone={proxy.alive ? (proxy.delay ? "ok" : "warn") : "danger"}>
-                            {proxy.alive ? (proxy.delay ? `${proxy.delay} ms` : t("proxies.alive")) : t("proxies.dead")}
+                            {proxy.alive ? (proxy.delay ? `${proxy.delay} ms` : t("proxies.statusAlive")) : t("proxies.statusDead")}
                           </Badge>
                         </span>
                       </div>
@@ -555,13 +697,6 @@ export default function ProxiesPage() {
       </Dialog>
     </div>
   );
-}
-
-function groupOptions(current: string | undefined, nodes: { name: string }[]): { value: string; label: string }[] {
-  const list = nodes.map((node) => ({ value: node.name, label: node.name }));
-  if (current && !list.some((item) => item.value === current)) list.unshift({ value: current, label: current });
-  list.push({ value: "DIRECT", label: "DIRECT" });
-  return list;
 }
 
 function fmtProviderTime(value: string): string {

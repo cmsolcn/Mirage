@@ -889,35 +889,12 @@ select.input {
   min-width: 0;
 }
 
-@media (max-width: 1080px) {
-  .stat-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .tabs {
-    order: 3;
-    width: 100%;
-    margin-left: 0;
-  }
-}
 
 @media (max-width: 720px) {
-  .app-main {
-    padding: var(--space-3);
-  }
-
-  .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .widget-grid {
     grid-template-columns: 1fr;
   }
-
-  .vt-head,
-
-  .vt-head > span:nth-child(n + 5),
-  }
+}
 
 /* Sprint B：规则行内 Badge 不拉伸；Switch 与行高对齐 */
 
@@ -925,28 +902,6 @@ select.input {
  * Sprint C（2026-12-14）：移动端断点、表格降列、焦点可达性
  * ========================================================================== */
 @media (max-width: 720px) {
-
-  .brand {
-    flex: 1 1 auto;
-  }
-
-  .tabs {
-    order: 3;
-    width: 100%;
-    margin: 0;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-
-  .tab {
-    flex: 0 0 auto;
-    padding: 0 10px;
-  }
-
-  .page-head h2 {
-    font-size: 18px;
-  }
-
   /* 连接表：移动端保留 时间/主机/流量/操作 四列 */
   .vt-head,
   .vt-row {
@@ -1568,10 +1523,6 @@ select.input {
   flex: none;
   margin-top: 1px;
 }
-
-@media (max-width: 720px) {
-
-  .segmented-lang }
 
 /* ===== v2 统一页面/卡片层（Sprint D：非总览页间距、卡片与按钮统一，2026-12-14） ===== */
 .page {

@@ -8,10 +8,11 @@ import {
   type ProfileSummary,
   type ProfileUsage,
 } from "../api";
-import { Badge, Button, Dialog, EmptyState, Input, Select, SkeletonRows, StatCard, toast } from "../components/ui";
+import { Badge, Button, Dialog, EmptyState, Icon, Input, Select, SkeletonRows, StatCard, toast } from "../components/ui";
 import { virtualRange } from "../virtual";
 import { fmtTotal } from "../format";
 import { t } from "../i18n";
+import { isNodeUri, resolveProfileSubmission } from "../profile-utils";
 
 /** 已用流量（上传 + 下载）。 */
 function usedBytes(usage: ProfileUsage): number {
@@ -192,9 +193,9 @@ export default function SubscriptionsPage() {
     }
   };
 
-  const openCreate = () => {
+  const openCreate = (source: "remote" | "manual" = "remote") => {
     setFormError("");
-    setForm({ id: "", mode: "create", name: "", type: "remote", url: "", userAgent: "", interval: "12", content: "" });
+    setForm({ id: "", mode: "create", name: "", type: source, url: "", userAgent: "", interval: "12", content: "" });
   };
 
   const openEdit = (profile: ProfileSummary) => {
@@ -220,14 +221,20 @@ export default function SubscriptionsPage() {
       return;
     }
     const interval = Number.parseInt(state.interval, 10);
+    // 自动判定来源：节点 URI（vless://、ss://、…）或 URL 为空且内容非空 → manual；远程仅接受 http(s)。
+    const resolved = resolveProfileSubmission({ mode: state.mode, source: state.type, url: state.url, content: state.content });
+    if (!resolved.ok) {
+      setFormError(t(resolved.errorKey));
+      return;
+    }
     const payload: ProfileInput = {
       name,
-      type: state.type,
-      url: state.url.trim(),
-      user_agent: state.userAgent.trim(),
+      type: resolved.value.type,
+      url: resolved.value.type === "remote" ? resolved.value.url ?? "" : "",
+      user_agent: resolved.value.type === "remote" ? state.userAgent.trim() : "",
       interval_hours: Number.isFinite(interval) ? interval : 12,
     };
-    if (state.mode === "create" && state.type === "manual") payload.content = state.content;
+    if (state.mode === "create" && resolved.value.type === "manual") payload.content = resolved.value.content ?? "";
     setSaving(true);
     setFormError("");
     try {
@@ -425,7 +432,10 @@ export default function SubscriptionsPage() {
           <Button variant="ghost" icon="download" title={t("profiles.exportAllHint")} onClick={() => void exportAll()}>
             {t("profiles.exportAll")}
           </Button>
-          <Button variant="brand" icon="plus" onClick={openCreate}>
+          <Button variant="ghost" icon="upload" onClick={() => openCreate("manual")}>
+            {t("profiles.importNodeBtn")}
+          </Button>
+          <Button variant="brand" icon="plus" onClick={() => openCreate("remote")}>
             {t("profiles.new")}
           </Button>
         </div>
@@ -578,15 +588,49 @@ export default function SubscriptionsPage() {
                 {t("profiles.intervalHours")}
                 <Input type="number" value={state().interval} onInput={(value) => setForm({ ...state(), interval: value })} />
               </label>
-              <label class="full">
-                {t("profiles.url")}
-                <Input
-                  value={state().url}
-                  disabled={state().type === "manual"}
-                  onInput={(value) => setForm({ ...state(), url: value })}
-                />
-              </label>
               <Show when={state().mode === "create"}>
+                <div class="full">
+                  <span class="field-label">{t("profiles.source")}</span>
+                  <div class="option-row" role="group" aria-label={t("profiles.source")}>
+                    <button
+                      type="button"
+                      class="option-card"
+                      aria-pressed={state().type === "remote"}
+                      onClick={() => setForm({ ...state(), type: "remote" })}
+                    >
+                      <Icon name="cloud" size={15} />
+                      <span>{t("profiles.remote")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="option-card"
+                      aria-pressed={state().type === "manual"}
+                      onClick={() => setForm({ ...state(), type: "manual" })}
+                    >
+                      <Icon name="upload" size={15} />
+                      <span>{t("profiles.sourceManual")}</span>
+                    </button>
+                  </div>
+                  <p class="form-hint">{t("profiles.sourceHint")}</p>
+                </div>
+              </Show>
+              <Show when={state().type === "remote"}>
+                <label class="full">
+                  {t("profiles.url")}
+                  <Input
+                    value={state().url}
+                    placeholder="https://example.com/sub/mock"
+                    onInput={(value) => setForm({ ...state(), url: value })}
+                  />
+                  <Show when={isNodeUri(state().url)}>
+                    <p class="form-hint">{t("profiles.detectUriHint")}</p>
+                  </Show>
+                </label>
+              </Show>
+              <Show when={state().mode === "edit" && state().type === "manual"}>
+                <p class="form-hint full">{t("profiles.manualEditHint")}</p>
+              </Show>
+              <Show when={state().mode === "create" && state().type === "manual"}>
                 <label class="full">
                   {t("profiles.content")}
                   <textarea
@@ -597,6 +641,9 @@ export default function SubscriptionsPage() {
                     onInput={(event) => setForm({ ...state(), content: event.currentTarget.value })}
                   />
                 </label>
+              </Show>
+              <Show when={state().mode === "create" && state().type === "remote"}>
+                <p class="form-hint full">{t("profiles.autoDetectHint")}</p>
               </Show>
               <Show when={formError()}>
                 <div class="error-banner full" role="alert">

@@ -46,6 +46,16 @@ describe("summarizeEgress", () => {
     expect(summarizeEgress(list)).toEqual({ name: "node-a", delay: 120 });
     expect(summarizeEgress([])).toEqual({ name: "", delay: 0 });
   });
+
+  it("PROXY 选中自动组时解析到最终节点与延迟", () => {
+    const list = [
+      { name: "PROXY", type: "select", group: true, now: "自动", all: ["自动", "node-a", "node-b"] },
+      { name: "自动", type: "url-test", group: true, now: "node-a", all: ["node-a", "node-b"] },
+      { name: "node-a", type: "vless", delay: 120, group: false },
+      { name: "node-b", type: "vless", delay: 240, group: false },
+    ] as unknown as Proxy[];
+    expect(summarizeEgress(list)).toEqual({ name: "node-a", delay: 120 });
+  });
 });
 
 describe("topRulesByHits", () => {

@@ -237,11 +237,12 @@ export default function OverviewPage(props: {
         <StatCard
           label={t("overview.card.memory")}
           value={fmtTotal(memoryInuse())}
-          sub={memoryLimit() > 0 ? ` / ${fmtTotal(memoryLimit())}` : undefined}
+          sub={t("overview.memoryNote")}
           icon="memory"
           tone="var(--memory)"
           spark={memorySpark()}
           sparkTone="var(--memory)"
+          title={`${t("overview.memoryNote")}${memoryLimit() > 0 ? ` · ${t("overview.memoryLimit", { limit: fmtTotal(memoryLimit()) })}` : ""}`}
         />
       </div>
 

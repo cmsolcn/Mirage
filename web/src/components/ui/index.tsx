@@ -1,5 +1,5 @@
 import type { JSX } from "solid-js";
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../i18n";
 import Icon, { type IconName } from "./Icon";
 
@@ -47,9 +47,10 @@ export function StatCard(props: {
   tone?: string;
   spark?: number[];
   sparkTone?: string;
+  title?: string;
 }) {
   return (
-    <div class="stat-card">
+    <div class="stat-card" title={props.title}>
       <div class="stat-top">
         <span class="stat-icon" style={`--tone: ${props.tone ?? "var(--brand)"}`}>
           <Icon name={props.icon} />
@@ -310,14 +311,24 @@ export function Dialog(props: {
   let panelRef: HTMLDivElement | undefined;
   let previousFocus: HTMLElement | null = null;
   const titleId = `dialog-title-${Math.random().toString(36).slice(2, 8)}`;
+  // 边沿检测：父组件常在输入时 setForm({...}) 重建 open 派生表达式；memo 只在布尔值真正变化时通知，
+  // 避免每次输入都把焦点抢回 dialog 面板（修复表单输入一个字母就失焦）。
+  const open = createMemo(() => !!props.open);
 
   createEffect(() => {
-    if (props.open) {
+    if (open()) {
       previousFocus = document.activeElement as HTMLElement | null;
-      queueMicrotask(() => panelRef?.focus());
+      queueMicrotask(() => {
+        if (!open() || !panelRef) return;
+        // 若焦点仍在面板内（用户已聚焦输入框），不要抢回面板本身。
+        if (panelRef.contains(document.activeElement)) return;
+        if (document.activeElement === panelRef) return;
+        panelRef.focus();
+      });
     } else {
-      previousFocus?.focus?.();
+      const target = previousFocus;
       previousFocus = null;
+      if (target && target.isConnected) target.focus?.();
     }
   });
 

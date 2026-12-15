@@ -4,7 +4,7 @@
 > 方法：按 [website-rebuild-skill](https://github.com/boyang-hu/website-rebuild-skill) 的"取证 → 规格 → 移植 → 登记差异"纪律执行；**不克隆站点**，而是把 Kumo 的开源包当作规格书。
 > 取证对象：`@cloudflare/kumo@2.20.0`（MIT，npm tarball `https://registry.npmmirror.com/@cloudflare/kumo/-/kumo-2.20.0.tgz`，1,660,264 B，解包 8.9 MB）。取证文件：`dist/styles/theme-kumo.css`（token）、`dist/styles/kumo.css`（基础样式）、`dist/chunks/*.js`（组件 Tailwind 类配方）。本站不提交该包内容，只记录结论。
 > 状态：**调研/参考记录（已采纳并实现）**。P8.5 起按本文落地，P10（页面统一整改）与 O2（4 强调色）继续沿用；§1–§4 保留 2026-12-14 的取证与差异登记，组件/页面实现与验收以 [design.md](design.md) §16、[panel-ui.md](panel-ui.md) 为准；**§7 为 2026-12-15 新增的 Kumo Charts 取证与图表落地映射**。
-> 最后更新：2026-12-15（补充 Kumo Charts 参考与图表/布局落地，见 §7；补充 Cloudflare 控制台式壳层/导航/减负与内存对比，见 §8；§1–§4 取证内容未改）。
+> 最后更新：2026-12-15（补充 Kumo Charts 参考与图表/布局落地，见 §7；补充 Cloudflare 控制台式壳层/导航/减负与内存对比，见 §8；补充 v3.1 用户反馈修复与代理页重构，见 §8.6；§1–§4 取证内容未改）。
 
 ## 1. 方法适配
 
@@ -172,6 +172,8 @@ Kumo 为 Cloudflare 的 MIT 开源项目；本仓库不包含其代码或资源�
 
 测量：Chromium 156 headless、1440×1100；CDP `HeapProfiler.collectGarbage` 后 `Runtime.getHeapUsage`；页面遍历 Overview → Connections → Proxies → Subscriptions → Rules → Logs → Traffic → Overview；基线由 git worktree 从 HEAD 重建同一脚本测量。未引入新运行时依赖；长列表统一使用 `virtualRange` 固定行高虚拟化；每 tick 只做计数聚合，不再复制连接数组。
 
+**v3.1 复测（2026-12-15 15:50，后端 `e5f1ca5` + 当前工作树，同脚本）：** 5000 连接总览 **2126**、连接 **4108**、代理 **2200**、订阅 **2218**、规则 **2281**、日志 **2263**、流量 **2349**、离开连接页回总览 **2613** KiB；500 连接 2092–2610 KiB；DOM 213–469。与 v3 基本持平（代理页节点仍只渲染 2 个真实节点，长列表虚拟化沿用）。
+
 ### 8.4 未采用项/取舍
 
 | 项 | Cloudflare 控制台 | 本项目 | 原因 |
@@ -188,3 +190,60 @@ Kumo 为 Cloudflare 的 MIT 开源项目；本仓库不包含其代码或资源�
 - `make web-check`：**JS gzip 89.4KB**（≤120KB）、**CSS gzip 14.3KB**（≤15KB）。
 - 截图：19 张全部重拍（浅色中文 10 / 深色 4 / 移动 3 / 英文 2），桌面 1440×1100（总览 1440×1450）、登录 1440×1000、移动 390×844；`SHOT_STRICT=1` 下 console 错误/警告 0、横向溢出 0。
 - 交互抽样：命令面板 `Ctrl/Cmd+K` 打开、输入筛选、↑↓ 选择、Enter 跳转；移动端菜单打开抽屉、导航后自动关闭、Esc/遮罩关闭；图表 hover/tooltip/图例隐藏恢复沿用 §7 验收。
+
+---
+
+## 8.6 v3.1 用户反馈修复与代理页重构（2026-12-15 第四轮 UI 迭代）
+
+> 背景：用户反馈 3 个 UI 问题 + 1 个文案误解。本轮不改 Go/路由/契约（后端 `Proxy.all` 由 `e5f1ca5` 提供），只改 `web/**`、`scripts/ui-shots.mjs`（未改）、`docs/screenshots/**`、`docs/kumo-reference.md`。
+
+### 8.6.1 新建订阅表单输入一个字母就失焦（根因与修复）
+
+- **根因**：`Subscriptions.tsx` 用 `open={form() !== null}` 传给 `Dialog`；`form` 是信号，输入时 `setForm({...state(), name: value})` 生成新对象 → `form()` 变化 → `Dialog` 内读取 `props.open` 的 `createEffect` 重跑 → `queueMicrotask(() => panelRef.focus())` 把焦点从输入框抢回对话框面板，于是每输入一个字符就失焦。
+- **修复**（`web/src/components/ui/index.tsx`）：`const open = createMemo(() => !!props.open)`，Solid memo 以 `===` 比较布尔值，输入导致 `form` 换对象但 `open` 仍为 `true` 时不通知 effect；effect 仅在 open 真正翻转时聚焦/恢复。微任务内再检查 `open()` 与 `panelRef.contains(document.activeElement)`，不抢回已在面板内的焦点；关闭时仅在 `previousFocus.isConnected` 时恢复。保留原有 Esc、Tab 焦点圈定、遮罩点击关闭、`aria-modal` 语义。
+- **CDP 实测**（`Input.insertText` 逐字符，检查每字符后 `document.activeElement`）：名称 10 字符 / 间隔 2 字符 / URL 34 字符 / 配置内容 71 字符 → 失焦均为 **0**；节点管理搜索 4 字符、代理页搜索 4 字符 → 0；关闭后焦点恢复到触发按钮「新建订阅」。
+- **取舍**：不改成受控焦点管理库/不移除队列聚焦（首次打开仍聚焦面板，避免键盘焦点留在背景）；仅消除“布尔未变却重跑”的边沿误触发。
+
+### 8.6.2 单节点添加（来源类型 + 自动判定 + 导入节点入口）
+
+- **纯函数** `web/src/profile-utils.ts`：`NODE_URI_SCHEMES`（ss/vless/vmess/trojan/hysteria2/hy2/tuic/socks5/socks，对齐 `internal/subconv`）、`isNodeUri()`、`resolveProfileSubmission()`：
+  - URL 是节点 URI（如用户把 `vless://…` 贴进 URL）→ 按 `manual` 提交，`content = content || url`；
+  - 来源选「手动导入」→ 必须提供内容，否则返回 `profiles.errContent`；
+  - URL 为空且内容非空（误选远程）→ 自动按 `manual`；
+  - 否则 `remote`，仅接受 `http(s)://`（否则 `profiles.errRemoteUrl`）；
+  - 编辑模式只更新元数据，不提交 content。
+- **表单**：新建增加来源类型（远程订阅 / 手动导入 · 节点 URI，`option-card` 分段）；手动时隐藏 URL、显示内容 textarea 与 URI 提示；远程时显示 URL 与自动识别提示；URL 输入节点 URI 时实时提示「检测到节点 URI…」；来源说明、空 URL/空内容/非 http(s) 错误中英文齐备。
+- **入口**：工具栏新增「导入节点」（直接打开手动模式，位于「新建订阅」前）；节点管理导入框说明与 placeholder 更新为单条 URI 示例（全零 UUID + `node.example.com`），支持单条/多条 URI、YAML/JSON 节点数组、含 proxies 片段；「覆盖同名节点」语义未变。
+- **CDP 实测**（临时 mock panel，`profiles.dir=/tmp/t16-data/profiles`）：URL 填 `vless://…` 自动建 manual → 节点数 **1**（`vless-demo`）；「导入节点」+ `ss://…` → 节点数 **1**（`ss-demo`）；空 URL/空内容错误文案正确；节点管理粘贴单条 `vless://…` → 「已导入：新增 1，覆盖 0」，节点 3→4（200）。未触碰生产配置。
+
+### 8.6.3 代理页重构（过滤内置项、分组 all、当前分组与节点切换）
+
+- **问题**：真实 mihomo 有 GLOBAL + COMPATIBLE/DIRECT/PASS/PASS-RULE/REJECT/REJECT-DROP 等内置策略/伪节点；旧页把它们当真实节点（显示 12 节点）且所有下拉列出全部选项、自动组也能手选。
+- **纯函数** `web/src/proxy-utils.ts`（+ `proxy-utils.test.ts` 6 例）：
+  - `isBuiltinProxy` / `realNodes`：按 type（direct/reject/rejectdrop/pass/passrule/compatible/dns/block）+ 名称兜底过滤；分组不算内置节点；KPI/节点表/测速/多选只用真实节点。
+  - `visibleGroups`：隐藏 GLOBAL；若只剩 GLOBAL（或过滤后为空）回退显示，避免空界面；`selectorGroups` / `canSwitchGroup`：仅 `select` 可手切（url-test/fallback/load-balance 交给内核）。
+  - `groupMembers` / `describeMembers`：成员只取内核 `all`（缺失回退 now），保留顺序并分类 group/builtin/node；PROXY → `自动, DIRECT, node-a, node-b`。
+  - `resolveFinalNode` / `groupEgress`：沿 `now` 链路解析最终出口（PROXY→自动→node-a；自动→node-a），带环路保护；`canSwitchTo` 校验成员与 selector。
+  - `defaultCurrentGroup`：默认首个 selector（PROXY）。
+- **页面**（`web/src/pages/Proxies.tsx`）：
+  - 分组卡紧凑：点击卡片设为当前分组（`aria-current` + 品牌边框/浅底 + 「当前」pill）；PROXY 下拉仅列 `all`（值保留当前）；自动组只读显示「自动解析 自动 → node-a」+「由内核自动选择，不可手动切换」，无下拉；每卡仍有「测速全组」。
+  - 节点区标题「节点 · 当前分组：PROXY」，副标题显示节点统计、当前出口（解析后）与自动组不可切换提示；新增「测速全部」与「测速选中」，并发 4、进度、逐批写回延迟、toast；仍保留收藏/搜索/类型/排序/多选/节点详情/Provider 详情/更新/健康检查/虚拟化。
+  - 节点行：属于当前分组才显示切换操作；effective（解析后出口）高亮 + 名称旁圆点；当前精确项按钮禁用显示「当前」；其他项「使用」切当前 selector 并 toast「已将 PROXY 切换到 node-b」后刷新；自动组下按钮禁用「自动组不可切换」并带 tooltip；不在当前分组的节点显示「不在当前分组」。
+  - **取舍**：当 PROXY→自动→node-a 时，node-a 行按 effective 高亮（显示真实出口），按钮仍为「使用」——点击会把 PROXY 从「自动」固定到 node-a；自动组本身可点选作为“当前分组”查看解析与延迟，但不可切换、行操作禁用。保留 GLOBAL 仅当它是唯一分组时显示（与真实极端配置兼容）。
+- **CDP 实测**（mock `e5f1ca5`）：页面无 GLOBAL/COMPATIBLE/REJECT-DROP 等内置项；分组 2（PROXY/自动）、真实节点 2、KPI 2/2/2/180ms；PROXY 下拉选项恰为 `自动/DIRECT/node-a/node-b`；默认当前 PROXY、出口 `自动 → node-a`；点自动卡后当前分组=自动、两行禁用「自动组不可切换」；切回 PROXY 点 node-b「使用」→ API PROXY.now=node-b、行高亮/「当前」/toast 正常；下拉切回自动 → API PROXY.now=自动；「测速全部」→ 两行延迟更新（84ms/84ms）+「已完成 2 个节点测速」；console 错误 0、无横向溢出。
+
+### 8.6.4 总览「内核内存」文案（消除面板占用误解）
+
+- 背景：总览的 `memory_inuse` 来自 mihomo controller，生产约 62–70MB；面板进程仅约 15–20MB，旧文案「内存占用 / 内存趋势」易被误解为面板占用。
+- 修改（不改布局）：KPI 标签 → **内核内存**；副标题 → **内核进程，不含面板；面板进程约 15–20MB**（`title` 补充上限）；图表标题 → **内核内存趋势**，hint → **mihomo 内核 · 上限 128.00 MB**；图例与内核信息卡 → **内核内存**；中英文同步。
+- CDP 校验：页面存在上述新文案与 `title`，无旧「内存占用」；英文界面为 `Kernel memory` / `Kernel memory trend`。生产真实 RSS 仍以面板/内核分列（面板 ~17.8MB，mihomo ~62–70MB 属内核进程）。
+- 顺带修复出口语义：`summarizeEgress()` 改为沿 `PROXY → 自动 → node-a` 解析最终节点与延迟（复用 `resolveFinalNode` + 新 vitest），总览状态条「当前出口」与延迟卡在 PROXY 选中自动组时也显示 `node-a` / `120 ms`，与代理页“自动解析 → node-a”一致。
+
+### 8.6.5 验收（2026-12-15 v3.1）
+
+- `cd web && npm test`：**10 文件 49 passed**（新增 `profile-utils.test.ts` 5 例、`proxy-utils.test.ts` 6 例、`summary.test.ts` 补 1 例自动组出口解析；原 8 文件 37 例）。
+- `make web-check`：**JS gzip 93.0KB**（≤120KB）、**CSS gzip 14.5KB**（≤15KB，余量约 0.5KB）；`tsc --noEmit` / Vite 构建通过；构建无 CSS 语法告警（顺手清理了 `ui.css` 中旧壳层残留导致的 2 处 media 块语法错误与死规则）。
+- 19 张截图全部重拍（浅色中文 10 / 深色 4 / 移动 3 / 英文 2；桌面 1440×1100、总览 1440×1470、登录 1440×1000、移动 390×844）；`SHOT_STRICT=1` 下 console 错误/警告 0、横向溢出 0；24 连接演示 JS 堆 3.7–4.8 MiB。
+- 截图数据：mock 新数据下代理页仅 2 个真实节点；订阅页 4 档案（示例订阅远程 + Demo/备用/单节点演示手动）展示新增「导入节点」与手动单节点形态；同步状态 `proxy_count=8` 与档案节点总数一致（合成 state）。
+- 内存 @5000 复测见 §8.3 末段；仍保持“连接完整列表仅 Connections tab 持有、Logs 仅活跃持有、Overview 仅聚合”策略。
+- 未执行/限制：生产二进制未重部署（本轮仅 mock 验证；生产 UI 更新待 lead 构建/部署）；Logs 长列表仍为 100 条上限未虚拟化（其余长列表已虚拟化）；`make check`（Go）未改 Go 代码，由 lead 复核阶段执行。

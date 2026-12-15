@@ -108,6 +108,8 @@ export interface Proxy {
   alive: boolean;
   delay: number;
   group: boolean;
+  /** 分组可选成员名（来自内核 /proxies 的 all；仅分组）。 */
+  all?: string[];
 }
 
 export interface Rule {
