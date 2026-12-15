@@ -1,330 +1,1778 @@
 openapi: "3.0.3"
 info:
   title: Mirage Panel API
+  version: "0.3.0"
   description: |
-    阶段二自研面板的只读 API（P0/P1）。所有接口同源提供；
-    `/api/v1/events` 为统一 SSE 通道（traffic/memory/connections/log）。
-    配置写操作走安全下发流水线，P3 提供（design D15）。
-  version: "0.2.0-dev"
+    Mirage 面板（`mirage serve`）v0.3.0 全量 HTTP/SSE 契约，覆盖 P0–P14 与 O1–O4。
+
+    - 事实来源：路由以 `internal/panel/server/server.go` 的注册为准；登录/会话/登出由
+      `internal/panel/auth` 中间件提供（仅当 `panel.yaml` 的 `auth.enabled=true` 时挂载）。
+    - 服务地址：`servers` 为同源 `/`，因此路径写全 `/api/v1/...`、`/healthz`、`/sub/{token}`。
+    - 静态前端（`GET /`、`/assets/*` 与 SPA 回退）不属于 API 契约范围；`serve --pprof` 的
+      独立 `127.0.0.1:6060` 调试端口也不在契约内。
+
+    ## 鉴权与 CSRF
+
+    `panel.yaml` 默认 `auth.enabled=false`：此时鉴权中间件不安装，全部 API 开放（仅建议监听
+    `127.0.0.1`），`/api/v1/auth/*` 也不挂载；非 GET 请求不校验 CSRF/Origin。
+
+    `auth.enabled=true` 时：
+
+    - 除 `POST /api/v1/auth/login`、`GET /api/v1/auth/session` 与 `POST /api/v1/auth/logout`
+      的专用处理外，所有 `/api/v1/*` 请求必须携带有效会话 Cookie `mirage_session`；
+      未登录/过期返回 `401 {"error":"未登录或会话已过期"}`。
+    - 登录成功下发 Cookie `mirage_session`（`HttpOnly; SameSite=Lax; Path=/`；`Secure` 由
+      `auth.cookie_secure` 控制）并返回 `csrf_token`。会话保存在面板内存（默认 TTL 12h），
+      重启即全部失效；会话过期后需重新登录。
+    - 非 GET/HEAD 的 `/api/v1/*` 请求必须携带 `X-CSRF-Token` 且等于当前会话的 `csrf_token`，
+      否则返回 `403 {"error":"CSRF 校验失败"}`；若请求带 `Origin` 头，其 host 还必须与请求的
+      `Host` 同源，否则返回 `403 {"error":"Origin 校验失败"}`。
+      `POST /api/v1/auth/logout` 校验会话与 CSRF，但不校验 Origin；登录/会话接口不需要 CSRF。
+      SSE（GET）只依赖 Cookie，不需要 CSRF 头。
+    - 登录按来源 IP 限流：每分钟 10 次尝试；连续 5 次失败锁定 5 分钟（均为内存计数，重启复位）；
+      超限返回 429。登录请求体上限 64 KiB；失败响应不泄漏用户名是否存在。
+    - 公开端点（不经过鉴权）：`GET /healthz`、`GET /sub/{token}`（token 即凭证）、
+      静态前端资源；登录/会话/登出位于鉴权中间件内，登录与会话本身无需有效会话。
+
+    ## 响应与错误
+
+    - JSON 响应统一 `Content-Type: application/json; charset=utf-8` 与 `Cache-Control: no-store`
+      （历史文件/内核错误也走同一 JSON 错误路径）。
+    - 一般错误体为 `{"error": "可读中文文案"}`（`ErrorResponse`）；配置编辑/下发错误额外带
+      `invalid` / `rolled_back`（`ConfigErrorResponse`）。
+    - 能力降级：当前内核不支持（如 Xray 无连接/代理/规则/规则 provider/DNS 查询）或功能未启用
+      （未配置 `config.live_path`、`profiles.dir`、`sync.run_command` 等）返回 `501`，
+      `error` 说明具体原因。**部分 GET 端点也有副作用**：`GET /api/v1/providers/{name}/healthcheck`
+      会触发健康检查并写审计（按代码实际为 GET，因此不需要 CSRF）；写操作均按代码实际方法标注。
+    - `GET /sub/{token}` 未知 token 返回纯文本 `404 subscription not found`；其余 API 的业务
+      错误为 JSON。未注册的方法/路径由静态回退处理，不在本契约内。
+    - 请求体通用 JSON 解析上限 12 MiB；登录 64 KiB；备份导入 64 MiB；单个订阅档案内容 ≤5 MiB。
+    - 所有业务写操作（含失败）记录写操作审计，见 `GET /api/v1/audit/actions`；登录/登出等鉴权事件
+      写入服务端日志；配置下发另有专用审计，见 `GET /api/v1/config/history`。
+    - SSE 为 `text/event-stream`（`Cache-Control: no-cache`），事件见 `GET /api/v1/events`。
 servers:
-  - url: /api/v1
+  - url: /
+    description: 当前面板同源地址；路径已包含 /api/v1 前缀，无独立 base path。
+tags:
+  - name: Public
+    description: 公开端点（无需鉴权）
+  - name: Auth
+    description: 登录、会话与登出（仅 auth.enabled=true 时挂载）
+  - name: System
+    description: 面板信息、同步器联动与写操作审计
+  - name: Core
+    description: 内核只读数据、DNS 查询、标签统计与 SSE 事件
+  - name: Runtime
+    description: 运行态控制与缓存运维（不写 live 配置文件，内核重启后恢复）
+  - name: Config
+    description: 配置编辑、校验、diff 与安全下发（D15）
+  - name: Profiles
+    description: 订阅档案、节点导入导出与内置订阅
+  - name: Backup
+    description: 订阅档案整包备份与恢复
+security:
+  - cookieAuth: []
 paths:
-  /meta:
+  /healthz:
     get:
+      tags: [Public]
+      operationId: getHealthz
+      summary: 免鉴权探活
+      description: |
+        O1 探活端点，不经过鉴权中间件。仅返回状态、版本、commit 与当前 UTC 时间，
+        不含路径、节点或任何凭据；供反向代理/监控使用。
+      security: []
+      responses:
+        "200":
+          description: 存活
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Healthz" }
+  /sub/{token}:
+    get:
+      tags: [Public]
+      operationId: getPublicSubscription
+      summary: 内置订阅输出（token 即凭证）
+      description: |
+        P9：按档案内置 token 输出完整配置 YAML（attachment），不经过鉴权中间件。
+        token 为 32 位小写十六进制；未知 token 返回纯文本 404 `subscription not found`。
+        响应始终 `Cache-Control: no-store`。未启用订阅管理（profiles.dir 未配置或 disabled）时
+        返回 501 JSON。
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/SubToken" }
+      responses:
+        "200":
+          description: 订阅 YAML（attachment）
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: 'attachment; filename="mirage-subscription.yaml"'
+            Cache-Control:
+              schema: { type: string }
+              description: 'no-store'
+          content:
+            application/yaml:
+              schema: { type: string }
+        "404":
+          description: token 不存在（纯文本，非 JSON）
+          content:
+            text/plain:
+              schema: { type: string, example: "subscription not found" }
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: 管理员登录
+      description: |
+        校验用户名/密码（可选 TOTP），成功后创建内存会话并下发 Cookie `mirage_session`。
+        仅当 `auth.enabled=true` 时由鉴权中间件挂载；不需要 CSRF 头。
+        - 限流：每来源 IP 每分钟 10 次尝试；连续失败 5 次锁定 5 分钟。
+        - TOTP：`auth.totp=true` 且该用户配置了 `totp_secret` 时 `totp` 必填
+          （RFC 6238 SHA-1 / 30s / 6 位，允许 ±1 窗口）。
+        - 请求体上限 64 KiB；登录成功/失败写入服务端日志审计（不含密码/TOTP/会话值）。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: 登录成功；同时下发会话 Cookie
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: 'mirage_session=<token>; Path=/; HttpOnly; SameSite=Lax; Secure=<配置>'
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSession" }
+        "400":
+          description: 请求体不是合法 JSON 或超过 64 KiB（`请求格式错误`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401":
+          description: 用户名或密码错误（`用户名或密码错误`），或 TOTP 校验失败（`TOTP 校验失败`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429":
+          description: 尝试过于频繁或处于失败锁定期（`尝试过于频繁，请稍后再试`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500":
+          description: 会话创建失败（`会话创建失败`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /api/v1/auth/session:
+    get:
+      tags: [Auth]
+      operationId: getAuthSession
+      summary: 查询当前会话与 CSRF token
+      description: |
+        读取 Cookie 对应的内存会话。本路径由鉴权中间件直接处理（不经过会话门禁）：
+        无有效会话返回 401，有则返回用户、`csrf_token` 与过期时间；前端据此设置后续
+        非 GET 请求的 `X-CSRF-Token`。
+      security: []
+      responses:
+        "200":
+          description: 当前有效会话
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSession" }
+        "401":
+          description: 未登录或会话已过期（`未登录或会话已过期`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: 登出并清除会话
+      description: |
+        删除当前内存会话并清除 Cookie。要求有效会话 Cookie 与正确的 `X-CSRF-Token`；
+        本接口自行校验 CSRF，不校验 `Origin`；无请求体。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "204":
+          description: 已登出；响应以 `Max-Age=-1` 清除 `mirage_session`
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: 清除会话 Cookie
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: CSRF 校验失败（`CSRF 校验失败`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /api/v1/panel:
+    get:
+      tags: [System]
+      operationId: getPanelInfo
+      summary: 面板自身构建与运行信息
+      description: |
+        设置页「关于」使用：返回版本、commit、启动时间与鉴权/TOTP 开关，不含任何密钥、用户或
+        节点信息。`started_at` 未注入时回退为 server 创建时间。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PanelInfo" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/meta:
+    get:
+      tags: [Core]
+      operationId: getMeta
       summary: 内核身份与版本
+      description: 返回当前内核类型（mihomo/xray/mock）、版本与启动时间（若内核提供）。
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Meta" }
-  /overview:
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/overview:
     get:
-      summary: 总览快照（流量累计/连接数/内存）
+      tags: [Core]
+      operationId: getOverview
+      summary: 总览快照
+      description: 一次性返回内核模式、实时/累计流量、连接数、内存与版本。
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Overview" }
-  /connections:
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/audit/actions:
     get:
-      summary: 当前连接列表
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  connections:
-                    type: array
-                    items: { $ref: "#/components/schemas/Connection" }
-        "501":
-          description: 当前内核不支持连接列表（例如 Xray）
-  /proxies:
-    get:
-      summary: 代理与分组
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  proxies:
-                    type: array
-                    items: { $ref: "#/components/schemas/Proxy" }
-  /rules:
-    get:
-      summary: 规则列表
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  rules:
-                    type: array
-                    items: { $ref: "#/components/schemas/Rule" }
-  /config:
-    get:
-      summary: 内核原始配置（敏感字段已脱敏为 ***）
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { type: object, additionalProperties: true }
-  /events:
-    get:
-      summary: 统一 SSE 事件流
+      tags: [System]
+      operationId: getAuditActions
+      summary: 最近写操作审计
       description: |
-        事件类型：traffic、memory、connections、log。每 15s 发送 `: ping` 注释心跳。
-        客户端断线后按 `retry: 3000` 重连。
+        O4/F5：返回最近写操作审计（新→旧）。配置了 history_dir 时优先读取
+        `<history_dir>/actions.jsonl`（重启后仍可见），否则回退内存环形缓冲（最多 200 条）。
+        单条字段在写入时清理/截断（actor≤64、action≤64、target≤120、detail≤200 rune，去换行）；
+        不记录请求体、凭据与配置内容。Xray 模式同样可用。
+
+        记录点：`connection.close`、`connection.close_all`、`proxy.select`、`provider.update`、
+        `provider.healthcheck`、`rules.disable`、`configs.patch`、`runtime.patch`、
+        `rule_provider.update`、`cache.flush`、`profile.create`、`profile.update`、
+        `profile.delete`、`profile.refresh`、`profile.import_nodes`、`profile.remove_node`、
+        `profile.duplicate`、`backup.import`、`config.apply`、`sync.run`；
+        失败同样记录（`result=error`，`detail` 追加错误原因）。
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+          description: 返回条数；非正数/非法值回退 50，超过 200 截断为 200。
       responses:
         "200":
-          description: OK
+          description: OK（无记录时 `actions` 为 `[]`）
           content:
-            text/event-stream:
-              schema: { type: string }
-  /logs:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditActionsResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/sync:
     get:
-      summary: 最近日志（环形缓冲，默认 100 条，最多 500）
+      tags: [System]
+      operationId: getSyncStatus
+      summary: 同步器状态（只读 state.json）
+      description: |
+        O1：读取 `panel.yaml` 中 `sync.state_dir` 下的 `state.json` 并投影为安全子集
+        （不返回 `subscription_userinfo_raw` 等原始字段）。未启用联动时返回
+        `{"available":false,"can_run":false,"running":false,"error":"未启用同步器联动"}`；
+        state.json 不存在时 `available=false` 且无 error；损坏/读取失败以 `available=false` + `error`
+        呈现（仍 200）。`last_run` 为当前面板进程内最近一次手动触发结果。
+      responses:
+        "200":
+          description: 同步器状态报告
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/sync/run:
+    post:
+      tags: [System]
+      operationId: runSync
+      summary: 手动触发一次同步
+      description: |
+        O1：执行 `panel.yaml` 中固定的 `sync.run_command` argv（不经 shell、不接受任何请求参数；
+        请求体被忽略）。退出码语义与 CLI 一致，原样放在 `result.exit_code`：非零退出码
+        （如 75/69/78）仍返回 200，由前端按码提示；只有未配置、并发冲突、超时与启动失败返回非 200。
+        命令 stdout/stderr 合并捕获并截断到 4096 字节（超限追加 `…（输出已截断）`）。
+        记录审计 `sync.run`（成功/失败均记录）。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "200":
+          description: 已执行（含非零退出码）；`result` 为本次运行结果，`status` 为最新状态报告
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncRunResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: 已有同步正在进行（`已有同步正在进行`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500":
+          description: 启动同步命令失败或内部错误（`error` 含原因；客户端取消请求时也可能出现）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+        "504":
+          description: "同步超时（`同步超时: 超过 <timeout>`）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /api/v1/connections:
+    get:
+      tags: [Core]
+      operationId: getConnections
+      summary: 当前连接列表
+      description: |
+        当前连接快照。`search` 对 host/process/rule/rule_payload/source_ip/destination_ip/chains
+        做大小写不敏感子串匹配；`limit` 缺省、非法或非正数表示不限，最大 100000。
+        Xray 不支持连接列表，返回 501。
       parameters:
-        - { name: level, in: query, schema: { type: string, enum: [debug, info, warning, error] } }
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - name: search
+          in: query
+          required: false
+          schema: { type: string }
+          description: 关键字过滤（大小写不敏感）
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100000 }
+          description: 最多返回条数；缺省/非法/非正数不限，超过 100000 截断。
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  logs:
-                    type: array
-                    items: { type: object, additionalProperties: true }
-  /connections/{id}:
+              schema: { $ref: "#/components/schemas/ConnectionsResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
     delete:
-      summary: 关闭单条连接（mihomo 运行态，不改 live 配置）
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
+      tags: [Runtime]
+      operationId: closeAllConnections
+      summary: 关闭全部连接
+      description: 关闭内核当前全部连接（运行态，不改 live 配置）；记录审计 `connection.close_all`（target=all）。Xray 无 Controller 能力，返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
       responses:
         "204": { description: 已关闭 }
-        "400": { description: id 为空 }
-        "501": { description: 内核不支持 }
-  /providers:
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/connections/{id}:
+    delete:
+      tags: [Runtime]
+      operationId: closeConnection
+      summary: 关闭单条连接
+      description: 关闭指定连接（运行态，不改 live 配置）；记录审计 `connection.close`（target=连接 ID）。Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/ConnectionId" }
+      responses:
+        "204": { description: 已关闭 }
+        "400":
+          description: 连接 id 为空（如 id 仅为空白字符）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/proxies:
     get:
-      summary: 代理 provider 列表
+      tags: [Core]
+      operationId: getProxies
+      summary: 代理与分组列表
+      description: 返回代理节点与分组（含分组当前选中节点 `now`、延迟历史与分组标记）；Xray 返回 501。
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  providers:
-                    type: array
-                    items: { $ref: "#/components/schemas/Provider" }
-  /providers/{name}:
+              schema: { $ref: "#/components/schemas/ProxiesResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/proxies/{name}:
     put:
-      summary: 更新 provider（触发订阅拉取）
+      tags: [Runtime]
+      operationId: selectProxy
+      summary: 切换分组选中节点
+      description: |
+        在分组（`{name}`）内选择节点（请求体 `name`）；仅对 select 类分组有效（由内核校验）。
+        记录审计 `proxy.select`（target=分组名，detail=节点名）。Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
       parameters:
-        - { name: name, in: path, required: true, schema: { type: string } }
-      responses:
-        "204": { description: 已触发更新 }
-        "501": { description: 内核不支持 }
-  /providers/{name}/healthcheck:
-    get:
-      summary: 触发 provider 健康检查
-      parameters:
-        - { name: name, in: path, required: true, schema: { type: string } }
-      responses:
-        "204": { description: 已触发 }
-  /proxies/{name}:
-    put:
-      summary: 切换分组选中节点（仅 select 类分组）
-      parameters:
-        - { name: name, in: path, required: true, schema: { type: string } }
+        - { $ref: "#/components/parameters/ProxyName" }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string }
+            schema: { $ref: "#/components/schemas/SelectProxyRequest" }
       responses:
         "204": { description: 已切换 }
-        "400": { description: 请求体非法 }
-        "501": { description: 内核不支持 }
-  /proxies/{name}/delay:
+        "400":
+          description: "请求体不是合法 JSON（`请求体不是合法 JSON: ...`）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: 分组/节点不存在或内核拒绝（`error` 为可读文案，如 `分组 "NOPE" 不存在`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/proxies/{name}/delay:
     get:
+      tags: [Runtime]
+      operationId: testProxyDelay
       summary: 节点延迟测试
+      description: |
+        对节点/分组做一次 HTTP 探测并返回毫秒延迟。探测失败（超时、节点不存在等）仍返回 200，
+        形如 `{"delay":0,"error":"..."}`，便于前端逐节点展示；`url` 缺省为
+        `http://www.gstatic.com/generate_204`；`timeout` 为毫秒，缺省/非法/非正数回退 5000，
+        mihomo 适配器会再限制在 1000–10000ms。Xray 返回 501。
       parameters:
-        - { name: name, in: path, required: true, schema: { type: string } }
-        - { name: url, in: query, schema: { type: string } }
-        - { name: timeout, in: query, schema: { type: integer, minimum: 1000, maximum: 10000, default: 5000 } }
+        - { $ref: "#/components/parameters/ProxyName" }
+        - name: url
+          in: query
+          required: false
+          schema: { type: string }
+          description: 探测 URL；缺省使用 gstatic generate_204。
+        - name: timeout
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+          description: 探测超时（毫秒），缺省 5000；非法/非正数回退 5000。
       responses:
         "200":
           description: 探测结果（失败时 delay=0 且带 error）
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DelayResponse" }
-  /rules/disable:
-    patch:
-      summary: 临时禁用/启用规则（按 index，重启复位，mihomo 运行态）
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: { type: boolean }
-              example: { "0": false, "1": true }
-      responses:
-        "204": { description: 已应用 }
-        "400": { description: 下标非法 }
-  /configs:
-    patch:
-      summary: 运行配置热更新（P2 仅支持 log-level）
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                log-level: { type: string, enum: [silent, error, warning, info, debug] }
-      responses:
-        "204": { description: 已应用 }
-        "400": { description: 不支持的键或值 }
-  /config/edit:
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/groups/{name}/delay:
     get:
-      summary: 读取当前 live 配置原文与 sha256（P3）
+      tags: [Runtime]
+      operationId: testGroupDelay
+      summary: 分组内全部节点测速
+      description: |
+        一次请求测试分组内所有节点并返回 `{节点名: 延迟毫秒}`；`url` 缺省使用适配器默认探测地址，
+        `timeout` 为毫秒（缺省 5000；非正整数返回 400；mihomo 适配器限制 1000–10000ms）。
+        分组不存在等内核错误返回 500；Xray 返回 501。
+      parameters:
+        - { $ref: "#/components/parameters/GroupName" }
+        - name: url
+          in: query
+          required: false
+          schema: { type: string }
+          description: 探测 URL；缺省由适配器决定（mihomo 为 gstatic generate_204）。
+        - name: timeout
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+          description: 每节点探测超时（毫秒）；缺省 5000；非正整数返回 400。
+      responses:
+        "200":
+          description: 测速结果映射（节点名 → 毫秒）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupDelayResponse" }
+        "400":
+          description: "`timeout` 不是正整数，或分组名为空"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/providers:
+    get:
+      tags: [Core]
+      operationId: getProviders
+      summary: 代理 provider 列表
+      description: 返回代理 provider 概要（名称、类型、更新时间、节点数）；Xray 等不支持的内核返回 501。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProvidersResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/providers/{name}:
+    get:
+      tags: [Core]
+      operationId: getProviderDetail
+      summary: 代理 provider 详情
+      description: |
+        P8.7：返回 provider 元信息（含测速地址 `test_url`）与节点列表（name/type/alive/delay/history）。
+        未知 provider 或上游失败由适配器返回错误，当前映射为 500；不支持详情能力的内核返回 501。
+      parameters:
+        - { $ref: "#/components/parameters/ProviderName" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProviderDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500":
+          description: provider 不存在或内核/上游错误（`error` 文案，如 `provider "x" 不存在`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+    put:
+      tags: [Runtime]
+      operationId: updateProvider
+      summary: 更新 provider（触发订阅拉取）
+      description: 触发指定代理 provider 重新拉取；无请求体。记录审计 `provider.update`。Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/ProviderName" }
+      responses:
+        "204": { description: 已触发更新 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/providers/{name}/healthcheck:
+    get:
+      tags: [Runtime]
+      operationId: healthcheckProvider
+      summary: 触发 provider 健康检查
+      description: |
+        触发指定代理 provider 健康检查。注意：按实际代码该方法为 GET 且会产生副作用
+        （记录审计 `provider.healthcheck`，不要求 CSRF 头）；无请求体；Xray 返回 501。
+      parameters:
+        - { $ref: "#/components/parameters/ProviderName" }
+      responses:
+        "204": { description: 已触发 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/rules:
+    get:
+      tags: [Core]
+      operationId: getRules
+      summary: 规则列表
+      description: 返回内核规则，含下标、类型、payload、目标代理、临时禁用状态与命中统计（hit/miss）。Xray 返回 501。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RulesResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/rules/disable:
+    patch:
+      tags: [Runtime]
+      operationId: disableRules
+      summary: 临时禁用/启用规则
+      description: |
+        按规则下标临时设置禁用状态（重启复位，mihomo 运行态，不写 live 配置）；请求体为
+        `{下标字符串: 是否禁用}`。记录审计 `rules.disable`（detail 形如 `1=true,2=false`）。
+        非法 JSON、非数字下标、负下标返回 400；内核拒绝（如越界下标或空集合）返回 500；Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RulesDisableRequest" }
+      responses:
+        "204": { description: 已应用 }
+        "400":
+          description: 请求体非法、下标不是数字或为负（`规则下标 "x" 不是数字` / `规则下标不能为负`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: 内核拒绝（如 `规则下标 9 越界`、`禁用规则集合为空`）或上游错误
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/rule-providers:
+    get:
+      tags: [Core]
+      operationId: getRuleProviders
+      summary: 规则 provider 列表
+      description: 返回规则 provider 概要（名称、类型、behavior/format、规则数、更新时间）；Xray 返回 501。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RuleProvidersResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/rule-providers/{name}:
+    put:
+      tags: [Runtime]
+      operationId: updateRuleProvider
+      summary: 更新规则 provider
+      description: 触发指定规则 provider 重新加载；无请求体。记录审计 `rule_provider.update`。Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/RuleProviderName" }
+      responses:
+        "204": { description: 已触发更新 }
+        "400":
+          description: 规则 provider 名称为空（防御性）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/config:
+    get:
+      tags: [Core]
+      operationId: getConfig
+      summary: 内核原始配置（仅部分敏感键脱敏）
+      description: |
+        返回内核原始配置对象。面板递归将键名恰为 `secret`、`password`、`private-key`、
+        `private_key`（大小写不敏感）的值替换为 `***`；其它字段（包含节点凭据等）原样返回，
+        因此本接口仅限管理员访问。Xray 未配置 `config.live_path` 时返回 501。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RawConfig" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/config/edit:
+    get:
+      tags: [Config]
+      operationId: getConfigEdit
+      summary: 读取当前 live 配置原文与 sha256
+      description: |
+        P3：读取当前 live 配置文件（`config.live_path`）的原文、路径与 sha256。返回内容可能
+        含节点凭据，仅限管理员。未配置配置编辑时返回 501；读取失败返回 500（带 Config 错误字段）。
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ConfigSnapshot" }
-        "501": { description: 未启用配置编辑 }
-  /config/validate:
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500":
+          description: 读取 live 配置失败（`error`，`invalid=false`，`rolled_back=false`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/config/validate:
     post:
-      summary: 校验候选配置（L1 + mihomo -t）
+      tags: [Config]
+      operationId: validateConfig
+      summary: 校验候选配置（L1 + 内核原生校验）
+      description: |
+        P3：对候选内容做 L1 检查与内核原生校验（mihomo `-t` / xray `run -test`；mock 模式仅 L1）。
+        不修改 live。空内容或校验失败返回 400 且 `invalid=true`；`actor` 字段在此接口被忽略。
+      security:
+        - cookieAuth: []
+          csrfToken: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ConfigContent" }
+            schema: { $ref: "#/components/schemas/ConfigContentRequest" }
       responses:
         "200":
           description: 校验通过
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  valid: { type: boolean }
-        "400": { description: 校验失败（invalid=true） }
-  /config/diff:
-    post:
-      summary: 候选配置与 live 的行级差异
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ConfigContent" }
-      responses:
-        "200":
-          description: OK
+              schema: { $ref: "#/components/schemas/ConfigValidateResponse" }
+        "400":
+          description: 请求体不是合法 JSON，或配置内容为空/未通过校验（`invalid=true`，错误信息含 stderr 摘要；live 不变）
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  diff: { $ref: "#/components/schemas/ConfigDiff" }
-  /config/apply:
+              schema: { $ref: "#/components/schemas/ConfigErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: 写临时文件/读取等下发准备失败
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/config/diff:
     post:
-      summary: 安全下发（校验→备份→原子写→重载→探测，失败自动回滚）
+      tags: [Config]
+      operationId: diffConfig
+      summary: 候选配置与 live 的行级差异
+      description: |
+        P3：计算候选内容与当前 live 的行级近似差异（公共前后缀 + 中间变更块），不执行校验、
+        不修改 live。返回 `diff.unified`（`--- a` / `+++ b` / `@@` 风格）、`added`、`removed`。
+        `actor` 字段被忽略。
+      security:
+        - cookieAuth: []
+          csrfToken: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ConfigContent" }
+            schema: { $ref: "#/components/schemas/ConfigContentRequest" }
+      responses:
+        "200":
+          description: 差异结果（内容相同则 unified 为空、added/removed 为 0）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigDiffResponse" }
+        "400":
+          description: 请求体不是合法 JSON，或存储实现判定候选内容无效
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: 读取 live 配置失败
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/config/apply:
+    post:
+      tags: [Config]
+      operationId: applyConfig
+      summary: 安全下发配置（D15）
+      description: |
+        P3/D15：校验 → 备份 → 原子写 live → 重载/重启 → 探测；失败自动回滚到 last-good。
+        - 内容与当前 live 相同：no-op（`applied=false`、不重载、`message` 说明未变化），200。
+        - L1 或内核校验失败：400、`invalid=true`、live 字节不变。
+        - 写入后重载/探测失败且回滚成功：500、`rolled_back=true`、live 恢复且已重新加载。
+        - 回滚也失败：500、`error` 提示人工介入（按当前实现 `rolled_back=false`）。
+        - 成功：200，返回应用前后 sha256、`controller_version`（若可探测）、diff 与 message。
+        `actor` 可选，缺省 `local`（写入配置审计）；记录写操作审计 `config.apply`。
+        未配置 `config.live_path` 时返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigContentRequest" }
       responses:
         "200":
           description: 已应用或 no-op
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ConfigApplyResult" }
-        "400": { description: 校验失败（invalid=true，live 不变） }
-        "500": { description: 下发失败；rolled_back=true 表示已回滚，否则需人工介入 }
-  /config/history:
+        "400":
+          description: 请求体不是合法 JSON，或内容为空/未通过校验（`invalid=true`；live 不变）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: 下发失败；`rolled_back=true` 表示已成功回滚，回滚失败时 error 提示人工介入
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/config/apply/progress:
     get:
-      summary: 最近下发审计
+      tags: [Config]
+      operationId: getConfigApplyProgress
+      summary: 最近一次配置应用的阶段
+      description: |
+        返回当前/最近一次 apply 的真实阶段（进程内状态，重启后为 idle）。阶段由 configstore
+        回调更新：`validating` → `writing` → `reloading` → `probing` → `done`；
+        失败为 `failed`（带 error）；尚未执行过为 `idle`（finished=true）。XrayStore 当前未实现
+        阶段回调，Xray 模式下 apply 期间会停留在 `validating` 直到 `done`/`failed`。
+      responses:
+        "200":
+          description: 当前进度
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigApplyProgress" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/config/history:
+    get:
+      tags: [Config]
+      operationId: getConfigHistory
+      summary: 配置下发审计
+      description: |
+        返回 `history_dir/audit.jsonl` 文件尾部最近 limit 条配置下发审计（按文件追加顺序，旧→新）。
+        不包含配置内容；`history` 在文件不存在时可能为 `null`。未启用配置编辑时 501。
       parameters:
         - name: limit
           in: query
-          schema: { type: integer, default: 20, maximum: 200 }
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
+          description: 返回条数；非正数/非法值回退 20，超过 200 截断。
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  history:
-                    type: array
-                    items: { $ref: "#/components/schemas/AuditEntry" }
-  /xray/tags:
+              schema: { $ref: "#/components/schemas/ConfigHistory" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500":
+          description: 读取审计文件失败
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/configs:
+    patch:
+      tags: [Runtime]
+      operationId: patchConfigs
+      summary: 运行配置热更新（仅 log-level）
+      description: |
+        P2：向内核 `PATCH /configs` 热更新 `log-level`，立即生效但不写 live 配置文件
+        （内核重启后恢复文件配置）。请求体仅允许 `log-level` 键，且必须为非空字符串；
+        含其它键或类型不符返回 400；级别值由内核校验，非法值（如 `bogus`）返回 500。
+        记录审计 `configs.patch`（target=log-level，detail=级别值）。Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigsPatchRequest" }
+      responses:
+        "204": { description: 已应用 }
+        "400":
+          description: "含 log-level 之外的键（`P2 仅支持热更新 log-level，暂不支持: ...`）或 log-level 不是非空字符串"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500":
+          description: 内核拒绝，如 `不支持的日志级别 "bogus"（可选 silent/error/warning/info/debug）`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/configs/runtime:
     get:
-      summary: Xray 按 inbound/outbound/user 标签聚合的累计流量（P4.2）
-      description: mihomo 等不支持标签统计的内核返回 501。
+      tags: [Runtime]
+      operationId: getRuntimeConfig
+      summary: 可编辑运行配置白名单
+      description: |
+        P8.6：从内核当前配置（`GET /api/v1/config` 同源 RawConfig）提取运行配置白名单字段
+        （mode、log-level、mixed-port、allow-lan、ipv6、bind-address、interface-name、
+        tcp-concurrent、unified-delay、find-process-mode、routing-mark、tun.enable）。
+        仅返回原始配置中存在的键；`tun` 只保留 `enable`；不包含 secret。
       responses:
         "200":
           description: OK
           content:
             application/json:
+              schema: { $ref: "#/components/schemas/RuntimeConfigResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+    patch:
+      tags: [Runtime]
+      operationId: patchRuntimeConfig
+      summary: 修改运行配置（不落盘）
+      description: |
+        P8.6：校验白名单补丁并经内核 `PATCH /configs` 立即生效；**不写 live 配置文件**，内核重启后
+        恢复文件配置。空对象、未知字段、类型/取值范围不符均返回 400（如 `不支持修改运行配置项`、
+        `端口必须在 1–65535 之间`、`运行时只允许修改 tun.enable`）；缺少 Controller 能力返回 501。
+        记录审计 `runtime.patch`（detail 为排序后的 key=value 摘要）。Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RuntimeConfigPatch" }
+      responses:
+        "204": { description: 已应用（运行态） }
+        "400":
+          description: 补丁为空、含未知字段、类型不符或取值越界
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/cache/fakeip/flush:
+    post:
+      tags: [Runtime]
+      operationId: flushFakeIPCache
+      summary: 清空 fake-ip 缓存
+      description: P8.6：清理内核 fake-ip 缓存（运行态）；记录审计 `cache.flush`（target=fakeip）。Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "204": { description: 已清空 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/cache/dns/flush:
+    post:
+      tags: [Runtime]
+      operationId: flushDNSCache
+      summary: 清空 DNS 缓存
+      description: P8.6：清理内核 DNS 缓存（运行态）；记录审计 `cache.flush`（target=dns）。Xray 返回 501。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      responses:
+        "204": { description: 已清空 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/logs:
+    get:
+      tags: [Core]
+      operationId: getLogs
+      summary: 最近日志（环形缓冲）
+      description: |
+        返回面板保留的最近日志（最多 500 条，来自上游日志流）。`level` 作为最低级别过滤
+        （debug < info < warning < error；`warning` 与 `warn` 等价）；`limit` 取尾部 N 条，
+        缺省/非法/非正数回退 100，最大 500。上游不支持日志流（如 Xray）时列表为空，不返回 501。
+      parameters:
+        - name: level
+          in: query
+          required: false
+          schema: { type: string, enum: [debug, info, warning, error] }
+          description: 最低日志级别；缺省不过滤。
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+          description: 返回条数；缺省/非法/非正数回退 100，超过 500 截断。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LogsResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/dns/query:
+    get:
+      tags: [Core]
+      operationId: queryDNS
+      summary: DNS 查询测试（经内核 DNS 模块）
+      description: |
+        P14：只读诊断——经内核 DNS 模块发起一次查询（不是系统解析，不改变内核状态）。
+        - `name` 去空白后 1–253 字符，仅允许字母/数字/`-`/`.`/`_`（IDN 需先转 punycode）。
+        - `type` 缺省 A，输入会转大写；允许值：A/AAAA/CNAME/MX/NS/PTR/TXT/SRV/HTTPS/SVCB/CAA。
+        - 查询 5s 超时；结果含 `rcode`（NOERROR/NXDOMAIN/SERVFAIL/...）、数值 `status` 与 `answers`。
+        - 参数非法 400；内核不支持 DNSTester（Xray）501；上游失败 500（`DNS 查询失败：...`）。
+          查询内容不写日志；响应 no-store。
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 253 }
+          description: 待查询域名（字母/数字/-/./_；1–253 字符）
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [A, AAAA, CNAME, MX, NS, PTR, TXT, SRV, HTTPS, SVCB, CAA]
+            default: A
+          description: 查询类型；缺省 A，大小写不敏感。
+      responses:
+        "200":
+          description: 查询结果（无答案时 answers 为 []）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DNSQueryResponse" }
+        "400":
+          description: 域名非法/为空/过长，或查询类型不在白名单（`不支持的查询类型...`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500":
+          description: 上游查询失败（`DNS 查询失败：...`）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/xray/tags:
+    get:
+      tags: [Core]
+      operationId: getXrayTags
+      summary: Xray 按标签聚合的累计流量
+      description: |
+        P4.2：返回 Xray 按 inbound/outbound/user 标签聚合的累计字节数（自动排除 `api` 标签，
+        避免面板自身 API 流量放大）。mihomo/mock 等不实现 TagReader 的内核返回 501。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/XrayTagsResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/events:
+    get:
+      tags: [Core]
+      operationId: getEvents
+      summary: 统一 SSE 事件流
+      description: |
+        P1/§16.4：建立后先发送 `retry: 3000`，随后按事件类型推送：
+        - `traffic`：`Traffic`（1Hz 采样）
+        - `memory`：`Memory`（1Hz 采样）
+        - `connections`：`{"connections":[...]}`（周期连接快照，元素同 `Connection`；发布端只序列化一次）
+        - `log`：`LogEntry`
+
+        每 15s 发送 `: ping` 注释心跳。`connections` 通道缓冲为 1，慢客户端会丢旧帧（只保留最新快照）。
+        鉴权启用时需要有效会话 Cookie（GET，不需要 CSRF 头）；未登录在建立流前返回 401 JSON。
+        上游不支持某类流（如 Xray 的连接/日志流）时只是不发送对应事件，不返回 501。
+      responses:
+        "200":
+          description: SSE 事件流（`text/event-stream`）
+          headers:
+            Cache-Control:
+              schema: { type: string }
+              description: 'no-cache'
+            X-Accel-Buffering:
+              schema: { type: string }
+              description: 'no（禁用反向代理缓冲）'
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/profiles:
+    get:
+      tags: [Profiles]
+      operationId: listProfiles
+      summary: 订阅档案列表
+      description: |
+        P9：返回全部订阅档案摘要（不含配置内容），按 `created_at` 升序、同时间按名称排序。
+        `sub_path` 为内置订阅相对路径（`/sub/<token>`）；`usage` 仅 remote 且响应头提供时出现。
+        未启用订阅管理时返回 501。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProfilesResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+    post:
+      tags: [Profiles]
+      operationId: createProfile
+      summary: 新建订阅档案
+      description: |
+        P9：新建 `remote`（先拉取订阅再保存）或 `manual`（直接校验内容）档案，成功返回 201 + Detail。
+        - `type` 缺省为 `manual`；`interval_hours` 为 0/缺省时补 12（负数 400）；`remote` 拉取响应含
+          `Profile-Update-Interval` 时以响应头值覆盖 `interval_hours`，响应头缺失时保留请求值。
+        - `manual`：`content` 必填，需为合法 YAML 且含非空 `proxies`（每节点含 name+type、名称唯一、
+          节点数 ≤5000、内容 ≤5 MiB）。
+        - `remote`：`url` 必填且为 http(s)；面板以 20s 超时拉取，内容 ≤5 MiB、拒绝 HTML；
+          拉取失败返回 502（URL/内容无效返回 400），不创建档案。`user_agent` 缺省时拉取使用
+          `mirage/panel`。
+        - 成功记录审计 `profile.create`（target=档案 ID，detail=类型）；失败也记录。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileCreateRequest" }
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "400":
+          description: 参数/内容无效（名称空、类型不支持、URL 非 http(s)、内容解析失败等）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+        "502":
+          description: 远程订阅拉取失败（网络错误、非 200 等；错误信息中的 URL 已脱敏）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /api/v1/profiles/export:
+    get:
+      tags: [Profiles]
+      operationId: exportAllProfileNodes
+      summary: 全局节点导出（仅节点）
+      description: |
+        O4/F4：导出全部订阅档案的节点（`proxies`），**不含**订阅 URL、内置订阅 token、用量与
+        其它配置；空库返回 `profiles: []`。按 `format` 返回 attachment：
+        `profiles-nodes.yaml`（application/yaml）或 `profiles-nodes.json`（application/json）。
+        格式缺省 yaml（`yml` 等价）；其它值返回 400。响应 no-store。
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [yaml, json], default: yaml }
+          description: 导出格式；缺省 yaml（`yml` 也按 YAML 处理）；其它值 400。
+      responses:
+        "200":
+          description: 节点导出文件（attachment）
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: 'attachment; filename="profiles-nodes.yaml" 或 "profiles-nodes.json"'
+            Cache-Control:
+              schema: { type: string }
+              description: 'no-store'
+          content:
+            application/yaml:
+              schema: { $ref: "#/components/schemas/NodesExport" }
+            application/json:
+              schema: { $ref: "#/components/schemas/NodesExport" }
+        "400":
+          description: "不支持的导出格式（`订阅内容无效: 不支持的导出格式 \"xml\"`）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/profiles/{id}:
+    get:
+      tags: [Profiles]
+      operationId: getProfile
+      summary: 订阅档案详情
+      description: 返回档案摘要、节点摘要列表 `nodes` 与内置订阅路径；不含完整配置内容。档案不存在返回 404。
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: "订阅档案不存在（`订阅档案不存在: <id>`）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+    patch:
+      tags: [Profiles]
+      operationId: updateProfile
+      summary: 更新订阅档案元数据
+      description: |
+        仅更新元数据：`name` / `url` / `user_agent` / `interval_hours`；省略字段保持不变，
+        不能修改 `type` 与内容快照。提供 `name` 时不能为空；提供 `url` 时必须为 http(s)（即使
+        manual 类型）；`interval_hours` 不能为负。记录审计 `profile.update`。档案不存在 404。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdateRequest" }
+      responses:
+        "200":
+          description: 更新后的详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "400":
+          description: 名称为空、URL 非 http(s)、同步间隔为负或请求体非法 JSON
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: 订阅档案不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+    delete:
+      tags: [Profiles]
+      operationId: deleteProfile
+      summary: 删除订阅档案
+      description: 删除档案（含快照与内置订阅 token；之后 `/sub/{token}` 返回 404）。记录审计 `profile.delete`。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: 订阅档案不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/profiles/{id}/refresh:
+    post:
+      tags: [Profiles]
+      operationId: refreshProfile
+      summary: 重新拉取远程订阅
+      description: |
+        P9：仅 `remote` 且存在 URL 的档案支持刷新；拉取成功则以新正文、响应头用量与
+        `Profile-Update-Interval`（缺失时保留原 `interval_hours`）替换快照
+        （清除 `last_error`、更新 `updated_at`），失败保留旧快照。非 remote 返回 400；档案不存在 404；
+        拉取失败返回 502（无效响应内容/URL 返回 400）。请求体被忽略。记录审计 `profile.refresh`。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+      responses:
+        "200":
+          description: 刷新后的详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "400":
+          description: "非 remote 档案（`订阅内容无效: 仅 remote 类型支持刷新`）或拉取内容无效"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: 订阅档案不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+        "502":
+          description: 拉取订阅失败（网络错误/非 200；旧快照保持不变，错误中的 URL 已脱敏）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+  /api/v1/profiles/{id}/nodes:
+    post:
+      tags: [Profiles]
+      operationId: addProfileNodes
+      summary: 导入节点
+      description: |
+        P9：向档案快照导入节点。`yaml` 可为 `proxies: [...]` 映射或裸节点数组；每节点必须有
+        `name` 与 `type` 且名称唯一（内容 ≤5 MiB、节点总数 ≤5000）。与已有节点重名时默认返回
+        409（`节点重名: ...（可用 replace=true 覆盖）`）；`replace=true` 则覆盖同名节点。
+        成功返回 added/replaced/node_count；记录审计 `profile.import_nodes`。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileNodesRequest" }
+      responses:
+        "200":
+          description: 导入结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProfileAddNodesResult" }
+        "400":
+          description: 请求体/节点 YAML 非法、缺少 name/type、重名或超限
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: 订阅档案不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: 与已有节点重名且 `replace=false`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/profiles/{id}/nodes/export:
+    get:
+      tags: [Profiles]
+      operationId: exportProfileNodes
+      summary: 导出单个档案的节点
+      description: |
+        导出指定档案的 `proxies` 节点列表。`format=json` 返回裸节点数组（`nodes.json`）；
+        缺省或 `yaml`/`yml` 返回 `{proxies: [...]}`（`nodes.yaml`）；attachment + no-store。
+        格式非法 400；档案不存在 404。
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [yaml, json], default: yaml }
+          description: 导出格式；缺省 yaml（`yml` 等价）；其它值 400。
+      responses:
+        "200":
+          description: 节点导出文件（attachment）
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: 'attachment; filename="nodes.yaml" 或 "nodes.json"'
+            Cache-Control:
+              schema: { type: string }
+              description: 'no-store'
+          content:
+            application/yaml:
+              schema: { $ref: "#/components/schemas/ProfileNodesExportYAML" }
+            application/json:
               schema:
-                type: object
-                properties:
-                  tags:
-                    type: array
-                    items: { $ref: "#/components/schemas/TagStat" }
-        "501":
-          description: 当前内核不支持标签统计
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                description: 裸节点对象数组（字段随节点类型变化）
+        "400":
+          description: 不支持的导出格式
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: 订阅档案不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/profiles/{id}/nodes/{name}:
+    delete:
+      tags: [Profiles]
+      operationId: removeProfileNode
+      summary: 删除档案内节点
+      description: |
+        按节点名删除档案快照中的一个节点并返回更新后的详情。允许删除最后一个节点（此后
+        `node_count=0`、`nodes` 可能为 `null`）。档案或节点不存在返回 404。
+        记录审计 `profile.remove_node`（target=档案 ID，detail=节点名）。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+        - { $ref: "#/components/parameters/ProfileNodeName" }
+      responses:
+        "200":
+          description: 删除后的详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "订阅档案或节点不存在（`订阅档案不存在: <id>` / `订阅档案不存在: 节点 \"<name>\"`）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/profiles/{id}/duplicate:
+    post:
+      tags: [Profiles]
+      operationId: duplicateProfile
+      summary: 复制订阅档案
+      description: |
+        O4/F4：复制档案为新档案，返回 201 + 新 Detail：新 ID（`p-<8hex>`）、新内置订阅 token、
+        名称追加 ` (副本)`；复制内容/类型/URL/UA/更新间隔/userinfo，创建与更新时间取当前，
+        `last_error` 清空，副本与原件互不影响。不做名称唯一性约束；请求体被忽略。
+        记录审计 `profile.duplicate`（target=新 ID，detail=from=旧 ID）。原件不存在 404。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+      responses:
+        "201":
+          description: 复制出的新档案详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: 原订阅档案不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/profiles/{id}/subscription:
+    get:
+      tags: [Profiles]
+      operationId: getProfileSubscription
+      summary: 内置订阅内容预览
+      description: |
+        返回该档案的完整配置 YAML（与 `/sub/{token}` 输出一致），以 `Content-Disposition: inline`
+        展示，no-store。档案不存在 404。
+      parameters:
+        - { $ref: "#/components/parameters/ProfileId" }
+      responses:
+        "200":
+          description: 订阅 YAML（inline）
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: 'inline; filename="mirage-subscription.yaml"'
+            Cache-Control:
+              schema: { type: string }
+              description: 'no-store'
+          content:
+            application/yaml:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: 订阅档案不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/backup/export:
+    get:
+      tags: [Backup]
+      operationId: exportBackup
+      summary: 导出订阅档案整包备份
+      description: |
+        P12：导出全部订阅档案（名称、类型、URL、UA、间隔、内置 token、原始 userinfo、内容快照）为
+        JSON 附件 `mirage-backup-YYYYMMDD-HHMMSS.json`。**不包含**面板密钥、用户/哈希、controller
+        secret、live 配置与审计日志；但档案含节点凭据与订阅链接，需按敏感文件保管。
+        未启用订阅管理时 501。响应 no-store。
+      responses:
+        "200":
+          description: 备份 JSON 附件
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: 'attachment; filename="mirage-backup-YYYYMMDD-HHMMSS.json"'
+            Cache-Control:
+              schema: { type: string }
+              description: 'no-store'
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Backup" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+  /api/v1/backup/import:
+    post:
+      tags: [Backup]
+      operationId: importBackup
+      summary: 导入订阅档案备份包
+      description: |
+        P12：导入备份包（请求体上限 64 MiB；非法 JSON 返回 400）。`mode` 缺省 `merge`：
+        保留已有档案、同名跳过（结果含 `skipped` / `skipped_names`）；`replace`：校验通过后先清空
+        再导入。导入前整包预校验（schema/kind/名称唯一/类型/URL/内容），任何非法则 400 且零变更。
+        `sub_token` 视为偏好值，非法/冲突时回退为新生成；`/sub/{token}` 与用量随档案恢复。
+        记录审计 `backup.import`（成功/失败）。
+      security:
+        - cookieAuth: []
+          csrfToken: []
+      parameters:
+        - name: mode
+          in: query
+          required: false
+          schema: { type: string, enum: [merge, replace], default: merge }
+          description: merge=保留已有、同名跳过；replace=校验后清空再导入；非法值 400。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Backup" }
+      responses:
+        "200":
+          description: 导入结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupImportResult" }
+        "400":
+          description: 请求体不是合法 JSON、mode 非法、备份包校验失败（schema/kind/名称/类型/URL/内容）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
 components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: mirage_session
+      description: |
+        面板登录会话 Cookie。仅在 `auth.enabled=true` 时校验；由 `POST /api/v1/auth/login` 下发，
+        保存在服务端内存会话表中（默认 TTL 12h，面板重启即全部失效）。
+        属性：`HttpOnly`、`SameSite=Lax`、`Path=/`；`Secure` 由 `panel.yaml` 的
+        `auth.cookie_secure` 控制。除公开端点外，所有 `/api/v1/*` 需要此 Cookie；
+        未登录/过期返回 `401 {"error":"未登录或会话已过期"}`。
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: |
+        会话绑定的 CSRF token，来自登录或会话响应的 `csrf_token`。仅 `auth.enabled=true` 时校验：
+        所有非 GET/HEAD 的 `/api/v1/*` 请求（`POST /api/v1/auth/login` 除外）都必须携带该头并与
+        当前会话的 `csrf_token` 一致，否则返回 `403 {"error":"CSRF 校验失败"}`。
+        此外，若请求带 `Origin` 头，其 host 还必须与请求 `Host` 同源，否则
+        `403 {"error":"Origin 校验失败"}`；`POST /api/v1/auth/logout` 仅校验 CSRF，不校验 Origin。
+  parameters:
+    ConnectionId:
+      name: id
+      in: path
+      required: true
+      description: 连接 ID（内核返回的 connection id；URL 编码路径段）
+      schema: { type: string }
+    ProxyName:
+      name: name
+      in: path
+      required: true
+      description: 代理分组名或节点名（URL 编码路径段）
+      schema: { type: string }
+    GroupName:
+      name: name
+      in: path
+      required: true
+      description: 代理分组名（URL 编码路径段）
+      schema: { type: string }
+    ProviderName:
+      name: name
+      in: path
+      required: true
+      description: 代理 provider 名称（URL 编码路径段）
+      schema: { type: string }
+    RuleProviderName:
+      name: name
+      in: path
+      required: true
+      description: 规则 provider 名称（URL 编码路径段）
+      schema: { type: string }
+    ProfileId:
+      name: id
+      in: path
+      required: true
+      description: 订阅档案 ID（新建格式 `p-<8 位十六进制>`；mock 示例为 `p-demo0001`）
+      schema: { type: string }
+    ProfileNodeName:
+      name: name
+      in: path
+      required: true
+      description: 节点名（URL 编码路径段；可含中文/空格）
+      schema: { type: string }
+    SubToken:
+      name: token
+      in: path
+      required: true
+      description: 内置订阅 token（32 位小写十六进制；token 本身即凭证）
+      schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+  responses:
+    Unauthorized:
+      description: 鉴权启用且未登录或会话已过期（`{"error":"未登录或会话已过期"}`）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error: 未登录或会话已过期
+    Forbidden:
+      description: |
+        鉴权启用时：非 GET/HEAD 请求缺少或错误的 `X-CSRF-Token`（`{"error":"CSRF 校验失败"}`），
+        或 `Origin` 与请求 Host 不同源（`{"error":"Origin 校验失败"}`）；
+        `POST /api/v1/auth/logout` 仅校验 CSRF。
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error: CSRF 校验失败
+    NotImplemented:
+      description: |
+        当前内核不支持该能力，或对应功能未启用（未配置 `config.live_path`、`profiles.dir`、
+        `sync.run_command` 等）；`error` 说明具体原因（成功响应中的 Xray 降级同理）。
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error: "当前内核不支持该能力: 当前内核不支持连接列表"
+    InternalError:
+      description: 内核/上游/文件读写或内部错误；`error` 为可读文案（可能含内核原始错误摘要）。
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
+    ErrorResponse:
+      type: object
+      description: 统一错误体（业务/鉴权/能力降级）。
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: 可读错误文案（中文；可能包含内核/上游错误摘要）
+      example:
+        error: 请求参数错误
+    ConfigErrorResponse:
+      type: object
+      description: |
+        配置编辑/下发错误体；在 `ErrorResponse` 基础上附加 `invalid` 与 `rolled_back` 标志。
+        请求体 JSON 非法时可能只有 `error`；空内容/校验失败会带 `invalid=true`；
+        500 回滚场景带 `rolled_back`（成功回滚 true；回滚失败按当前实现 false，error 提示人工介入）。
+      required: [error]
+      properties:
+        error: { type: string }
+        invalid:
+          type: boolean
+          description: 候选配置未通过 L1/内核校验时为 true（空内容 400 也为 true）。
+        rolled_back:
+          type: boolean
+          description: |
+            配置被内核拒绝且已成功回滚（ErrRolledBack）时为 true；
+            回滚也失败（ErrRollbackFailed）时按当前实现为 false，error 文案提示需要人工介入。
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+        totp:
+          type: string
+          description: 6 位 TOTP 动态码；仅当 `auth.totp=true` 且该用户配置了 `totp_secret` 时必填。
+    AuthSession:
+      type: object
+      required: [authenticated, user, csrf_token, expires_at]
+      properties:
+        authenticated: { type: boolean, example: true }
+        user: { type: string, example: admin }
+        csrf_token: { type: string, description: 当前会话的 CSRF token；后续非 GET 请求放入 `X-CSRF-Token` }
+        expires_at: { type: string, format: date-time, description: 会话过期时间（默认 TTL 12h） }
+    Healthz:
+      type: object
+      required: [status, version, commit, time]
+      properties:
+        status: { type: string, enum: [ok] }
+        version: { type: string, example: 0.3.0 }
+        commit: { type: string, example: abc1234 }
+        time: { type: string, format: date-time, description: 当前 UTC 时间（RFC3339） }
+    PanelInfo:
+      type: object
+      required: [version, commit, started_at, auth_enabled, totp_enabled]
+      properties:
+        version: { type: string, example: 0.3.0 }
+        commit: { type: string, example: abc1234 }
+        started_at: { type: string, format: date-time }
+        auth_enabled: { type: boolean, description: 是否启用面板鉴权（panel.yaml auth.enabled） }
+        totp_enabled: { type: boolean, description: 是否启用 TOTP（panel.yaml auth.totp） }
     Meta:
       type: object
+      required: [kind, version]
       properties:
-        kind: { type: string, example: mihomo }
+        kind: { type: string, enum: [mihomo, xray, mock], example: mihomo }
         version: { type: string, example: v1.19.34 }
-        started_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, description: 内核启动时间（内核提供时出现） }
     Overview:
       type: object
+      required: [kind, version, up, down, up_total, down_total, connections, memory_inuse, memory_limit]
       properties:
-        kind: { type: string }
+        kind: { type: string, enum: [mihomo, xray, mock] }
         version: { type: string }
-        mode: { type: string }
-        up: { type: integer, format: int64 }
-        down: { type: integer, format: int64 }
+        mode: { type: string, description: 当前模式（如 rule/global/direct；内核未提供时省略） }
+        up: { type: integer, format: int64, description: 当前上行速率（字节/秒） }
+        down: { type: integer, format: int64, description: 当前下行速率（字节/秒） }
         up_total: { type: integer, format: int64 }
         down_total: { type: integer, format: int64 }
         connections: { type: integer }
         memory_inuse: { type: integer, format: int64 }
         memory_limit: { type: integer, format: int64 }
+    Traffic:
+      type: object
+      description: SSE `traffic` 事件负载（1Hz 采样）。
+      required: [up, down, up_total, down_total]
+      properties:
+        up: { type: integer, format: int64 }
+        down: { type: integer, format: int64 }
+        up_total: { type: integer, format: int64 }
+        down_total: { type: integer, format: int64 }
+    Memory:
+      type: object
+      description: SSE `memory` 事件负载（1Hz 采样）。
+      required: [inuse, limit]
+      properties:
+        inuse: { type: integer, format: int64 }
+        limit: { type: integer, format: int64 }
     Connection:
       type: object
+      required: [id, start, upload, download, upload_speed, download_speed]
       properties:
         id: { type: string }
         start: { type: string, format: date-time }
@@ -340,87 +1788,590 @@ components:
         source_port: { type: string }
         destination_ip: { type: string }
         destination_port: { type: string }
+        inbound_name: { type: string, description: Xray 入站名（mihomo 通常省略） }
+        process: { type: string }
+        sniff_host: { type: string }
         upload: { type: integer, format: int64 }
         download: { type: integer, format: int64 }
-    Proxy:
+        upload_speed: { type: integer, format: int64 }
+        download_speed: { type: integer, format: int64 }
+    ConnectionsResponse:
       type: object
+      required: [connections]
       properties:
-        name: { type: string }
-        type: { type: string }
-        now: { type: string }
-        alive: { type: boolean }
-        delay: { type: integer }
-        group: { type: boolean }
-        history:
+        connections:
           type: array
-          items:
-            type: object
-            properties:
-              time: { type: string, format: date-time }
-              delay: { type: integer }
-    Provider:
+          items: { $ref: "#/components/schemas/Connection" }
+    DelayPoint:
       type: object
-      properties:
-        name: { type: string }
-        type: { type: string }
-        vehicle_type: { type: string }
-        updated_at: { type: string }
-        proxy_count: { type: integer }
-    DelayResponse:
-      type: object
-      properties:
-        delay: { type: integer, description: 毫秒；0 表示失败 }
-        error: { type: string }
-    Rule:
-      type: object
-      properties:
-        type: { type: string }
-        payload: { type: string }
-        proxy: { type: string }
-    ConfigContent:
-      type: object
-      required: [content]
-      properties:
-        content: { type: string }
-        actor: { type: string }
-    ConfigSnapshot:
-      type: object
-      properties:
-        path: { type: string }
-        sha256: { type: string }
-        content: { type: string }
-    ConfigDiff:
-      type: object
-      properties:
-        unified: { type: string }
-        added: { type: integer }
-        removed: { type: integer }
-    ConfigApplyResult:
-      type: object
-      properties:
-        applied: { type: boolean }
-        rolled_back: { type: boolean }
-        path: { type: string }
-        sha256_before: { type: string }
-        sha256_after: { type: string }
-        controller_version: { type: string }
-        message: { type: string }
-        diff: { $ref: "#/components/schemas/ConfigDiff" }
-    AuditEntry:
-      type: object
+      required: [time, delay]
       properties:
         time: { type: string, format: date-time }
-        actor: { type: string }
-        action: { type: string }
-        result: { type: string, enum: [applied, rolled-back, rollback-failed, no-op, invalid] }
-        sha256_before: { type: string }
-        sha256_after: { type: string }
-        diff_hash: { type: string }
+        delay: { type: integer, description: 毫秒 }
+    Proxy:
+      type: object
+      required: [name, type, alive, delay, group]
+      properties:
+        name: { type: string }
+        type: { type: string, example: select }
+        now: { type: string, description: 分组当前选中节点（仅分组） }
+        alive: { type: boolean }
+        delay: { type: integer, description: 最近延迟（毫秒；0 表示未知/失败） }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/DelayPoint" }
+        group: { type: boolean, description: 是否为分组 }
+    ProxiesResponse:
+      type: object
+      required: [proxies]
+      properties:
+        proxies:
+          type: array
+          items: { $ref: "#/components/schemas/Proxy" }
+    DelayResponse:
+      type: object
+      required: [delay]
+      properties:
+        delay: { type: integer, description: 毫秒；0 表示探测失败 }
+        error: { type: string, description: 探测失败原因（成功时省略） }
+    GroupDelayResponse:
+      type: object
+      required: [delays]
+      properties:
+        delays:
+          type: object
+          additionalProperties: { type: integer }
+          description: 节点名 → 延迟（毫秒）
+    SelectProxyRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, description: 目标节点名（必须在分组内） }
+    Provider:
+      type: object
+      required: [name, type, proxy_count]
+      properties:
+        name: { type: string }
+        type: { type: string, example: Proxy }
+        vehicle_type: { type: string, example: HTTP }
+        updated_at: { type: string }
+        proxy_count: { type: integer }
+    ProvidersResponse:
+      type: object
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          items: { $ref: "#/components/schemas/Provider" }
+    ProviderProxy:
+      type: object
+      required: [name, alive]
+      properties:
+        name: { type: string }
+        type: { type: string }
+        alive: { type: boolean }
+        delay: { type: integer, description: 毫秒；0 或省略表示未知/失败 }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/DelayPoint" }
+    ProviderDetail:
+      type: object
+      required: [name, proxies]
+      properties:
+        name: { type: string }
+        type: { type: string, example: Proxy }
+        vehicle_type: { type: string, example: HTTP }
+        test_url: { type: string, description: provider 测速地址 }
+        updated_at: { type: string }
+        proxies:
+          type: array
+          items: { $ref: "#/components/schemas/ProviderProxy" }
+    Rule:
+      type: object
+      required: [index, type, payload, proxy, hit_count, miss_count]
+      properties:
+        index: { type: integer, description: 规则下标（用于 PATCH /api/v1/rules/disable） }
+        type: { type: string, example: GeoIP }
+        payload: { type: string }
+        proxy: { type: string }
+        disabled: { type: boolean, description: 是否临时禁用（仅 true 时出现） }
+        hit_count: { type: integer, format: int64 }
+        hit_at: { type: string, description: 最近命中时间（内核原样，可能为空） }
+        miss_count: { type: integer, format: int64 }
+        miss_at: { type: string, description: 最近未命中时间（内核原样，可能为空） }
+    RulesResponse:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items: { $ref: "#/components/schemas/Rule" }
+    RulesDisableRequest:
+      type: object
+      description: |
+        键为十进制规则下标（非负整数，字符串形式），值为是否禁用：`true`=临时禁用，`false`=恢复。
+        例：`{"1": true}` 表示禁用下标 1 的规则。空对象在 mihomo 下会被内核拒绝（500）。
+      additionalProperties: { type: boolean }
+      example:
+        "1": true
+    RuleProvider:
+      type: object
+      required: [name, type, rule_count]
+      properties:
+        name: { type: string }
+        type: { type: string, example: Rule }
+        vehicle_type: { type: string, example: HTTP }
+        behavior: { type: string, example: domain }
+        format: { type: string, example: yaml }
+        rule_count: { type: integer }
+        updated_at: { type: string }
+    RuleProvidersResponse:
+      type: object
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          items: { $ref: "#/components/schemas/RuleProvider" }
+    RawConfig:
+      type: object
+      additionalProperties: true
+      description: |
+        内核原始配置对象。面板递归将键名恰为 secret/password/private-key/private_key
+        （大小写不敏感）的值替换为 "***"；其它字段（含节点凭据等）原样返回。
+      example:
+        mode: rule
+        mixed-port: 7890
+        secret: "***"
+        tun:
+          enable: false
+    LogEntry:
+      type: object
+      required: [time, level, message]
+      properties:
+        time: { type: string, format: date-time }
+        level: { type: string, example: info }
         message: { type: string }
+    LogsResponse:
+      type: object
+      required: [logs]
+      properties:
+        logs:
+          type: array
+          items: { $ref: "#/components/schemas/LogEntry" }
+    DNSAnswer:
+      type: object
+      required: [name, type, ttl, data]
+      properties:
+        name: { type: string, description: 记录所属域名（常带尾点） }
+        type: { type: string, example: A }
+        ttl: { type: integer, description: 缓存秒数 }
+        data: { type: string, example: 203.0.113.10 }
+    DNSQueryResponse:
+      type: object
+      required: [name, type, rcode, status, answers]
+      properties:
+        name: { type: string, description: 查询域名（去空白后） }
+        type: { type: string, example: A }
+        rcode: { type: string, description: 'DNS 响应码文本：NOERROR/NXDOMAIN/SERVFAIL/...' }
+        status: { type: integer, description: 'DNS 响应码数值（0=NOERROR，3=NXDOMAIN 等）' }
+        answers:
+          type: array
+          items: { $ref: "#/components/schemas/DNSAnswer" }
+          description: 答案记录；无答案时为 []
     TagStat:
       type: object
+      required: [kind, tag, up, down]
       properties:
         kind: { type: string, enum: [inbound, outbound, user] }
         tag: { type: string }
         up: { type: integer, format: int64 }
         down: { type: integer, format: int64 }
+    XrayTagsResponse:
+      type: object
+      required: [tags]
+      properties:
+        tags:
+          type: array
+          items: { $ref: "#/components/schemas/TagStat" }
+    RuntimeTun:
+      type: object
+      description: 运行时只允许修改 tun.enable；其它 tun 字段需走配置文件/安全下发。
+      required: [enable]
+      additionalProperties: false
+      properties:
+        enable: { type: boolean }
+    RuntimeConfig:
+      type: object
+      additionalProperties: false
+      description: |
+        GET /api/v1/configs/runtime 返回的可编辑运行配置子集；仅包含原始配置中存在的键，
+        `tun` 仅保留 `enable`，不含 secret。
+      properties:
+        mode: { type: string, enum: [rule, global, direct] }
+        log-level: { type: string, enum: [silent, error, warning, info, debug] }
+        mixed-port: { type: integer, minimum: 1, maximum: 65535 }
+        allow-lan: { type: boolean }
+        ipv6: { type: boolean }
+        bind-address: { type: string }
+        interface-name: { type: string }
+        tcp-concurrent: { type: boolean }
+        unified-delay: { type: boolean }
+        find-process-mode: { type: string, enum: [off, strict, always] }
+        routing-mark: { type: integer, minimum: 0, maximum: 1048576 }
+        tun: { $ref: "#/components/schemas/RuntimeTun" }
+    RuntimeConfigResponse:
+      type: object
+      required: [config]
+      properties:
+        config: { $ref: "#/components/schemas/RuntimeConfig" }
+    RuntimeConfigPatch:
+      type: object
+      description: |
+        运行配置补丁（不落盘，内核重启后恢复文件配置）。白名单字段与校验规则：
+        mode（rule/global/direct）、log-level（silent/error/warning/info/debug）、
+        mixed-port（1–65535 整数）、allow-lan/ipv6/tcp-concurrent/unified-delay（布尔）、
+        bind-address/interface-name（字符串）、find-process-mode（off/strict/always）、
+        routing-mark（0–1048576 整数）、tun（仅允许 enable 布尔）。空对象、未知字段、类型不符、
+        越界均返回 400（错误信息面向用户，如 `不支持修改运行配置项`、`端口必须在 1–65535 之间`、`运行时只允许修改 tun.enable`）。
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        mode: { type: string, enum: [rule, global, direct] }
+        log-level: { type: string, enum: [silent, error, warning, info, debug] }
+        mixed-port: { type: integer, minimum: 1, maximum: 65535 }
+        allow-lan: { type: boolean }
+        ipv6: { type: boolean }
+        bind-address: { type: string }
+        interface-name: { type: string }
+        tcp-concurrent: { type: boolean }
+        unified-delay: { type: boolean }
+        find-process-mode: { type: string, enum: [off, strict, always] }
+        routing-mark: { type: integer, minimum: 0, maximum: 1048576 }
+        tun: { $ref: "#/components/schemas/RuntimeTun" }
+    ConfigsPatchRequest:
+      type: object
+      description: |
+        PATCH /api/v1/configs 仅允许 `log-level` 一个键，值为非空字符串。
+        服务端只校验键与类型；级别值由内核校验，合法值为 silent/error/warning/info/debug，
+        非法值返回 500（例如 `不支持的日志级别 "bogus"`）。
+      required: [log-level]
+      additionalProperties: false
+      properties:
+        log-level:
+          type: string
+          description: 目标日志级别（允许 silent/error/warning/info/debug；非法值由内核拒绝并返回 500）
+          example: debug
+    ConfigSnapshot:
+      type: object
+      required: [path, sha256, content]
+      properties:
+        path: { type: string, description: live 配置路径 }
+        sha256: { type: string, description: 当前内容 SHA-256（小写十六进制） }
+        content: { type: string, description: 原文（可能包含节点凭据） }
+    ConfigContentRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          description: |
+            候选配置全文（mihomo 为 YAML；Xray 为 JSON）。validate/apply 要求非空（空内容 400）；
+            diff 允许空字符串（等价于与空内容比较）。
+        actor:
+          type: string
+          description: 操作者标识；仅 apply 使用（缺省 local，写入配置审计与写操作审计），validate/diff 忽略。
+    ConfigValidateResponse:
+      type: object
+      required: [valid]
+      properties:
+        valid: { type: boolean, example: true }
+    ConfigDiff:
+      type: object
+      required: [unified, added, removed]
+      properties:
+        unified: { type: string, description: unified 风格差异文本（无差异时为空串） }
+        added: { type: integer, description: 新增行数 }
+        removed: { type: integer, description: 删除行数 }
+    ConfigDiffResponse:
+      type: object
+      required: [diff]
+      properties:
+        diff: { $ref: "#/components/schemas/ConfigDiff" }
+    ConfigApplyResult:
+      type: object
+      required: [applied, rolled_back, path, sha256_before, sha256_after, message, diff]
+      properties:
+        applied: { type: boolean, description: 是否已写入 live（no-op 时为 false） }
+        rolled_back: { type: boolean, description: 200 响应中恒为 false；回滚失败以 500 返回 }
+        path: { type: string }
+        sha256_before: { type: string }
+        sha256_after: { type: string }
+        controller_version: { type: string, description: 重载后探测到的内核版本（可探测时出现） }
+        message: { type: string, description: 结果说明（含 no-op 提示；mock 模式标注未调用真实内核） }
+        diff: { $ref: "#/components/schemas/ConfigDiff" }
+    ConfigApplyProgress:
+      type: object
+      required: [stage, finished]
+      properties:
+        stage:
+          type: string
+          enum: [idle, validating, writing, reloading, probing, done, failed]
+          description: 当前/最近一次 apply 阶段；初始为 idle
+        finished: { type: boolean, description: 是否已结束（idle/done/failed 时为 true） }
+        started_at: { type: string, format: date-time, description: 本次 apply 开始时间（尚未执行时省略） }
+        error: { type: string, description: 失败摘要（stage=failed 时出现） }
+    ConfigAuditEntry:
+      type: object
+      required: [time, actor, action, result]
+      properties:
+        time: { type: string, format: date-time }
+        actor: { type: string, example: local }
+        action: { type: string, enum: [apply] }
+        result: { type: string, enum: [applied, rolled-back, rollback-failed, no-op, invalid] }
+        sha256_before: { type: string }
+        sha256_after: { type: string }
+        diff_hash: { type: string, description: unified diff 文本的 SHA-256 }
+        message: { type: string }
+    ConfigHistory:
+      type: object
+      required: [history]
+      properties:
+        history:
+          type: array
+          nullable: true
+          description: 最近配置下发审计（按文件追加顺序，旧→新；审计文件不存在时可能为 null）
+          items: { $ref: "#/components/schemas/ConfigAuditEntry" }
+    AuditAction:
+      type: object
+      required: [time, actor, action, result]
+      properties:
+        time: { type: string, format: date-time, description: UTC RFC3339 }
+        actor: { type: string, description: 已鉴权用户名；未启用鉴权（本机直连）时为 local }
+        action:
+          type: string
+          description: 动作名（如 connection.close、proxy.select、config.apply、sync.run 等；见接口说明）
+        target: { type: string, description: 操作对象（≤120 rune；可能省略） }
+        result: { type: string, enum: [ok, error] }
+        detail: { type: string, description: 摘要（≤200 rune；失败时追加错误原因；不含请求体/凭据/配置内容） }
+    AuditActionsResponse:
+      type: object
+      required: [actions]
+      properties:
+        actions:
+          type: array
+          items: { $ref: "#/components/schemas/AuditAction" }
+          description: 新→旧；无记录时为 []
+    SyncState:
+      type: object
+      description: state.json 的安全投影子集（不含 subscription_userinfo_raw 等原始字段）。
+      required: [reload_pending, proxy_count, validate_ok]
+      properties:
+        last_attempt_at: { type: string }
+        last_success_at: { type: string }
+        last_result: { type: string, description: 同步结果标识（如 ok/no-op 等，原样投影） }
+        last_error: { type: string }
+        last_config_sha256: { type: string }
+        last_good_sha256: { type: string }
+        reload_pending: { type: boolean }
+        proxy_count: { type: integer }
+        http_status: { type: integer }
+        profile_update_interval_hours: { type: integer }
+        controller_address: { type: string }
+        controller_version: { type: string }
+        mihomo_binary: { type: string }
+        validate_ok: { type: boolean }
+    SyncLastRun:
+      type: object
+      required: [exit_code, duration_ms, at]
+      properties:
+        exit_code:
+          type: integer
+          description: CLI 退出码（0 成功、75 临时失败、69 源不可用、78 配置拒绝等；-1 表示超时/取消/启动失败）
+        output:
+          type: string
+          description: stdout+stderr 合并输出（最多 4096 字节，截断时追加提示）
+        duration_ms: { type: integer, format: int64 }
+        at: { type: string, format: date-time, description: 本次运行结束时间（RFC3339） }
+        error: { type: string, description: 超时/取消/启动失败说明（正常退出时省略） }
+    SyncStatus:
+      type: object
+      required: [available, can_run, running]
+      properties:
+        available: { type: boolean, description: state.json 是否存在且可解析 }
+        state_dir: { type: string, description: 同步状态目录（配置后出现） }
+        can_run: { type: boolean, description: 是否配置了 sync.run_command }
+        running: { type: boolean, description: 当前是否有手动同步在执行 }
+        state: { $ref: "#/components/schemas/SyncState" }
+        last_run: { $ref: "#/components/schemas/SyncLastRun" }
+        error: { type: string, description: 未启用/未配置/读取或解析失败时的说明（不视为 HTTP 错误） }
+    SyncRunResponse:
+      type: object
+      required: [result, status]
+      properties:
+        result: { $ref: "#/components/schemas/SyncLastRun" }
+        status: { $ref: "#/components/schemas/SyncStatus" }
+    ProfileUsage:
+      type: object
+      description: 来自订阅响应头 Subscription-Userinfo 的流量/到期信息；manual 档案通常不携带（备份导入可保留 userinfo）。
+      required: [upload, download, total, expire]
+      properties:
+        upload: { type: integer, format: int64, description: 已上传字节 }
+        download: { type: integer, format: int64, description: 已下载字节 }
+        total: { type: integer, format: int64, description: 总流量（字节；0 表示未知/不限） }
+        expire: { type: integer, format: int64, description: 到期 Unix 秒（0 表示长期有效/未知） }
+    ProfileSummary:
+      type: object
+      required: [id, name, type, interval_hours, created_at, node_count, sub_path]
+      properties:
+        id: { type: string, example: p-1a2b3c4d }
+        name: { type: string }
+        type: { type: string, enum: [remote, manual] }
+        url: { type: string, description: 订阅 URL（remote；可能为空） }
+        user_agent: { type: string }
+        interval_hours: { type: integer, description: 同步间隔（小时；创建时缺省/0 补 12；remote 以 Profile-Update-Interval 响应头为准，刷新时缺失保留原值） }
+        updated_at: { type: string, format: date-time, description: 最近更新时间（RFC3339） }
+        created_at: { type: string, format: date-time, description: 创建时间（RFC3339） }
+        last_error: { type: string, description: 最近错误（若有） }
+        node_count: { type: integer, description: 节点数（内容无法解析时为 0） }
+        sub_path: { type: string, description: 内置订阅相对路径，形如 /sub/<32 位 hex token> }
+        usage: { $ref: "#/components/schemas/ProfileUsage" }
+    ProfileNode:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string }
+        type: { type: string, example: vless }
+    Profile:
+      allOf:
+        - $ref: "#/components/schemas/ProfileSummary"
+        - type: object
+          required: [nodes]
+          properties:
+            nodes:
+              type: array
+              nullable: true
+              items: { $ref: "#/components/schemas/ProfileNode" }
+              description: 节点摘要；删除全部节点或内容无法解析时可能为 null
+    ProfilesResponse:
+      type: object
+      required: [profiles]
+      properties:
+        profiles:
+          type: array
+          items: { $ref: "#/components/schemas/ProfileSummary" }
+    ProfileCreateRequest:
+      type: object
+      description: |
+        新建档案参数。`type=manual`（缺省）时 `content` 必填；`type=remote` 时 `url` 必填且须为
+        http(s)，面板先拉取（20s 超时、≤5 MiB、拒绝 HTML）再保存；响应头 `Profile-Update-Interval`
+        存在时覆盖 `interval_hours`（缺失时保留请求值，0/缺省补 12）。负数、空名称、非法类型、
+        内容不合法均返回 400。remote 拉取网络/非 200 失败返回 502。
+      required: [name]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [remote, manual], default: manual }
+        url: { type: string, description: remote 必填，必须为 http(s) 地址 }
+        user_agent: { type: string, description: 拉取订阅使用的 User-Agent（缺省 mirage/panel） }
+        interval_hours: { type: integer, minimum: 0, default: 12, description: 同步间隔（小时）；0 补 12；remote 响应头 Profile-Update-Interval 存在时以响应头为准 }
+        content: { type: string, description: manual 必填；完整 YAML（含非空 proxies）；remote 时忽略 }
+      example:
+        name: manual-example
+        type: manual
+        content: "proxies:\n  - name: node-1\n    type: socks5\n    server: 127.0.0.1\n    port: 1080\n"
+    ProfileUpdateRequest:
+      type: object
+      description: |
+        PATCH 元数据：字段省略表示不变；提供 `name` 时不得为空；提供 `url` 时必须为 http(s)（即使
+        manual 类型）；`interval_hours` 不得为负；无法修改 type/content。
+      properties:
+        name: { type: string }
+        url: { type: string }
+        user_agent: { type: string }
+        interval_hours: { type: integer, minimum: 0 }
+    ProfileNodesRequest:
+      type: object
+      required: [yaml]
+      properties:
+        yaml:
+          type: string
+          description: "节点 YAML：`proxies: [...]` 映射或裸节点数组；每个节点必须有 name 与 type 且名称唯一。"
+        replace:
+          type: boolean
+          default: false
+          description: 与已有节点重名时是否覆盖（false 时返回 409）。
+    ProfileAddNodesResult:
+      type: object
+      required: [added, replaced, node_count]
+      properties:
+        added: { type: integer }
+        replaced: { type: integer }
+        node_count: { type: integer, description: 导入后的节点总数 }
+    ProfileNodesExportYAML:
+      type: object
+      required: [proxies]
+      properties:
+        proxies:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+          description: 节点对象数组（字段随节点类型变化）
+    NodesExportProfile:
+      type: object
+      required: [name, type, proxies]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [remote, manual] }
+        proxies:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    NodesExport:
+      type: object
+      description: O4/F4 全局节点导出结构（YAML 与 JSON 同构）；只含节点 proxies，不含 URL/token/usage。
+      required: [schema, kind, exported_at, profiles]
+      properties:
+        schema: { type: integer, enum: [1] }
+        kind: { type: string, enum: [mirage-profiles-nodes] }
+        exported_at: { type: string, description: 导出时间（RFC3339 UTC） }
+        profiles:
+          type: array
+          items: { $ref: "#/components/schemas/NodesExportProfile" }
+    BackupProfile:
+      type: object
+      description: 备份包中的单个档案（含完整内容快照、原始 userinfo 与内置 token）。
+      required: [name, content]
+      properties:
+        name: { type: string }
+        type: { type: string, default: manual, description: remote/manual；缺省或空按 manual 处理，其它值 400 }
+        url: { type: string, description: remote 必须为 http(s)（导入时校验） }
+        user_agent: { type: string }
+        interval_hours: { type: integer, minimum: 0 }
+        sub_token: { type: string, description: 内置订阅 token 偏好值（32 位小写 hex）；非法/冲突时回退新生成 }
+        userinfo: { type: string, description: 'Subscription-Userinfo 原始头值，如 "upload=1; download=2; total=3; expire=4"' }
+        content: { type: string, description: 完整配置 YAML（含非空 proxies） }
+    Backup:
+      type: object
+      description: |
+        P12 面板订阅档案整包备份（kind=mirage-panel-backup，schema=1）。不含面板密钥、用户哈希、
+        controller secret、live 配置与审计日志；但含节点凭据与订阅链接，应按敏感文件保管。
+        导出空库时 `profiles` 为 `[]`；导入时 `profiles` 不能为空（否则 400）。
+      required: [schema, kind, profiles]
+      properties:
+        schema: { type: integer, enum: [1] }
+        kind: { type: string, enum: [mirage-panel-backup] }
+        exported_at: { type: string, description: 导出时间（RFC3339 UTC）；导入时不校验 }
+        profiles:
+          type: array
+          items: { $ref: "#/components/schemas/BackupProfile" }
+    BackupImportResult:
+      type: object
+      required: [imported, skipped]
+      properties:
+        imported: { type: integer }
+        skipped: { type: integer }
+        skipped_names:
+          type: array
+          items: { type: string }
+          description: 因同名被跳过的档案名（skipped=0 时省略）
