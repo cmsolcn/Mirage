@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -145,6 +146,9 @@ func (g *Guard) handleLogin(w http.ResponseWriter, r *http.Request) {
 		hash = user.PasswordHash
 	}
 	ok, verifyErr := VerifyPassword(hash, req.Password)
+	// argon2id 验证会临时分配约 64 MiB 内存；登录后立即归还给操作系统，
+	// 避免面板常驻 RSS 在登录后长期偏高（登录频率低，代价可接受）。
+	debug.FreeOSMemory()
 	if !exists || verifyErr != nil || !ok {
 		g.limiter.RecordFailure(ip)
 		g.audit("login failed", r, req.Username, false)
