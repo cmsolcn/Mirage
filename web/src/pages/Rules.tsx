@@ -174,7 +174,7 @@ export default function RulesPage() {
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="rule-providers-title">
+      <section class="panel rules-providers" aria-labelledby="rule-providers-title">
         <div class="panel-head">
           <h2 id="rule-providers-title">{t("rules.providers")}</h2>
           <span class="muted">{providers().length}</span>

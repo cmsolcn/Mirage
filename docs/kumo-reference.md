@@ -3,8 +3,8 @@
 > 用途：以 [Cloudflare Kumo](https://kumo-ui.com/) 为视觉与交互参考，完善 `mirage serve` 自研面板。
 > 方法：按 [website-rebuild-skill](https://github.com/boyang-hu/website-rebuild-skill) 的"取证 → 规格 → 移植 → 登记差异"纪律执行；**不克隆站点**，而是把 Kumo 的开源包当作规格书。
 > 取证对象：`@cloudflare/kumo@2.20.0`（MIT，npm tarball `https://registry.npmmirror.com/@cloudflare/kumo/-/kumo-2.20.0.tgz`，1,660,264 B，解包 8.9 MB）。取证文件：`dist/styles/theme-kumo.css`（token）、`dist/styles/kumo.css`（基础样式）、`dist/chunks/*.js`（组件 Tailwind 类配方）。本站不提交该包内容，只记录结论。
-> 状态：**调研/参考记录（已采纳并实现）**。P8.5 起按本文落地，P10（页面统一整改）与 O2（4 强调色）继续沿用；当前实现与验收以 [design.md](design.md) §16、[panel-ui.md](panel-ui.md) 为准，本文保留 2026-12-14 的取证与差异登记，**不再作为当前实现依据**。
-> 最后更新：2026-12-15（仅补充状态与当前验收口径；§1–§4 取证内容未改）。
+> 状态：**调研/参考记录（已采纳并实现）**。P8.5 起按本文落地，P10（页面统一整改）与 O2（4 强调色）继续沿用；§1–§4 保留 2026-12-14 的取证与差异登记，组件/页面实现与验收以 [design.md](design.md) §16、[panel-ui.md](panel-ui.md) 为准；**§7 为 2026-12-15 新增的 Kumo Charts 取证与图表落地映射**。
+> 最后更新：2026-12-15（补充 Kumo Charts 参考与图表/布局落地，见 §7；§1–§4 取证内容未改；§5 预算与验收数据按本轮重测更新）。
 
 ## 1. 方法适配
 
@@ -63,10 +63,75 @@ Kumo 用 `light-dark()` 自动切换，表面分 5 层（canvas → base → ele
 
 ## 5. 验收
 
-- 当前（2026-12-15）：`make web-check` JS gzip **75.0KB**（≤120KB）、CSS gzip **12.6KB**（≤15KB）；vitest **7 文件 33 用例**通过；`make check` 全绿。
-- 验收截图：2026-12-15 重拍 19 张当前 UI（9 个 tab 的浅色中文 + 深色/移动端/英文组合），见 [screenshots/README.md](screenshots/README.md)。P8.5 初次验收的 7 页亮/暗分阶段截图已随往期截图清理，历史结论保留在 [plan.md](plan.md) 与各版本发布说明中。
+- 当前（2026-12-15，图表与布局重做后）：`make web-check` JS gzip **80.3KB**（≤120KB）、CSS gzip **13.9KB**（≤15KB）；vitest **7 文件 33 用例**通过；`make check` 全绿（Go 侧未因本轮改动而变更）。
+- 验收截图：2026-12-15 重拍 19 张当前 UI（9 个 tab 的浅色中文 + 深色/移动端/英文组合），见 [screenshots/README.md](screenshots/README.md)。其中 2026-12-15 下午的截图集为 Kumo 风格图表 + 对齐重做后的版本；总览 1440×1420、其余桌面 1440×1100、登录 1440×1000、移动端 390×844。
+- 浏览器交互与堆验证（2026-12-15）：Chromium CDP 实测图表 hover 十字线/tooltip、图例 hover 高亮与点击隐藏/恢复、环形图 hover 联动中心值、指针离开隐藏 tooltip；24 连接演示数据 JS 堆 3.4–4.4 MiB；`--mock-connections 500` 下总览 4800 KiB / 连接页 4453 KiB（虚拟列表仅渲染 19 行），低于 25MB 预算（5000 连接仍待目标机复测）。
+- P8.5 初次验收的 7 页亮/暗分阶段截图已随往期截图清理，历史结论保留在 [plan.md](plan.md) 与各版本发布说明中。
 - 相关页面与 token 的实现在 `web/src/styles/{tokens,ui}.css`、`web/src/components/ui/`、[panel-ui.md](panel-ui.md)；Kumo 参考的最终验收以 [design.md](design.md) §16 与 [panel-ui.md](panel-ui.md) 为准。
 
 ## 6. 归属
 
 Kumo 为 Cloudflare 的 MIT 开源项目；本仓库不包含其代码或资源，仅参考其公开的设计 token 与组件视觉规范，遵从其许可证。方法论文档为 MIT 的 website-rebuild-skill。
+
+---
+
+## 7. Kumo Charts 参考与落地（2026-12-15 新增）
+
+> 取证对象：[Kumo Charts](https://kumo-ui.com/charts/)、[Timeseries Chart](https://kumo-ui.com/charts/timeseries)、[Chart Colors](https://kumo-ui.com/charts/colors)（2026-12-15 抓取 HTML/截图至 `/tmp/subtest/kumo-*`，**不入库**；只读取公开文档中的 token/配方，不复制代码）。
+> 目标：解决「图表太丑」——在不引入 ECharts/新依赖/CDN 的前提下，用既有 uPlot + SVG 实现 Kumo 的视觉与交互语言；同时统一 9 页 + 登录 + 顶栏的对齐与间距。
+
+### 7.1 取证要点
+
+| 主题 | Kumo 规格（公开文档） | 说明 |
+|---|---|---|
+| 色彩系统 | 三类：semantic（有极性数据）、categorical（无极性分类）、sequential（密度） | 本项目仅使用前两类；sequential 未用 |
+| Semantic tokens | Attention `#FC574A`、Warning `#F8A054`、Success `#00A63E`、Neutral `#B9D6FF`、Disabled `#CBCBCB`、Skeleton `#DDDDDD` | 图表语义色比 badge 色更克制，避免视觉疲劳与“假紧急” |
+| Categorical palette | `#4290F0`、`#F5B647`、`#E8649D`、`#8D58EE`、`#50C3B6`、`#D37536`（文档正文写 5 色但示例给出 6 个 hex） | 按最大感知距离排序、CVD 友好；超过 5 个系列按模循环 |
+| 折线/面积 | 平滑曲线；`gradient` 开启后自系列色向下渐隐至透明 | 不牺牲线条清晰度的面积图 |
+| 网格/坐标轴 | 极淡水平网格、muted 轴标签、无重边框轴线 | — |
+| 阈值/参考线 | `thresholds`：水平参考线（value + color + 可选 label），示例为内存上限 | 对应本项目内存上限 |
+| Tooltip | 十字线跟随（默认横向轴锁定）、时间戳 + 系列值；支持自定义 footer/HTML | 本项目实现为轴锁定垂直十字线 + 跟随 HTML tooltip |
+| 图例 | 颜色点 + 名称 + 当前值；hover 高亮对应系列并淡化其他；click 隔离系列（再点恢复） | 本项目：hover 高亮 + click 隐藏/显示（点击最后一个可见系列时恢复全部） |
+| Bar | `type="bar"` 柱状时序，轴/tooltip/颜色同折线 | 用于连接数趋势 |
+| Loading | 与图表类型匹配的“安静”面积/柱形 skeleton | 数据不足 2 点时展示骨架 |
+| 自定义图表 | Pie/Donut 等用 ECharts custom；本项目用 SVG 手绘 | 环形图留缝 + 圆角端帽 + 中心值 + 图例 |
+
+### 7.2 本项目落地映射
+
+| Kumo 模式 | 本项目实现 | 位置 |
+|---|---|---|
+| Semantic Attention / Warning / Success / Neutral / Disabled | `--chart-attention` / `--chart-warning` / `--chart-success` / `--chart-neutral` / `--chart-disabled`（暗色适配） | `web/src/styles/tokens.css` |
+| Categorical 6 色 | `--chart-cat-1..6`（浅色取 Kumo 原值，暗色提亮；分类用于网络类型 TCP/UDP/其他等） | tokens.css；Overview 的 Donut 用 cat-1/cat-5/disabled |
+| 上传/下载/内存/连接数 | `--chart-up`（=--up 绿）、`--chart-down`（=--down 蓝）、`--chart-memory`（紫）、`--chart-conn`（=--brand，随 4 强调色联动） | tokens.css；图表 redraw 时读取当前 token |
+| 平滑折线 + 渐变面积 | uPlot `paths.spline()`（单调三次插值，不过冲）+ 每次绘制时按系列色生成 `CanvasGradient`（0.24 → 0.08 → 0） | `charts.tsx` → `areaFill`、`TimeChart` |
+| 极淡水平网格/无轴线 | y 轴 `grid: {dash:[3,4]}` 使用 `--chart-grid`；x 轴无网格；轴 `ticks/border: {show:false}`；轴标签 `--chart-axis` 11px | `charts.tsx` → `AXIS_BASE`/`GRID` |
+| 阈值/参考线 | 内存图在 `hooks.draw` 画虚线 + 右侧「上限 128 MB」标签（贴顶时自动下移）；图例附虚线色标项；y 轴范围预留 20% 余量 | `charts.tsx` → `drawThreshold`、`MemoryChart` |
+| 十字线 + 跟随 tooltip | uPlot 垂直十字线（CSS 改用 `--chart-crosshair` 虚线）+ 光标点；HTML tooltip 显示本地时间 + 各可见系列色点/名称/值；贴右边自动翻转，指针离开/滚出图表即隐藏 | `charts.tsx` → `updateTip`、`.chart-tip`、`polish.css` |
+| 可交互图例 | 颜色点 + 名称 + 当前/悬停值（tabular-nums）；hover/focus 高亮对应系列、其余淡化；click 隐藏/显示（`aria-pressed`，至少保留一个系列，最后可见项点击恢复全部）；隐藏系列不计入 y 范围 | `charts.tsx` → `chart-legend`、`applyHover`、`toggleSeries` |
+| Bar 时序 | 连接数趋势：uPlot `paths.bars({size:[0.62,14,2], radius:[0.32,0], gap:1})`，品牌色纵向渐变、整数 y 轴、最近 40 个采样 | `charts.tsx` → `ConnectionsChart` |
+| Donut | 纯 SVG 弧线：分段留 3.2° 缝隙 + 圆角端帽（小分段自动退化为 butt）、单段 100% 画整圆；中心值/标签；hover/focus/click 图例或弧段高亮并联动中心值（显示分段值 + 占比）；图例含色点/名称/值/占比 | `web/src/components/Donut.tsx`、`polish.css` |
+| Sparkline | SVG 单调平滑线 + 渐变面积 + 末点圆点；置于指标卡数值右侧（避免英文长标签被截断），移动端隐藏 | `web/src/components/ui/index.tsx` → `Sparkline`/`StatCard` |
+| Loading / 空态 | 数据 <2 点时显示面积/柱形 skeleton（带 36px 图例占位，加载前后不跳动）；空列表沿用既有 EmptyState | `charts.tsx` → `ChartSkeleton` |
+| 暗色/浅色/4 强调色 | 所有图表颜色为 CSS token 函数，切主题/强调色后 MutationObserver 触发 `chart.redraw()`；环形图/图例/迷你趋势用 `var(--…)` 自动跟随；实测蓝/绿/紫强调色下连接数柱、按钮、图标同步换色，语义色不变 | `charts.tsx`、`tokens.css`、`polish.css` |
+
+### 7.3 未采用项（有意差异）
+
+| 项 | Kumo 做法 | 本项目 | 原因 |
+|---|---|---|---|
+| 图表库 | ECharts（`echarts/core` + 按需注册） | 既有 uPlot 1.6.32 + SVG | 禁止新依赖/体积门禁（JS ≤120KB）；uPlot 已满足时序/柱/交互需求，gzip 后 JS 80.3KB |
+| React / Tailwind | React + Tailwind 组件 | SolidJS + 纯 CSS 变量 | 既有技术栈；不新增运行时 |
+| Categorical 调色板循环 | 超过 5 个系列按模循环 | 当前图表最多 3 个分类（TCP/UDP/其他），已预留 6 色 | 需求未涉及更多分类 |
+| Sequential scale / heatmap | 5 步单色阶 | 未实现 | 面板无密度/热力图场景 |
+| Reference marker 区间 / Time range selection | 支持区间标记与缩放选择 | 未实现 | 实时 120s/300s 固定窗口；避免与 SSE 数据窗口冲突 |
+| Tooltip footer / 自定义 HTML | ECharts formatter 返回 HTML | 固定时间 + 系列值结构 | 面板 tooltip 内容简单，保持可读与体积 |
+| 轴标题（xAxisName/yAxisName） | 图表内显示轴名 | 用卡片头 hint（如“上传 / 下载（B/s）”“最近 120 秒”“上限 128 MB”） | 减少坐标轴占位，与卡片头对齐 |
+| 环形图 | ECharts pie/custom | 纯 SVG 手绘 | 无新依赖、可精确控制缝隙/圆角/hover |
+| 图例点击语义 | click 隔离单系列；再点恢复 | click 隐藏/显示；点击最后可见项恢复全部 | 同时满足“隐藏/显示系列”与至少保留一个系列；hover 高亮语义与 Kumo 一致 |
+
+### 7.4 对齐与间距（同轮落地）
+
+- 内容栅格：顶栏 / 主区 / 页脚共用 1240px 内容宽度（header 用 `padding-inline: max(20px, calc((100% - 1240px)/2))`，main/footer max-width 1288 含 24 padding）；标题、卡片、表格首列与顶栏品牌左对齐。
+- 间距节奏 4/8/12/16/24：页头 → 状态条 → 指标卡 → 卡片统一 14px 纵向节奏；卡片头 12/14、卡片体 10/14；表格单元格 8–9/16。
+- 组件对齐：按钮/徽标/输入/下拉统一 28px 工具条高度；图标与文字 `inline-flex/align-items:center`；指标卡等高、数值/单位/副标题/迷你趋势位置统一；连接表表头随虚拟滚动容器固定，列宽与数据行完全一致；代理/规则 Provider 表固定列宽 + 数字列右对齐；规则行开关与徽标居中；订阅卡片操作行贴底；配置运行时表单控件铺满列宽；设置页主题/语言/强调色分两行铺满；登录页品牌 + 标题 + 字段 + 主按钮（`btn-brand`）对齐。
+- 移动端：同步器卡头 hint 独占第二行、标题不换行；状态条隐藏分隔线；连接表保留时间/主机/流量/操作四列；DNS 输入框独占一行；页头刷新按钮留在标题右侧，订阅工具条整行换行。
+- CSS 收敛：重写 `web/src/style.css`（15.4KB → 3.0KB，仅保留重置与规则/日志/连接表基础栅格），删除与 Kumo 覆盖层冲突的旧配色/旧壳层规则；新增 `web/src/styles/polish.css` 作为最后加载的对齐与图表层（加载顺序 `style.css → tokens.css → ui.css → polish.css`）。CSS gzip 13.9KB（≤15KB）。

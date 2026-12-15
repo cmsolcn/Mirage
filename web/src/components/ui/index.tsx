@@ -37,7 +37,7 @@ export function Badge(props: { children?: JSX.Element; tone?: "neutral" | "ok" |
   );
 }
 
-/** 指标卡（Kumo Card 模式：图标 + 标签 + 值 + 辅助 + 迷你趋势）。 */
+/** 指标卡（Kumo Card 模式：图标 + 标签 + 值 + 辅助 + 迷你趋势，等高对齐）。 */
 export function StatCard(props: {
   label: string;
   value: JSX.Element;
@@ -54,18 +54,20 @@ export function StatCard(props: {
         <span class="stat-icon" style={`--tone: ${props.tone ?? "var(--brand)"}`}>
           <Icon name={props.icon} />
         </span>
-        {props.label}
+        <span class="stat-label">{props.label}</span>
       </div>
-      <div class="stat-value">
-        {props.value}
-        <Show when={props.unit}><small>{props.unit}</small></Show>
+      <div class="stat-value-row">
+        <div class="stat-value">
+          {props.value}
+          <Show when={props.unit}><small>{props.unit}</small></Show>
+        </div>
+        <Show when={props.spark && props.spark!.length > 1}>
+          <span class="stat-spark" aria-hidden="true">
+            <Sparkline values={props.spark!} tone={props.sparkTone} />
+          </span>
+        </Show>
       </div>
       <Show when={props.sub}><div class="stat-sub">{props.sub}</div></Show>
-      <Show when={props.spark && props.spark!.length > 1}>
-        <div class="stat-spark">
-          <Sparkline values={props.spark!} tone={props.sparkTone} />
-        </div>
-      </Show>
     </div>
   );
 }
@@ -101,22 +103,73 @@ export function EmptyState(props: { icon?: IconName; title: string; hint?: strin
   );
 }
 
-/** 迷你趋势线（指标卡右下角）。 */
+let sparkSeq = 0;
+
+/** 把点列转换为平滑的三次贝塞尔路径（Catmull-Rom，控制点做边界钳制避免溢出）。 */
+function smoothPoints(points: Array<[number, number]>, height: number, tension = 0.42): string {
+  if (points.length === 0) return "";
+  if (points.length === 1) return `M${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`;
+  const clampY = (value: number) => Math.min(height - 1, Math.max(1, value));
+  let d = `M${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const c1x = p1[0] + ((p2[0] - p0[0]) * tension) / 3;
+    const c1y = clampY(p1[1] + ((p2[1] - p0[1]) * tension) / 3);
+    const c2x = p2[0] - ((p3[0] - p1[0]) * tension) / 3;
+    const c2y = clampY(p2[1] - ((p3[1] - p1[1]) * tension) / 3);
+    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/** 迷你趋势线（指标卡右上角：平滑线 + 渐变面积 + 末点圆点）。 */
 export function Sparkline(props: { values: number[]; tone?: string; width?: number; height?: number }) {
-  const width = () => props.width ?? 62;
+  const gradientId = `spark-${(sparkSeq += 1)}`;
+  const width = () => props.width ?? 64;
   const height = () => props.height ?? 20;
-  const path = () => {
-    const values = props.values;
-    if (values.length < 2) return "";
-    const max = Math.max(...values, 1);
-    const stepX = width() / (values.length - 1);
-    return values
-      .map((value, index) => `${index === 0 ? "M" : "L"}${(index * stepX).toFixed(1)},${(height() - (value / max) * (height() - 3) - 1).toFixed(1)}`)
-      .join(" ");
+  const color = () => {
+    const raw = props.tone ?? "var(--brand)";
+    return /^[a-z]+$/.test(raw) ? `var(--${raw})` : raw;
   };
+  const points = (): Array<[number, number]> => {
+    const values = props.values;
+    if (values.length < 2) return [];
+    const max = Math.max(...values, 1);
+    const left = 1;
+    const right = width() - 2;
+    const top = 2.5;
+    const bottom = height() - 2.5;
+    const stepX = (right - left) / (values.length - 1);
+    return values.map((value, index) => [
+      left + index * stepX,
+      bottom - (Math.max(0, value) / max) * (bottom - top),
+    ]);
+  };
+  const line = () => smoothPoints(points(), height());
+  const area = () => {
+    const pts = points();
+    if (pts.length === 0) return "";
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    return `${line()} L${last[0].toFixed(1)},${height()} L${first[0].toFixed(1)},${height()} Z`;
+  };
+  const last = () => points()[points().length - 1];
   return (
-    <svg width={width()} height={height()} viewBox={`0 0 ${width()} ${height()}`} aria-hidden="true">
-      <path d={path()} fill="none" stroke={props.tone ?? "var(--brand)"} stroke-width="1.6" stroke-linecap="round" opacity="0.85" />
+    <svg width={width()} height={height()} viewBox={`0 0 ${width()} ${height()}`} aria-hidden="true" class="sparkline">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color={color()} stop-opacity="0.26" />
+          <stop offset="100%" stop-color={color()} stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area()} fill={`url(#${gradientId})`} />
+      <path d={line()} fill="none" stroke={color()} stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      <Show when={last()}>
+        {(point) => <circle cx={point()[0].toFixed(1)} cy={point()[1].toFixed(1)} r="1.9" fill={color()} />}
+      </Show>
     </svg>
   );
 }

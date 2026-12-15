@@ -207,20 +207,20 @@ export default function ConnectionsPage(props: { connections: Connection[] }) {
           <EmptyState icon="filter" title={t("connections.empty")} hint={t("connections.emptyHint")} />
         </Show>
         <Show when={filtered().length > 0}>
-        <div class="vt-head">
-            <span>{t("connections.thTime")}</span>
-            <span>{t("connections.thHost")}</span>
-            <span>{t("connections.thRule")}</span>
-            <span>{t("connections.thChains")}</span>
-            <span>{t("connections.thDest")}</span>
-            <span class="num">{t("connections.thTraffic")}</span>
-            <span>{t("connections.thActions")}</span>
-          </div>
           <div
             class="vt-scroll"
-            style={`height: ${viewport()}px`}
+            style={`height: ${viewport() + 38}px`}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           >
+            <div class="vt-head">
+              <span>{t("connections.thTime")}</span>
+              <span>{t("connections.thHost")}</span>
+              <span>{t("connections.thRule")}</span>
+              <span>{t("connections.thChains")}</span>
+              <span>{t("connections.thDest")}</span>
+              <span class="num">{t("connections.thTraffic")}</span>
+              <span>{t("connections.thActions")}</span>
+            </div>
             <div style={`height: ${range().totalHeight}px; position: relative`}>
               <div style={`transform: translateY(${range().offsetY}px)`}>
                 {rows().map((c) => (

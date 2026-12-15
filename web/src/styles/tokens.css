@@ -80,12 +80,27 @@
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.04);
   --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.4);
 
-  /* 图表 */
-  --chart-grid: rgba(255, 255, 255, 0.1);
-  --chart-axis: rgba(255, 255, 255, 0.42);
+  /* 图表（Kumo chart token 对齐；语义色/分类色/坐标轴/参考线） */
+  --chart-grid: rgba(255, 255, 255, 0.09);
+  --chart-axis: #9a9a9a;
+  --chart-crosshair: rgba(255, 255, 255, 0.34);
+  --chart-surface: var(--surface-base);
   --chart-up: var(--up);
   --chart-down: var(--down);
-  --chart-memory: var(--memory);
+  --chart-memory: #b39bff;
+  --chart-conn: var(--brand);
+  --chart-attention: #ff7a70;
+  --chart-warning: #fbbf24;
+  --chart-success: #34d399;
+  --chart-neutral: #7ba7ff;
+  --chart-disabled: #6b6b6b;
+  --chart-threshold: #fbbf24;
+  --chart-cat-1: #6fa8ff;
+  --chart-cat-2: #f7c56b;
+  --chart-cat-3: #f58bb5;
+  --chart-cat-4: #b39bff;
+  --chart-cat-5: #6fd6c8;
+  --chart-cat-6: #e08f55;
 
   /* 兼容旧变量（逐步收敛） */
   --bg: var(--surface-canvas);
@@ -160,7 +175,21 @@
   --shadow-pop: 0 8px 24px rgba(15, 23, 42, 0.12);
 
   --chart-grid: rgba(15, 23, 42, 0.08);
-  --chart-axis: rgba(15, 23, 42, 0.38);
+  --chart-axis: #8a8a8a;
+  --chart-crosshair: rgba(15, 23, 42, 0.3);
+  --chart-memory: #7c3aed;
+  --chart-attention: #fc574a;
+  --chart-warning: #f8a054;
+  --chart-success: #00a63e;
+  --chart-neutral: #b9d6ff;
+  --chart-disabled: #cbcbcb;
+  --chart-threshold: #d97706;
+  --chart-cat-1: #4290f0;
+  --chart-cat-2: #f5b647;
+  --chart-cat-3: #e8649d;
+  --chart-cat-4: #8d58ee;
+  --chart-cat-5: #50c3b6;
+  --chart-cat-6: #d37536;
 
   --danger-bg: rgba(220, 38, 38, 0.1);
   --danger-fg: var(--danger);

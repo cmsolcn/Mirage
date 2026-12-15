@@ -3,7 +3,7 @@ import { api, type Connection, type MemoryPoint, type Meta, type Overview, type 
 import { fmtRate, fmtTime, fmtTotal, fmtUptime, ruleZh } from "../format";
 import { t } from "../i18n";
 import { Badge, Button, EmptyState, MiniList, StatCard, Widget, toast } from "../components/ui";
-import { MemoryChart, TrafficChart } from "../components/charts";
+import { ConnectionsChart, MemoryChart, TrafficChart } from "../components/charts";
 import Donut from "../components/Donut";
 
 export interface ConnPeak {
@@ -129,9 +129,9 @@ export default function OverviewPage(props: {
       else other += 1;
     }
     return [
-      { label: t("overview.network.tcp"), value: tcp, color: "var(--down)" },
-      { label: t("overview.network.udp"), value: udp, color: "var(--up)" },
-      { label: t("overview.network.other"), value: other, color: "var(--text-subtle)" },
+      { label: t("overview.network.tcp"), value: tcp, color: "var(--chart-cat-1)" },
+      { label: t("overview.network.udp"), value: udp, color: "var(--chart-cat-5)" },
+      { label: t("overview.network.other"), value: other, color: "var(--chart-disabled)" },
     ];
   });
 
@@ -376,36 +376,22 @@ export default function OverviewPage(props: {
           hint={t("overview.chart.flowHint", { sec: 120 })}
           span={8}
         >
-          <TrafficChart points={props.points} height={252} />
+          <TrafficChart points={props.points} height={248} />
         </Widget>
         <Widget
           title={t("overview.chart.memory")}
           hint={t("overview.chart.memoryHint", { limit: memoryLimit() > 0 ? fmtTotal(memoryLimit()) : "—" })}
           span={4}
         >
-          <Show
-            when={props.memory.length > 1}
-            fallback={<EmptyState icon="memory" title={t("app.connecting")} />}
-          >
-            <MemoryChart points={props.memory} limit={memoryLimit()} height={252} />
-          </Show>
+          <MemoryChart points={props.memory} limit={memoryLimit()} height={248} />
         </Widget>
 
-        <Widget title={t("overview.chart.connTrend")} hint={t("overview.chart.connHint", { n: props.connPeaks.length })} span={4}>
-          <Show when={props.connPeaks.length > 1} fallback={<EmptyState icon="connections" title={t("app.connecting")} />}>
-            <svg width="100%" height="120" viewBox="0 0 240 120" preserveAspectRatio="none" aria-hidden="true">
-              <path
-                d={connArea(props.connPeaks)}
-                class="trend-area"
-              />
-              <path
-                d={connPolyline(props.connPeaks)}
-                fill="none"
-                stroke="var(--brand)"
-                stroke-width="1.6"
-              />
-            </svg>
-          </Show>
+        <Widget
+          title={t("overview.chart.connTrend")}
+          hint={t("overview.chart.connHint", { n: Math.min(40, props.connPeaks.length) })}
+          span={4}
+        >
+          <ConnectionsChart points={props.connPeaks} height={168} />
         </Widget>
 
         <Show
@@ -441,7 +427,7 @@ export default function OverviewPage(props: {
             </Widget>
           }
         >
-          <Widget title={t("overview.donut.network")} hint={`${props.connections.length} ${t("overview.donut.center")}`} span={4}>
+          <Widget title={t("overview.donut.network")} hint={t("overview.donut.hint")} span={4}>
             <Donut segments={networkSegments()} centerLabel={t("overview.donut.center")} centerValue={props.connections.length} />
           </Widget>
           <Widget title={t("overview.hotProxies")} hint={t("overview.hotProxiesHint")} span={4}>
@@ -480,20 +466,22 @@ export default function OverviewPage(props: {
         </Widget>
 
         <Widget title={t("overview.latency.title")} hint={egress() || "-"} span={4}>
-            <div class="latency" classList={{ good: latencyTone() === "good", mid: latencyTone() === "mid", bad: latencyTone() === "bad" }}>
-              <span style={`font-size:${delay() > 0 ? "26px" : "14px"};font-weight:${delay() > 0 ? 650 : 500};opacity:${delay() > 0 ? 1 : 0.8}`}>
-                {delay() > 0 ? `${delay()} ms` : t("overview.latency.none")}
-              </span>
-            </div>
-            <div class="actions" style="margin-top:10px">
-              <Button size="sm" icon="gauge" disabled={!egress() || testing()} onClick={testDelay}>
-                {t("overview.latency.test")}
-              </Button>
+            <div class="latency-body">
+              <div class="latency" classList={{ good: latencyTone() === "good", mid: latencyTone() === "mid", bad: latencyTone() === "bad" }}>
+                <span style={`font-size:${delay() > 0 ? "26px" : "14px"};font-weight:${delay() > 0 ? 650 : 500};opacity:${delay() > 0 ? 1 : 0.8}`}>
+                  {delay() > 0 ? `${delay()} ms` : t("overview.latency.none")}
+                </span>
+              </div>
+              <div class="actions">
+                <Button size="sm" icon="gauge" disabled={!egress() || testing()} onClick={testDelay}>
+                  {t("overview.latency.test")}
+                </Button>
+              </div>
             </div>
           </Widget>
         </Show>
 
-        <Widget title={t("overview.info")} span={isXray() ? 12 : 8}>
+        <Widget title={t("overview.info")} span={isXray() ? 12 : 4}>
           <div class="kv-grid">
             <div class="kv">
               <span class="k">{t("overview.status.kernel")}</span>
@@ -524,33 +512,3 @@ export default function OverviewPage(props: {
     </div>
   );
 }
-
-/** 连接数趋势走向（相对坐标）。 */
-function connPoints(peaks: ConnPeak[]): Array<[number, number]> {
-  const width = 240;
-  const height = 110;
-  const sample = peaks.slice(-60);
-  if (sample.length === 0) return [];
-  const max = Math.max(...sample.map((peak) => peak.n), 1) * 1.35;
-  const step = sample.length > 1 ? width / (sample.length - 1) : width;
-  return sample.map((peak, index) => [
-    Number((index * step).toFixed(1)),
-    Number((height - (peak.n / max) * (height - 12) - 6).toFixed(1)),
-  ]);
-}
-
-function connPolyline(peaks: ConnPeak[]): string {
-  const points = connPoints(peaks);
-  return points
-    .map(([x, y], index) => `${index === 0 ? "M" : "L"}${x},${y}`)
-    .join(" ");
-}
-
-function connArea(peaks: ConnPeak[]): string {
-  const points = connPoints(peaks);
-  if (points.length === 0) return "";
-  const first = points[0];
-  const last = points[points.length - 1];
-  return `M${first[0]},110 L${points.map(([x, y]) => `${x},${y}`).join(" L")} L${last[0]},110 Z`;
-}
-

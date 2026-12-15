@@ -26,7 +26,7 @@ export default function TrafficPage(props: { points: TrafficPoint[] }) {
           <p class="sub">{t("pages.trafficSub")}</p>
         </div>
       </div>
-      <div class="stat-grid">
+      <div class="stat-grid stat-grid-4">
         <StatCard
           label={t("traffic.currentUp")}
           value={fmtRate(last()?.up ?? 0)}

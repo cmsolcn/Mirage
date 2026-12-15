@@ -148,8 +148,10 @@ export default function SettingsPage() {
   return (
     <div class="page settings-page">
       <div class="page-head">
-        <h2>{t("settings.title")}</h2>
-        <p class="sub">{t("settings.sub")}</p>
+        <div>
+          <h2>{t("settings.title")}</h2>
+          <p class="sub">{t("settings.sub")}</p>
+        </div>
       </div>
 
       <section class="panel" aria-labelledby="settings-appearance-title">
@@ -179,28 +181,6 @@ export default function SettingsPage() {
               </For>
             </div>
           </div>
-          <div class="settings-field settings-field-wide">
-            <span class="settings-label">
-              {t("settings.accent")}
-              <em>{t("settings.accentHint")}</em>
-            </span>
-            <div class="option-row" role="group" aria-label={t("settings.accent")}>
-              <For each={ACCENT_OPTIONS}>
-                {(opt) => (
-                  <button
-                    type="button"
-                    class="option-card"
-                    aria-pressed={accent() === opt.value}
-                    title={t(`accent.${opt.value}`)}
-                    onClick={() => setAccent(opt.value)}
-                  >
-                    <span class="accent-swatch" style={`--swatch:${opt.color}`} aria-hidden="true" />
-                    <span>{t(`accent.${opt.value}`)}</span>
-                  </button>
-                )}
-              </For>
-            </div>
-          </div>
           <div class="settings-field">
             <span class="settings-label">
               {t("settings.language")}
@@ -225,6 +205,28 @@ export default function SettingsPage() {
                 <Icon name="globe" size={15} />
                 <span>English</span>
               </button>
+            </div>
+          </div>
+          <div class="settings-field settings-field-wide">
+            <span class="settings-label">
+              {t("settings.accent")}
+              <em>{t("settings.accentHint")}</em>
+            </span>
+            <div class="option-row" role="group" aria-label={t("settings.accent")}>
+              <For each={ACCENT_OPTIONS}>
+                {(opt) => (
+                  <button
+                    type="button"
+                    class="option-card"
+                    aria-pressed={accent() === opt.value}
+                    title={t(`accent.${opt.value}`)}
+                    onClick={() => setAccent(opt.value)}
+                  >
+                    <span class="accent-swatch" style={`--swatch:${opt.color}`} aria-hidden="true" />
+                    <span>{t(`accent.${opt.value}`)}</span>
+                  </button>
+                )}
+              </For>
             </div>
           </div>
         </div>

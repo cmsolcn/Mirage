@@ -28,10 +28,16 @@ export default function Login(props: { onLoggedIn: (user: string) => void }) {
   };
 
   return (
-    <div class="login-wrap">
+    <div class="login-shell">
       <form class="login-card" onSubmit={submit}>
-        <h1 class="login-title">{t("login.title")}</h1>
-        <p class="muted small">{t("login.subtitle")}</p>
+        <div class="login-brand">
+          <span class="brand-mark" aria-hidden="true">M</span>
+          <span class="login-brand-name">Mirage</span>
+        </div>
+        <div class="login-heading">
+          <h1 class="login-title">{t("login.title")}</h1>
+          <p class="login-sub">{t("login.subtitle")}</p>
+        </div>
         <label class="login-field">
           <span>{t("login.username")}</span>
           <Input
@@ -71,7 +77,7 @@ export default function Login(props: { onLoggedIn: (user: string) => void }) {
             {error()}
           </div>
         )}
-        <button class="btn btn-primary login-submit" type="submit" disabled={submitting()}>
+        <button class="btn btn-brand login-submit" type="submit" disabled={submitting()}>
           <Icon name="login" />
           {submitting() ? t("login.submitting") : t("login.submit")}
         </button>
