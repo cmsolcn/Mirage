@@ -1,13 +1,13 @@
 # 面板双因素（TOTP）启用指南
 
-> 适用：`mirage serve` 面板（内置 TOTP，RFC 6238：SHA-1 / 30s / 6 位，允许 ±1 时间窗口）。生产当前（2026-12-15）：**`auth.enabled=true`、单用户 `admin`、TOTP `off`**（`panel.yaml` 的 `auth.totp: false`，用户文件未配置 `totp_secret`）。
+> 适用：`mirage serve` 面板（内置 TOTP，RFC 6238：SHA-1 / 30s / 6 位，允许 ±1 时间窗口）。生产当前（2026-12-15 第二轮，标准布局，`mirage 0.3.4-dev`/`3c439d8`）：**`auth.enabled=true`、单用户 `admin`、TOTP `off`**（`/etc/mirage/panel.yaml` 的 `auth.totp: false`，用户文件未配置 `totp_secret`）；原生 HTTPS `:8443`、`auth.cookie_secure=true`、登录限流/CSRF 生效。旧 `/home/Mirage` 布局（`www:www`）已停用归档。
 > 行为以 `internal/panel/auth/`（`totp.go`、`middleware.go`、`users.go`、`ratelimit.go`）与 `internal/cli/serve.go` 为准；运维总览见 [ops-runbook.md](ops-runbook.md)，安全设计见 [design.md](design.md) §16.10，运行态见 [runtime-architecture.md](runtime-architecture.md)。
 
 ## 1. 当前行为（代码核对）
 
-**配置字段（`panel.yaml`）**：`auth.enabled`、`auth.file`（绝对路径，必需）、`auth.session_ttl`（默认 `12h`）、`auth.cookie_secure`、`auth.totp`。生产值见 [runtime-architecture.md](runtime-architecture.md) §4.1。
+**配置字段（`panel.yaml`）**：`auth.enabled`、`auth.file`（绝对路径，必需）、`auth.session_ttl`（默认 `12h`）、`auth.cookie_secure`、`auth.totp`。生产值见 [runtime-architecture.md](runtime-architecture.md) §5。
 
-**用户文件（`auth.file`，生产 `/home/Mirage/config/panel-users.yaml`）**：
+**用户文件（`auth.file`，生产 `/etc/mirage/panel-users.yaml`，root:root 0600）**：
 
 ```yaml
 users:
@@ -29,9 +29,9 @@ users:
 - 登录限流与锁定（按来源 IP，内存计数）：**每分钟 10 次尝试；连续失败 5 次锁定 5 分钟**；TOTP 失败计入失败；成功登录清零失败计数；重启面板复位计数（同时清空所有会话）。锁定/超限返回 429「尝试过于频繁，请稍后再试」。
 - 密码校验使用 argon2id（m=64MiB, t=3, p=2），单次校验有约 64MiB 瞬时内存峰值；不要据此判断内存泄漏。
 
-## 2. 在生产启用（`/home/Mirage`）
+## 2. 在生产启用（标准布局）
 
-标准布局把路径换成 `/etc/mirage/panel.yaml`、`/etc/mirage/panel-users.yaml` 即可。
+路径为 `/etc/mirage/panel.yaml` 与 `/etc/mirage/panel-users.yaml`（0600 root:root；旧 `/home/Mirage/config/` 已归档，不再使用）。修改后必须重启 `mirage-panel`。
 
 ### 2.1 生成 TOTP 密钥
 
@@ -43,7 +43,7 @@ head -c 20 /dev/urandom | base32 | tr -d '='
 
 ### 2.2 写入用户文件
 
-编辑 `/home/Mirage/config/panel-users.yaml`（保持 `www:www` `0600`），给 `admin` 增加 `totp_secret`：
+编辑 `/etc/mirage/panel-users.yaml`（保持 root:root `0600`），给 `admin` 增加 `totp_secret`：
 
 ```yaml
 users:
@@ -54,14 +54,14 @@ users:
 
 ### 2.3 打开 `auth.totp`
 
-编辑 `/home/Mirage/config/panel.yaml`（`www:www` `0600`）：
+编辑 `/etc/mirage/panel.yaml`（root:root `0600`）：
 
 ```yaml
 auth:
   enabled: true
-  file: /home/Mirage/config/panel-users.yaml
+  file: /etc/mirage/panel-users.yaml
   session_ttl: 12h
-  cookie_secure: true
+  cookie_secure: true       # 已启用原生 HTTPS（tls.*）时必须为 true，否则启动失败（78）
   totp: true
 ```
 
@@ -69,7 +69,8 @@ auth:
 
 ```bash
 systemctl restart mirage-panel
-curl -s http://127.0.0.1:8081/healthz; echo
+systemctl is-active mirage-panel mirage-kernel
+curl -sk https://127.0.0.1:8443/healthz; echo        # 自签证书用 -k；应返回 version/commit
 # 浏览器：https://<host>:8443/ → 输入 admin + 密码 + 6 位动态码 → 登录成功
 ```
 
@@ -84,7 +85,7 @@ curl -s http://127.0.0.1:8081/healthz; echo
 
 ```bash
 # 临时关闭 TOTP 登录
-# 1) 将 /home/Mirage/config/panel.yaml 的 auth.totp 改为 false（或从用户文件移除 totp_secret）
+# 1) 将 /etc/mirage/panel.yaml 的 auth.totp 改为 false（或从用户文件移除 totp_secret）
 # 2) 重启面板，用密码登录
 systemctl restart mirage-panel
 # 3) 重新生成密钥/绑定验证器后，把 auth.totp 改回 true 并重启；确认后删除旧密钥记录
@@ -101,7 +102,7 @@ systemctl restart mirage-panel
 - **登录返回 401「用户名或密码错误」**：密码或用户名错；401 不区分用户是否存在，属设计行为；确认 `panel-users.yaml` 的哈希是 argon2id PHC。
 - **登录返回 429**：触发限流/锁定（10 次/分钟或连续 5 次失败锁 5 分钟，TOTP 失败也计数）；等待窗口结束再试。重启面板会清空计数，但也会让所有会话失效，不建议作为常规手段。
 - **登录后马上 401/403**：401 多为面板重启后内存会话失效或会话过期，重新登录；403 是 CSRF/Origin（非 GET 写操作缺 `X-CSRF-Token` 或反代未透传 `Host`/`X-Forwarded-Proto`），与 TOTP 无关。经 HTTP 访问时 `cookie_secure: true` 的 Cookie 不会生效，请走 HTTPS。
-- **面板起不来，日志提示用户文件/配置错误**：`auth.enabled=true` 时必须给出存在的绝对 `auth.file`（0600）；`totp_secret` 必须是合法 base32；YAML 未知字段/重复用户会报错；不会静默降级为无鉴权。
-- **这样安全吗**：TOTP 密钥等同于第二因素，按密码同级保护（0600、不进仓库/备份明文扩散）；面板对外只经 HTTPS 反代，保持 `auth.enabled=true`、`cookie_secure=true`；单管理员无多用户/恢复码，请保存好密钥并做好主机 SSH 安全。生产当前 TOTP 为 off，建议按 §2 启用。
+- **面板起不来，日志提示用户文件/配置错误（退出 78）**：`auth.enabled=true` 时必须给出存在的绝对 `auth.file`（0600）；`totp_secret` 必须是合法 base32；YAML 未知字段/重复用户会报错；启用 `tls.*` 时 `cookie_secure` 必须为 true；不会静默降级为无鉴权。看 `journalctl -u mirage-panel -n 50 --no-pager`。
+- **这样安全吗**：TOTP 密钥等同于第二因素，按密码同级保护（0600、不进仓库/备份明文扩散）；面板对外使用原生 HTTPS（`tls.*`，D18）或 TLS 反代，保持 `auth.enabled=true`、`cookie_secure=true`；单管理员无多用户/恢复码，请保存好密钥并做好主机 SSH 安全。生产当前 TOTP 为 off，建议按 §2 启用；旧初始密码文件已删除，改密/启用 TOTP 后确认新凭据可登录。
 
 相关：[ops-runbook.md](ops-runbook.md)（改密、重启、审计、凭据轮换）、[runtime-architecture.md](runtime-architecture.md)（鉴权/限流/模块）、[design.md](design.md) §16.10。

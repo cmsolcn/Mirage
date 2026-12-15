@@ -1,10 +1,10 @@
 # Mirage 面板 UI 规范（v0.3 当前实现）
 
-> 状态：**2026-12-15 收尾** · 对应生产 `0.3.4-dev`（commit `ec5e061`）与当前截图集（2026-12-15 采集）· 最后更新 2026-12-15
+> 状态：**2026-12-15 第二轮收口** · 对应生产 `0.3.4-dev`（commit `3c439d8`，2026-12-15 第二轮迁移后标准布局）与当前截图集（2026-12-15 12:50–12:55 CST 重拍）· 最后更新 2026-12-15
 > 权威顺序：[design.md](design.md) §16（架构/安全/行为）> 本文（信息架构、页面与组件规范）> [plan.md](plan.md)（里程碑与验收证据）。
 > 视觉参考：[Kumo 参考记录](kumo-reference.md)；截图：[screenshots/README.md](screenshots/README.md)；功能对照：[panel-parity.md](panel-parity.md)。
 >
-> 本文描述**当前 UI 的规范与实现**，不是逐 Sprint 流水账；历史演进只保留必要节点（§11）。旧分阶段截图路径已删除，不再引用；文中的截图名均指 `docs/screenshots/` 下当前 19 张。
+> 本文描述**当前 UI 的规范与实现**（含 2026-12-15 第二轮的 Kumo 风格图表与对齐/间距优化），不是逐 Sprint 流水账；历史演进只保留必要节点（§11）。旧分阶段截图路径已删除，不再引用；文中的截图名均指 `docs/screenshots/` 下当前 19 张。
 
 ---
 
@@ -13,7 +13,7 @@
 - 前端：`web/` 内 SolidJS + TypeScript + Vite + uPlot + 自写虚拟表格；构建产物由 `make web-build` 复制到 `internal/panel/webui/dist` 并用 `embed` 进单二进制；产物不入库。
 - 参考 Cloudflare Kumo（`@cloudflare/kumo@2.20.0`，MIT）的语义 token 与组件配方；**不引入** React/Tailwind/组件库运行时/ECharts/图标字体/PWA/外链 CDN/外链字体。图标为内联 SVG。
 - 页面只消费语义 token，不硬编码颜色；组件不直接请求 API（页面/数据层负责）；可交互元素有焦点环、aria 与键盘路径；危险操作必须 Dialog 确认。
-- 预算（2026-12-15 实测）：首屏 JS gzip **75.0KB**（≤120KB）、CSS gzip **12.6KB**（≤15KB）；浏览器 JS 堆 ≤25MB@500 连接为门禁（历史 2.4MiB@500；2026-12-15 演示数据 24 连接约 2.4–4.2MiB；@5000 复测待回填）；后端 RSS ≤80MB@5k（本轮负载 23.6MB）。
+- 预算（2026-12-15 第二轮实测）：首屏 JS gzip **80.3KB**（≤120KB）、CSS gzip **13.9KB**（≤15KB；第一轮 75.0/12.6KB）；浏览器 JS 堆 ≤25MB@500 连接为门禁（第二轮 **500 连接 ≈4.8MiB 总览 / ≈4.3MiB 连接页**，虚拟列表 19 行；24 连接演示 3.4–4.4MiB；@5000 复测待回填 ⏳）；后端 RSS ≤80MB@5k（第一轮负载 23.6MB，第二轮未重跑）。
 - 当前环境：mihomo 模式 9 个 tab；Xray 模式 5 个 tab（§2.3）；未启用鉴权时不显示登录页；启用后登录页为入口。
 
 ---
@@ -66,10 +66,10 @@
 | 状态条 | 内核类型+版本、模式（rule/global/direct）、运行时长、controller 在线、当前出口（非 Xray） | `/meta`、`/overview`、`/proxies` |
 | 指标卡 ×6 | 上传速率、下载速率、上传累计、下载累计、活动连接、内存占用（inuse / limit），带迷你趋势线 | SSE traffic/memory、`/overview` |
 | 同步器状态卡（O1） | 结果 Badge（成功/无变更/已写入未重载/已回滚/校验拒绝/订阅源不可用/读写失败/环境错误/配置错误/失败）、最近尝试/成功、节点数、配置 SHA（前 12 位）、last-good SHA、待重载、状态目录、`last_error`、最近手动触发（退出码/耗时/错误）；操作：刷新、立即同步（未配置/不可用显示提示） | `GET /api/v1/sync`、`POST /api/v1/sync/run` |
-| 实时流量图 | 双线面积图（上/下），120s 窗口，自适应 Y 轴，图例含当前值 | SSE traffic（环形 300 点） |
-| 内存趋势 | inuse 区域线（0–limit），上限标注 | SSE memory |
-| 连接数趋势 | 近 5 分钟连接数折线（最近采样） | SSE connections 计数 |
-| 网络类型 | TCP/UDP/其他环形图 + 中心总数 | `/connections` 聚合 |
+| 实时流量图 | 双线渐变面积 + 平滑曲线（上/下，Kumo Charts 风格），120s 窗口，自适应 Y 轴，图例含当前值且可 hover 高亮/点击隐藏 | SSE traffic（环形 300 点） |
+| 内存趋势 | inuse 渐变面积 + 平滑曲线（0–limit），**上限阈值参考线**与图例虚线色标 | SSE memory |
+| 连接数趋势 | 近 5 分钟连接数**柱状趋势**（Kumo bar 风格，轴/tooltip/颜色同折线） | SSE connections 计数 |
+| 网络类型 | TCP/UDP/其他 Donut（SVG，留缝 + 圆角端帽 + 中心总数 + 占比图例；hover 联动） | `/connections` 聚合 |
 | 热门代理 Top5 | 按连接数聚合（链尾代理/规则），显示连接数/↑↓ | `/connections` 聚合 |
 | 规则命中 Top5 | 按 `hit_count` 取前 5（>0），空态；Xray 模式隐藏 | `/rules` |
 | 出口延迟 | 当前分组出口节点最近延迟 + 一键测速（≤100ms 绿 / <300ms 黄 / 其他红）；Xray 隐藏 | `/proxies`、`/proxies/:name/delay` |
@@ -94,7 +94,7 @@
 ### 3.3 流量（@traffic@）
 
 - 4 张指标卡：当前上传、当前下载、峰值上传（最近 2 分钟）、采样点（界面提示“最多 120 个”；图表固定 120s 窗口，前端缓冲上限 300 点）。
-- 实时速率曲线（uPlot 面积图，双线，120s 窗口，图例含当前值）；图表按 120s 固定窗口铺满，时间轴按秒去重，Y 轴自适应（1/2/5×10ⁿ 刻度）。
+- 实时速率曲线（uPlot 渐变面积 + 平滑双线，120s 窗口；hover 十字线 + HTML tooltip（时间+上行/下行值）；图例含当前值、hover 高亮与点击隐藏/恢复；按 120s 固定窗口铺满，时间轴按秒去重，Y 轴自适应 1/2/5×10ⁿ 刻度；数据不足 2 点时显示骨架）。
 - 边界：仅展示本次会话前端环形缓冲（SSE 1Hz）；不做历史持久化/聚合 Top 表（旧提案中的聚合表未实现）。
 
 ### 3.4 代理（@proxies@）
@@ -174,11 +174,12 @@
 
 ## 4. 设计 token 与 Kumo 参考
 
-- token 文件：`web/src/styles/tokens.css`（亮/暗两套，`:root` / `[data-theme="dark"]` + `[data-accent]`），组件只消费语义变量；`web/src/styles/ui.css` 为组件与页面覆盖层（含 Kumo 对齐覆盖）。
+- token 文件：`web/src/styles/tokens.css`（亮/暗两套，`:root` / `[data-theme="dark"]` + `[data-accent]`；含 Kumo Charts 语义/分类色 `--chart-attention/warning/success/neutral/disabled`、`--chart-cat-1..6`、`--chart-up/down/memory/conn/grid/axis`），组件只消费语义变量；`web/src/styles/ui.css` 为组件与页面覆盖层；第二轮新增 `web/src/styles/polish.css`（对齐/间距与图表容器样式），`style.css` 大幅缩减去重。
 - 语义层级（对齐 Kumo）：表面 `surface-canvas/base/elevated/recessed/tint/overlay/control/interact`、fill/fill-hover；文本 `text-default/strong/muted/subtle/inactive/placeholder/inverse`、`info/link`；线条 `line/line-hairline`；品牌 `brand/brand-hover/brand-fg/brand-soft`（默认 Mirage 橙 `#f6821f`）；状态 `up/down/memory/ping-good/ping-mid/ping-bad/warn/danger/ok`；圆角 4/6/8/10/12/full；间距 4/8/12/16/24/32；字号 meta 12 / body 13 / title 14 / h2 16 / h1 18；阴影 xs/card/pop；图表 `chart-grid/chart-axis/chart-up/down/memory`。
 - 强调色（O2）：`data-accent="orange|blue|green|violet"` 覆盖 `--brand*` 亮/暗取值；默认橙；不改图表/状态色（up/down/memory）。
 - 主题：auto 通过 `prefers-color-scheme` 实时解析；`<html data-theme>` 与 `color-scheme` 双写；初始化/监听在 `web/src/theme.ts`（`resolveTheme` 纯函数，单测覆盖）。
-- 有意差异（相对 Kumo，详见 [kumo-reference.md](kumo-reference.md)）：品牌橙（蓝作 info/link）；SolidJS + 语义 CSS 变量替代 React + Tailwind；内联 SVG 替代 phosphor 图标库；auto/light/dark 三态 + localStorage 替代 `light-dark()`；无 Tailwind 工具类、无运行时组件库。
+- 图表参考（2026-12-15 第二轮）：按 [Kumo Charts](https://kumo-ui.com/charts/) 公开规范做语义色/分类色、渐变面积、平滑曲线（单调三次不过冲）、极淡水平网格/无重轴边框、hover 十字线 + HTML tooltip、交互图例（当前值/点击隐藏或恢复）、阈值参考线、bar 模式、骨架/空态；**不引入 ECharts/新图表库/CDN**，用 uPlot + SVG 自研（`charts.tsx`/`Donut.tsx`）；取证与映射见 [kumo-reference.md](kumo-reference.md) §7。
+- 有意差异（相对 Kumo，详见 [kumo-reference.md](kumo-reference.md)）：品牌橙（蓝作 info/link）；SolidJS + 语义 CSS 变量替代 React + Tailwind；内联 SVG 替代 phosphor 图标库；auto/light/dark 三态 + localStorage 替代 `light-dark()`；无 Tailwind 工具类、无运行时组件库；图表用 uPlot+SVG 替代 ECharts custom。
 - 布局密度：紧凑两级（正文 13px、元信息 12px）；卡片/表格/工具条间距按 token；续用 `panel`（Kumo 卡片体系）、`page-head`、`stat-grid`、`widget-grid`、`data-table`、`usage`、`settings-grid`、`about-grid` 等布局类。
 
 ---
@@ -202,8 +203,8 @@
 | `Tooltip` | 延迟/字段解释 |
 | `toast()` + `ToastHost` | 操作结果反馈（default/ok/danger），自动消失 |
 | `Skeleton` / `SkeletonRows` | 加载占位（`role=status` + `aria-label`） |
-| `charts.tsx` | `TrafficChart`（双线面积，120s，按窗口/秒去重）、`MemoryChart`（inuse/limit）、`Sparkline` 等；uPlot 消费 `--chart-*` 变量 |
-| `Donut.tsx` | 网络类型环图（SVG，`role=img` + aria-label + 图例） |
+| `charts.tsx` | 通用 `TimeChart`（面积渐变/平滑/阈值/柱状/hover 十字线与 HTML tooltip/可交互图例/响应式/空与加载态；`TrafficChart`/`MemoryChart`/`ConnectionsChart` 接入）、`ChartSkeleton`、`Sparkline`；uPlot 消费 `--chart-*` 变量，重绘时读取当前 token（4 强调色联动 `--chart-conn`） |
+| `Donut.tsx` | 网络类型环图（SVG 手绘：留缝 + 圆角端帽 + 中心值 + 占比图例；`role=img` + aria-label；hover 联动） |
 
 - 组件规则：只消费 token；不直接请求 API；可交互元素有 `:focus-visible`、`aria-*`、键盘路径；危险操作必须 Dialog；>24px 触达目标（移动端重点按钮紧凑化）。
 
@@ -279,13 +280,14 @@
 
 ## 9. 预算、验证与已知限制
 
-### 9.1 当前验证（2026-12-15）
+### 9.1 当前验证（2026-12-15 第二轮）
 
-- `make web-check`：JS gzip **75.0KB** / CSS gzip **12.6KB**（上限 120/15）；`tsc --noEmit` 通过；`make check` 全绿。
+- `make web-check`：JS gzip **80.3KB** / CSS gzip **13.9KB**（上限 120/15）；`tsc --noEmit` 通过；`make check` 全绿（Go 侧 425 测试函数 / 默认 412 / xray 423）。
 - vitest：**7 文件 / 33 passed**（format 6、virtual 5、i18n 3、theme 3、export 5、persist 6、auth 5）。
-- 真实浏览器（Chromium/CDP）：mock 与生产验证登录页 → 登录 → 9 tab、图标、主题/强调色/语言、截图 19 张、演示数据 24 连接时 JS 堆约 2.4–4.2MiB；生产登录页与 9 tab 验证通过（design §16.19）。
-- 浏览器堆 @500 的 2.4MiB 与 @5000 的 5.2MiB 为 2026-12-14 历史数据；**@5000 复测待目标机**。
-- 截图采集：`scripts/ui-shots.mjs` 经 CDP 设视口、遍历页面并读取 `Runtime.getHeapUsage`；复现方法见 [screenshots/README.md](screenshots/README.md)。
+- 真实浏览器（Chromium/CDP）：mock 采集 19 张截图（`SHOT_STRICT=1`：console 错误/警告 0、横向溢出 0）；图表 hover 十字线/tooltip、图例 hover 高亮与点击隐藏/恢复、Donut hover 联动、指针离开隐藏 tooltip 均实测；深浅/4 强调色/移动/英文检查通过。
+- 生产浏览器（真实 HTTPS、自签）：登录页 → admin 登录 → 9 tab 全部可切换、无 console error/exception（仅登录前 401）、无横向溢出、overview 2 个 uPlot canvas、页面内存约 52MB（浏览器侧观测）。
+- 浏览器 JS 堆：24 连接演示 **3.4–4.4MiB**；mock **500 连接**：总览 ≈4.8MiB、连接页 ≈4.3MiB（虚拟列表仅渲染 19 行）；**@5000 复测仍待目标机**（历史 5.2MiB@5000 仅参考）。
+- 截图采集：`scripts/ui-shots.mjs` 经 CDP 设视口、遍历页面并读取 `Runtime.getHeapUsage`；`SHOT_SEED` 写入合成演示数据；复现方法见 [screenshots/README.md](screenshots/README.md)。
 
 ### 9.2 已知限制
 
@@ -298,20 +300,20 @@
 7. **审计/备份边界**：操作审计仅内存 200 条 + 单文件 `actions.jsonl`，无轮转；备份含节点凭据、需妥善保管；全局节点导出仅节点、不可直接导入（通过单档案/备份导入）。
 8. **偏好与个性化**：主题/强调色/语言/少量筛选仅存 localStorage，不跨设备同步；不做自定义主题编辑器；不做"当前出口 IP"面板查询（旧提案未实现）。
 9. **性能回填**：24h soak 与浏览器堆@5000 未完成；当前仅 10s 压测 + 历史 120–300s soak。
-10. **安全头**：单二进制未设置 CSP/SRI（无外链资源）；对外暴露依赖 TLS 反代与鉴权（design §11.4）。
+10. **安全头/传输**：单二进制未设置 CSP/SRI（无外链资源）；对外暴露使用面板原生 HTTPS（`panel.yaml tls.*`，D18）或 TLS 反代 + 鉴权 + `cookie_secure`（design §11.4）。
 
 ---
 
 ## 10. 截图集（当前 19 张）
 
-> 全部来自 **mock 内核**（`mirage serve --mock-core --mock-connections 24`）与合成数据：`*.example.com`、全零 UUID、临时 state；不含真实订阅/节点凭据/生产数据。采集日期 2026-12-15；索引与复现命令见 [screenshots/README.md](screenshots/README.md)。
+> 全部来自 **mock 内核**（`mirage serve --mock-core --mock-connections 24`）与合成数据：`*.example.com`、全零 UUID、临时 state；不含真实订阅/节点凭据/生产数据。采集日期 **2026-12-15（12:50–12:55 CST）**，为 Kumo 风格图表与对齐/间距优化后的版本；索引与复现命令见 [screenshots/README.md](screenshots/README.md)。
 
-| 分组 | 文件 | 页面 |
+| 分组 | 文件 | 页面 / 尺寸 |
 |---|---|---|
-| 桌面浅色中文 1440×1100（登录 1440×1000） | `panel-overview.png`、`panel-connections.png`、`panel-traffic.png`、`panel-proxies.png`、`panel-subscriptions.png`、`panel-rules.png`、`panel-logs.png`、`panel-config.png`、`panel-settings.png`、`panel-login.png` | 总览、连接、流量、代理、订阅、规则、日志、配置、设置、登录 |
-| 桌面深色中文 1440×1100 | `panel-dark-overview.png`、`panel-dark-connections.png`、`panel-dark-config.png`、`panel-dark-settings.png` | 总览、连接、配置、设置 |
+| 桌面浅色中文（总览 1440×1420；登录 1440×1000；其余 1440×1100） | `panel-overview.png`、`panel-connections.png`、`panel-traffic.png`、`panel-proxies.png`、`panel-subscriptions.png`、`panel-rules.png`、`panel-logs.png`、`panel-config.png`、`panel-settings.png`、`panel-login.png` | 总览、连接、流量、代理、订阅、规则、日志、配置、设置、登录 |
+| 桌面深色中文（总览 1440×1420；其余 1440×1100） | `panel-dark-overview.png`、`panel-dark-connections.png`、`panel-dark-config.png`、`panel-dark-settings.png` | 总览、连接、配置、设置 |
 | 移动端 390×844 | `panel-mobile-overview.png`、`panel-mobile-connections.png`、`panel-mobile-settings.png` | 总览、连接、设置 |
-| 英文浅色 1440×1100 | `panel-en-overview.png`、`panel-en-settings.png` | 总览、设置 |
+| 英文浅色（总览 1440×1420；设置 1440×1100） | `panel-en-overview.png`、`panel-en-settings.png` | 总览、设置 |
 
 - 截图集已替换旧的 97 张分阶段验收截图（sprint-a/b/c、kumo-fidelity、p8-6/7/8/9、p9–p14、o1–o4、旧 panel-*.png、xray-*.png）；**旧路径不再引用**。
 - 新增/替换截图：必须用 mock 内核 + 合成数据；同步更新 `docs/screenshots/README.md`（日期/构建/说明）与本文映射；不得出现真实密钥/上游地址/节点信息。
@@ -326,7 +328,8 @@
 | 2026-12-14 | P5 主题（auto/light/dark）/i18n（zh-en）/移动端/可访问性；P8.5 起以 Kumo 为参考重做 token 与组件（Sprint A/B/C：总览、列表页、移动端、Dialog 焦点、对比度） | 当前 token/组件规范（§4–§6） |
 | 2026-12-14 | P9 订阅页、P10 全页面统一（page-head/card/表格栅格）、P11 用量条、P12 备份恢复（后在 P13 迁至设置页）、P13 设置页/关于、P14 DNS 工具 | §3.5、§3.8、§3.9 |
 | 2026-12-14 | P8.6 运行时设置/规则命中/Provider/测速/日志运维；P8.7 Provider/连接详情与 Xray 配置页；O1 同步卡片；O2 强调色/加载骨架；O3 hash 路由/守卫/diff/快捷键/CSV；O4 复制/全局导出/操作审计 | §3、§7 |
-| 2026-12-15 | 登录页回归修复（`parseSessionResponse`）、Icon 工厂函数修复、`Profile-Update-Interval` 落库；截图集 97→19 重采；TLS 诊断与 CI/xray 测试补齐 | §3.10、§5.2、§10；design §16.19 |
+| 2026-12-15（第一轮） | 登录页回归修复（`parseSessionResponse`）、Icon 工厂函数修复、`Profile-Update-Interval` 落库；截图集 97→19 重采；TLS 诊断与 CI/xray 测试补齐 | §3.10、§5.2、§10；design §16.19 |
+| 2026-12-15（第二轮） | Kumo Charts 参考落地（图表重做、交互图例/tooltip/阈值/柱状/Donut）；9 页 + 登录 + 顶栏对齐/间距统一；`style.css` 缩减 + `polish.css`；19 张截图重拍（总览 1440×1420）；JS/CSS 预算 80.3/13.9KB；500 连接堆 ≈4.8/4.3MiB | §3.1、§3.3、§4、§5、§9、§10；design §16.20、[kumo-reference.md](kumo-reference.md) §7 |
 
 - 旧的逐 Sprint 证据（截图路径、临时预算值）保留在 git 历史与 [plan.md](plan.md) 的历史段；当前规范以本文与当前截图为准。
 
@@ -334,7 +337,7 @@
 
 ## 12. 与 design / plan 的关系
 
-- **design.md**：架构、D1–D16、安全下发（D15）、Xray 边界（D16）、§16 行为与 2026-12-15 收尾记录是事实来源；本文的页面/交互在行为冲突时以 design 为准，并回写本文。
+- **design.md**：架构、D1–D18（D17 通用订阅格式、D18 简化部署）、安全下发（D15）、Xray 边界（D16）、§16 行为、§16.19 第一轮与 §16.20 第二轮记录是事实来源；本文的页面/交互在行为冲突时以 design 为准，并回写本文。
 - **plan.md**：里程碑（M0–M8、P0–P14、O1–O5）与验收证据；本文不重复列验收输出，只保留当前 UI 验证与预算（§9）。
 - **screenshots/README.md**：当前截图的唯一索引与复现方法；本文 §10 与之对应。
 - **kumo-reference.md / panel-parity.md**：视觉参考取证与 MetaCubeXD 功能对照；能力/差异变化时同步更新。

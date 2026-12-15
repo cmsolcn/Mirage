@@ -2,12 +2,12 @@
 
 > 目的：记录 Mirage 面板（`mirage serve`）与 [MetaCubeXD](https://github.com/MetaCubeX/metacubexd) 托管面板能力（README Features / Profiles / DNS / Kernel）的逐项对照，作为「按 MetaCubeXD 做功能全量复刻」的验收账本。
 > 约束：Mirage 面板是自研 SolidJS 前端 + Go 后端（Kumo 风格 token、预算 JS gzip ≤120KB / CSS ≤15KB / 浏览器堆 ≤25MB@500 / 后端 RSS ≤80MB@5k），不引入 React/Nuxt/Monaco/ECharts/字体/CDN；不改变 D15 安全下发与「失败不炸线」不变量。
-> 最后更新：**2026-12-15**（核对 P9–P14、O1–O4 与收尾修复后的实现；当前实现以 [design.md](design.md) §16 与 [panel-ui.md](panel-ui.md) 为准）。
+> 最后更新：**2026-12-15 第二轮**（核对 P9–P14、O1–O4、第一轮收尾与第二轮 D17 通用格式/D18 简化部署/Kumo 图表后的实现；当前实现以 [design.md](design.md) §16/§16.20 与 [panel-ui.md](panel-ui.md) 为准）。
 
 **口径说明（避免夸大）**
 
 - **Xray**：仅在 `-tags xray` 构建启用；本机与生产当前只运行 mihomo。Xray 能力经 Xray-core v26.11.9 沙盒验证（统计/标签流量/配置校验与下发/重启/回滚），**未做真机部署验收**；连接、代理、规则、日志、运行时设置、DNS 查询等在 Xray 模式返回 501 或隐藏，前端只保留总览/流量/订阅/配置/设置。Xray 配置 apply 进度目前可能停留在 `validating` 至 done/failed（未实现 `SetOnStage`）。
-- **TOTP**：可选（默认关闭；`auth.totp: true` 且用户配置 `totp_secret` 时生效）；当前为单管理员，只读/多用户角色未实现。鉴权默认关闭（开发模式），对外/生产应启用鉴权并置于 TLS 反代之后。
+- **TOTP**：可选（默认关闭；`auth.totp: true` 且用户配置 `totp_secret` 时生效）；当前为单管理员，只读/多用户角色未实现。鉴权默认关闭（开发模式），对外/生产应启用鉴权并置于**原生 HTTPS（`panel.yaml tls.*`，D18）**或 TLS 反代之后。
 - **备份范围**：订阅档案整包（名称/类型/URL/UA/间隔/token/userinfo/内容快照），**不含**面板密钥、用户账户/哈希、controller secret、live 配置与审计日志；备份文件仍含节点凭据，按敏感文件保管（非 WebDAV）。
 - **审计**：写操作审计为内存环形 200 条 + `history_dir/actions.jsonl` 追加（无自动轮转/远程汇聚，`detail` 截断 200 字符）；配置下发另有 `audit.jsonl`。不记录请求体/凭据/配置内容。
 
@@ -15,7 +15,7 @@
 
 | MetaCubeXD 能力 | Mirage 状态 | 说明 / 差异 |
 |---|---|---|
-| 实时流量监控与统计 | ✅ | 总览实时速率/累计、uPlot 流量图、内存趋势、连接数趋势、协议分布、热门代理、规则命中、出口延迟；SSE 单例上游流（P1/P8.5/P8.6） |
+| 实时流量监控与统计 | ✅ | 总览实时速率/累计、Kumo 风格图表（渐变面积/平滑/阈值/柱状/hover tooltip/交互图例）、内存趋势、连接数趋势、Donut 协议分布、热门代理、规则命中、出口延迟；SSE 单例上游流（P1/P8.5/P8.6/第二轮） |
 | 代理组管理与延迟测试 | ✅ | 分组切换、分组测速、节点测速、provider 更新/健康检查、Provider 详情（P2/P8.6/P8.7） |
 | 连接追踪与管理 | ✅ | 搜索/排序（默认/流量/时长）/筛选合计、单条与批量关闭、关闭全部（Dialog 确认）、连接详情、虚拟表格、CSV 导出当前筛选结果（P1/P2/P8.6/P8.7/O3）；Xray 无连接 API（501） |
 | 规则查看与搜索 | ✅ | 搜索、按策略/类型筛选、排序、临时启停、命中计数 Top5、规则 Provider 更新与筛选持久化（P2/P8.6/O3）；Xray 无规则 API（501） |
@@ -24,18 +24,18 @@
 | 移动端响应式 | ✅ | ≤720px 断点：头部单行、tab 横滚、卡片 2 列、连接页 4 列、弹窗自适应（P5/P10）；当前 390×844 截图见 [screenshots/README.md](screenshots/README.md) |
 | 8 种语言 | ⚠️ 中文 / English | 词典 key 对齐测试；其余语言留作后续（新增语言仅需补 `i18n.ts`/`i18n-extra.ts` 字典） |
 | 桌面端（内置内核/TUN/系统代理） | — 不适用 | Mirage 面板部署在服务端，内核由 systemd 管理（D12）；TUN 由 mihomo 配置负责，不做桌面端 |
-| Docker 一体化 / 内置 agent | — 不适用 | 交付形态为单二进制 `mirage serve` + `install.sh --panel` + `mirage-panel.service`（生产 `/home/Mirage` 布局） |
+| Docker 一体化 / 内置 agent | — 不适用 | 交付形态为单二进制 `mirage serve` + `install.sh --panel` 一条命令 + 两服务（`mirage-kernel` + `mirage-panel`；标准布局 `/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`，原生 HTTPS + 内置调度；旧 `/home/Mirage` 布局已归档） |
 
 ## 2. Profiles / Config Editor
 
 | MetaCubeXD 能力 | Mirage 状态 | 说明 / 差异 |
 |---|---|---|
 | 多 Profile：创建/复制/重命名/删除 | ✅ | 远程/手动档案创建、编辑（编辑即重命名）、删除、**复制**（O4：`POST /api/v1/profiles/{id}/duplicate`，新 ID/新 token、名称追加 ` (副本)`、副本独立；不做名称唯一性约束）；`profiles.dir` 持久化（P9） |
-| 订阅 URL 导入 + 用量卡 | ✅ | 默认 `User-Agent: mirage/<version>`（可逐档案覆盖）；`Profile-Update-Interval` 落库为 `interval_hours`（2026-12-15 修复，响应头缺失保留原值）；`Subscription-Userinfo` 用量/到期/上下行条（P9/P11） |
+| 订阅 URL/通用格式导入 + 用量卡 | ✅ | 默认 `User-Agent: mirage/<version>`（可逐档案覆盖）；远程/手动内容支持 **Clash YAML / base64 URI / 明文 URI / 单节点 URI**（D17，写入时统一规范化为 Clash YAML）；`Profile-Update-Interval` 落库为 `interval_hours`（响应头缺失保留原值）；`Subscription-Userinfo` 用量/到期/上下行条（P9/P11）；真实订阅无 userinfo 头时用量条不展示 |
 | Monaco YAML 编辑器 + schema 补全 | ⚠️ 纯文本编辑器 | 不引入 Monaco（体积/依赖预算）；替代：L1 校验 + `mihomo -t` 权威校验 + diff（P3） |
 | Activate：合成→`-t`→重启内核 | ✅ | 映射为「配置 → 校验 → diff → 应用」：L1 + `mihomo -t` → 写前备份 → 原子写 → controller 重载 → 探测 → 失败回滚 + 审计（P3/D15）。重载/探测失败且回滚成功 → 500 + `rolled_back=true`；回滚也失败 → 500 + `rolled_back=false` 且提示人工介入 |
 | 禁用校验开关 | — 不支持（红线） | D15 要求任何 apply 必须校验；`mihomo -t` 不接受的新键应升级内核 |
-| 节点导入/导出 | ✅ | YAML/JSON 导入（merge/replace、重名默认 409）、单节点删除、单档案导出、**全局节点导出**（O4：`GET /api/v1/profiles/export?format=yaml\|json`，仅 `proxies`，不含 URL/token/用量）、内置订阅 `/sub/{token}`（P9） |
+| 节点导入/导出 | ✅ | YAML/JSON 导入（merge/replace、重名默认 409；第二轮支持**明文/base64 节点 URI 列表或单 URI**，也接受 `proxies` 映射/裸数组/YAML 字符串数组）、单节点删除、单档案导出、**全局节点导出**（O4：`GET /api/v1/profiles/export?format=yaml\|json`，仅 `proxies`，不含 URL/token/用量）、内置订阅 `/sub/{token}`（输出规范化 Clash YAML；P9/D17） |
 | 备份/恢复 | ✅（非 WebDAV） | 订阅档案整包 JSON 导出/导入（merge 同名跳过 / replace 清空后导入，token 偏好保留；设置页操作，P12）；范围见上方口径；WebDAV 定时备份未做（后续可选） |
 | 运行时设置与缓存清理 | ✅ | 配置页：模式/日志级别/混合端口/监听地址/allow-lan/IPv6/统一延迟等即时生效（不落盘，重启内核恢复 live 配置）；FakeIP/DNS 缓存清理；规则 Provider 更新（P8.6）；Xray 模式隐藏 mihomo 专属项 |
 | 配置备份与下发审计 | ✅ | `config.history_dir` 保存 `backup-*`、`audit.jsonl`（applied/no-op/invalid/rolled-back/rollback-failed）；`GET /api/v1/config/history`；写操作审计另见 §5 |
@@ -61,15 +61,16 @@
 
 | 能力 | 说明 |
 |---|---|
-| 同步器 `mirage sync` | 订阅 → overlay 合并 → 节点 patch → L1+`mihomo -t` → 原子写 → 热重载 → 探测 → 回滚；与面板共享 live 配置但分别运行（D12）；「失败不炸线」与幂等 no-op |
+| 同步器 `mirage sync` | **通用订阅/节点输入（Clash YAML / base64 / 明文 URI / 节点 URI / `source.nodes`，D17）** → overlay 合并 → 节点 patch → L1+`mihomo -t` → 原子写 → 热重载 → 探测 → 回滚；与面板共享 live 配置但分别运行（D12）；「失败不炸线」与幂等 no-op |
+| 简化部署与内置调度 | 面板原生 HTTPS（`tls.*`，证书失败 78、TLS 1.2+/HTTP2）+ 内置 `sync.auto_interval`（30m；与手动互斥；不写审计/不更新 `last_run`）+ 两服务 + 一条命令 `install.sh`（D18）；无需 nginx 与 sync timer |
 | 同步器状态与手动同步 | 总览只读 `state.json`（结果/最近成功/节点数/SHA/last-good/待重载/错误）；配置固定 argv 后可在面板手动触发 `mirage sync`（并发锁/超时/审计）；`GET /healthz` 探活（O1） |
 | 配置安全下发与回滚 | L1 + 内核原生校验 + diff + 写前备份 + 原子写 + 重载/重启 + 探测 + `last-good` 回滚 + `audit.jsonl`（D15）；Xray 同流水线复用 |
 | 写操作审计 | `internal/panel/audit`：连接关闭/切节点/规则启停/运行时设置/Provider 更新/缓存清理/订阅与节点变更/备份导入/配置 apply/手动同步等 17 类写操作成功与失败；内存 200 + `actions.jsonl`；`GET /api/v1/audit/actions`；设置页「操作审计」（O4）；无轮转/远程汇聚 |
 | Xray 适配 | 见 §4「Xray 模式」；仅 xray 构建；无连接列表/代理/规则/日志/DNS；沙盒验证，未真机；`SetOnStage` 未实现 |
 | 内置订阅输出 | `GET /sub/{token}`（32 位 hex 即凭证、免鉴权、no-store）可供 `mirage sync` 或第三方客户端使用（P9） |
-| 鉴权与安全 | argon2id + 签名会话（HttpOnly/Secure/SameSite=Strict）+ CSRF/Origin 双校验 + 可选 TOTP + 登录限流/锁定；默认仅本机监听；单管理员（只读/多用户未实现）；`security-totp.md` |
+| 鉴权与安全 | argon2id + 内存会话（Cookie `HttpOnly; SameSite=Lax`，HTTPS 下 `Secure`）+ CSRF/Origin 双校验 + 可选 TOTP + 登录限流/锁定；默认仅本机监听；原生 HTTPS（D18）下强制 `cookie_secure=true`；单管理员（只读/多用户未实现）；`security-totp.md` |
 | 备份与恢复 | 订阅档案整包 JSON（P12）；范围见口径；与 `/sub/{token}` 联动 |
-| 低预算 | JS gzip **75.0KB**（≤120）、CSS gzip **12.6KB**（≤15）；浏览器 JS 堆 **2.4–4.2 MiB**（2026-12-15，24 连接演示数据/截图采集；P8 开发机历史值 2.4MiB@500、5.2MiB@5000）；后端 5k 负载 RSS **23.6MB**（2026-12-15，预算 80MB）；生产面板 RSS ≈14.8MB（无 pprof、登录后）；mihomo ≈109MB 属内核自身、不计入面板预算。24h soak 与浏览器堆@5000 仍待目标机，见 [perf-report.md](perf-report.md) |
+| 低预算 | 2026-12-15 第二轮：JS gzip **80.3KB**（≤120）、CSS gzip **13.9KB**（≤15）；浏览器 JS 堆：500 连接 ≈**4.8MiB（总览）/≈4.3MiB（连接页）**、24 连接演示 3.4–4.4MiB（预算 ≤25MB@500）；后端 5k 负载 RSS **23.6MB**（第一轮数据，第二轮未重跑；预算 80MB）；生产浏览器页面内存约 52MB（非后端 RSS）；mihomo 内存属内核自身、不计入面板预算。24h soak 与浏览器 JS 堆@5000 仍待目标机，见 [perf-report.md](perf-report.md) |
 
 ## 6. 后续可选（未做，按需排期）
 

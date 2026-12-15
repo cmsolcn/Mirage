@@ -2,9 +2,47 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
-## [Unreleased] — 2026-12-15 收尾（v0.3.0 发布候选）
+## [Unreleased] — 2026-12-15 第二轮：通用订阅格式、简化部署、UI/图表优化与真机验收
 
-> **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。本小节与 `[0.3.0]` 共同构成发布候选；`[0.3.0]` 是 2026-12-14 的候选基线。生产验证运行 `0.3.4-dev`（`ec5e061`）；2026-12-15 已用 `make release RELVER=0.3.0` 从 `ec5e061` 验证构建（4 二进制 + `SHA256SUMS`，version=0.3.0），收尾后构建产物清理不入库；**最终 tag 确认后需在 tag 提交上重新执行 `make release RELVER=0.3.0` 重建**。
+> **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。本小节与下方 `[Unreleased]` 第一轮收尾、`[0.3.0]` 共同构成发布候选。代码 HEAD **`3c439d8`**；生产运行 **`mirage 0.3.4-dev`（`3c439d8`，built 2026-12-15T05:05:28Z）**，标准布局两服务；旧 `/home/Mirage` 停用归档。已在 `3c439d8` 上验证 `make release RELVER=0.3.0`（4 二进制 + `SHA256SUMS`），`dist/` 收尾清理、不入库；**最终 tag 确认后需在最终 tag 提交上重新执行 `make release RELVER=0.3.0` 重建**。真实订阅/节点/口令/主机名/IP 不入库。
+
+### Added
+
+- **通用订阅/节点格式（D17，`7bd6ed4`）**：新增纯 Go 包 `internal/subconv`（stdlib + yaml.v3，无新依赖）：自动识别 Clash YAML（原字节透传）/ base64 URI 列表（标准/raw/URL-safe、有无 padding、空白换行）/ 明文 URI 列表或单 URI；支持 `ss`（legacy/SIP002/明文、obfs-local/simple-obfs、v2ray-plugin）、`vless`（tls/reality/none；tcp/ws/grpc/http/h2；flow/sni/fp/pbk/sid/spx/alpn/packetEncoding）、`vmess`（base64 JSON）、`trojan`、`hysteria2/hy2`、`tuic`、`socks5/socks`；节点名 fragment 解码/确定性生成、重名 `" 2"`/`" 3"` 去重、≤5000 节点/8MiB；错误/警告只含行号/协议/字段名（不支持的协议只报 scheme），**不回显 URI/UUID/密码/公钥/节点名**；`allowInsecure` 映射 `skip-cert-verify` + 中间人风险警告（reality/none 下忽略并提示）。
+- **同步来源扩展**：`sources.yaml` 的 `source.url` 支持 http(s) 订阅地址或**单个节点 URI**（跳过 HTTP 拉取）；新增可选 `source.nodes`（节点 URI 列表，与 url 拉取结果合并追加；仅 nodes 时跳过 HTTP 拉取；HTTP 拉取失败不退化）；`mirage init --url` 接受节点 URI；`deploy/sources.example.yaml` 增说明；配置期非法节点 URI → 65、拉取内容无法规范化 → 69，均不触碰 live。
+- **面板写路径规范化**：订阅档案（远程拉取、手动粘贴、节点导入、备份导入）统一经 `subconv` 规范化为 Clash YAML 后存储；节点导入支持 `proxies` 映射/裸数组/URI 列表；内置 `/sub/{token}`、导出、用量、`Profile-Update-Interval` 行为不变；`api/openapi.yaml` 描述同步。
+- **HTML 判定改 body-first**：`internal/fetch` 与 `profiles/fetch.go` 仅当正文 trim 后以 `<` 开头才判 HTML；部分订阅返回 `Content-Type: text/html` 但正文为 base64 URI 时正常放行（真实订阅即此情况），真 HTML 仍拒绝；新增 `html_body_test.go`。
+- **简化部署（D18，`d76b661`）**：`panel.yaml` 新增 `tls: {cert_file,key_file}`（成对、绝对路径；启动加载失败退出 78；TLS 1.2+/HTTP2；TLS+auth 强制 `cookie_secure=true`）与 `sync.auto_interval`（默认 0；>0 需 `run_command`；标准安装 30m）；`mirage serve` 原生 HTTPS、`/ui` 与 `/ui/` 302 到 `/`、启动日志带 scheme；`syncview.StartScheduler`（首次在 interval 后触发；固定 argv/超时/互斥；并发跳过；不写 actions 审计/不更新 `last_run`；ctx 停止；日志只记退出码/耗时）。
+- **两服务模板与一条命令安装**：新增 `deploy/mirage-kernel.service`（`ExecStartPre` 预同步 + `mihomo -d /etc/mihomo`；root + `CAP_CHOWN CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE`；`DeviceAllow=/dev/net/tun`）；`deploy/mirage-panel.service` 更新为原生 HTTPS + 内置调度；删除 `deploy/mihomo.service.example`；`mirage-sync.service/.timer` 仅保留给 sync-only；`scripts/install.sh` 支持一条命令部署面板（`--panel --enable --init --url ... --mihomo-bin ... --geodata ... --mixed-port ... --controller-port ... --listen ... --tls|--tls-cert/--tls-key --admin-password ... --auto-interval ... --no-tun`；幂等、备份、密码经 stdin 哈希、自签/复用/复制证书、健康检查、停用移除旧 sync timer 与 nginx dashboard、`--uninstall`）；`--geodata` 小写 `country.mmdb` 规范为 `Country.mmdb`。
+- **面板 UI/图表优化（`03cffdb`）**：参考 [Kumo Charts](https://kumo-ui.com/charts/) 重做图表（语义/分类色、渐变面积、平滑线、淡网格、无重轴边框、hover 十字线 + tooltip、可交互图例、内存阈值线、连接趋势柱状、Donut 重做、加载骨架/空态）；9 页 + 登录 + 顶栏对齐与间距统一，清理历史冗余 CSS（`style.css` 缩减 + `styles/polish.css`）；未引入 ECharts/新依赖/CDN（uPlot+SVG）；19 张截图重拍，`docs/screenshots/README.md` 与 `docs/kumo-reference.md` 更新。
+- **测试**：subconv 表驱动（协议/参数/错误/脱敏/base64 变体/Clash 透传/去重/上限/AppendNodes）；config `source.nodes`/节点 URI/脱敏/上限；app 节点 URI/仅 nodes/base64/Clash+nodes/失败保 live/幂等/init；profiles 手动/远程/节点导入/备份/HTML；server 集成；panelcfg TLS/auto_interval；serve TLS 启动/证书失败/强制 cookie_secure；调度器；`/ui` 重定向。Go 测试函数 **425**（默认 412 / xray 423）。
+- **真机验收（本机参考，TUN 关闭）**：真实订阅（base64 URI：1 SS + 5 VLESS Reality，6 节点）+ 真实 mihomo v1.19.34；E2E **PASS=13 / FAIL=0**；生产迁移标准布局（两服务、原生 HTTPS 8443、7891/9091、无 nginx/timer/8081/6060）；真实同步 `no-op`（首次 `reloaded`）、`proxy_count=6`、live=`last-good`（`22079a39…`，live 3612 字节）；6/6 节点延迟 **102–192ms**（生产复测；临时沙箱早期 346–1735ms 仅参考）；代理 204（约 48ms）；9 tab/登录/401/403/CSRF/同步 run=0；浏览器无 console error/横向溢出；旧初始密码文件已删除。
+- **发布产物验证**：在最终代码 HEAD `3c439d8` 上 `make release RELVER=0.3.0` 产出 4 二进制（linux/amd64+arm64 × 普通/xray，version `0.3.0`，commit `3c439d8`）+ `SHA256SUMS`（`dist/` 清理不入库；最终 tag 提交上重建）。
+
+### Changed
+
+- 生产布局：由旧 `/home/Mirage`（www + nginx + timer，0.3.4-dev `ec5e061`，已归档）迁移到标准布局 `/opt/mirage` + `/usr/local/bin/{mirage,mihomo}` + `/etc/mirage`（含 `tls/panel.{crt,key}` 复用旧证书）+ `/etc/mihomo`（有效 `Country.mmdb`）+ `/var/lib/mirage`；旧 `mirage-dashboard`/`mirage-sync.*` 停用移除（旧 unit 在迁移前备份 `/root/mirage-prod-backup-20261215.tar.gz`）；旧 `/home/Mirage` 与非 git MD 保留未删；旧初始密码文件删除。
+- 内核 unit 增加 `CAP_CHOWN`（`3c439d8`）：修复生产迁移首轮 `ExecStartPre` 的 sync 无法 chown live 属组 `mihomo`（退出 74）的问题；幂等重跑 install.sh exit 0 确认。
+- E2E 脚本（`52c0fe5`）：`--geodata` 小写文件规范为 `Country.mmdb`；步骤 1 `mihomo -t` 使用 `-d HOME_DIR` 与 sync 校验一致；旧生产无效 `country.mmdb` 不再复用。
+- `api/openapi.yaml`：补充通用格式/规范化描述；契约仍为 56 ops / 50 paths / 69 schemas。
+- 文档：README/AGENTS/design（新增 D17/D18、§7.5/§7.6、§16.20、§4.3/§6/§11/§12/§13/§17 更新）/plan（§13 第二轮）/ops-runbook/runtime-architecture/panel-ui/panel-parity/perf-report/optimization-roadmap/security-totp/release notes/checklist 更新；旧截图、旧模板、旧 nginx/timer 生产表述清理（历史语境保留）；历史发布记录仅做状态标注/事实纠错。
+
+### Fixed
+
+- 真实订阅返回 `Content-Type: text/html` 但正文为 base64 URI 被误判 HTML 的问题（改 body-first）。
+- 生产迁移时 /etc/mihomo live 无法 chown 为 `mihomo`（退出 74）的问题（kernel unit `CAP_CHOWN`，`3c439d8`）。
+- 小写 `country.mmdb` 在 mihomo v1.19 不被识别、触发联网下载/超时的问题（`52c0fe5`/install.sh 规范为 `Country.mmdb`）。
+- 旧 `/home/Mirage/mihomo/country.mmdb` 无效（MMDB invalid）的问题（换有效 geodata）。
+- 旧下游/旧布局遗留：旧初始密码文件已删除；旧 `mirage-dashboard`/`mirage-sync.*` 已停用移除。
+- 登录页/Icon/TLS 诊断/订阅间隔等第一轮修复保留（见下方第一轮小节）。
+
+### Docs
+
+- 本轮文档与验收回填由 lead 作为 docs 提交收口（仅改文档，不改代码/二进制）；未执行项保持 ⏳（tag/Release、24h soak、Debian 12 arm64 VPS/TUN、JS 堆@5000、Xray 真机、新布局回滚演练）。
+
+## [Unreleased] — 2026-12-15 第一轮收尾（v0.3.0 发布候选；历史记录）
+
+> **第一轮收尾记录（历史）**：以下为 2026-12-15 第一轮的修复、清理与验证；生产旧布局 `/home/Mirage`（`0.3.4-dev`/`ec5e061`）已在第二轮迁移后停用归档，当前状态以本轮（上一小节）与 [design §16.20](docs/design.md#1620-2026-12-15-第二轮通用订阅格式--简化部署--ui-与图表优化--真机验收本机参考) 为准。`v0.3.0` 仍待用户确认；第一轮曾从 `ec5e061` 验证构建（4 二进制 + `SHA256SUMS`），第二轮已在 `3c439d8` 上重新验证构建。
 
 ### Fixed
 

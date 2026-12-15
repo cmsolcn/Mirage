@@ -1,6 +1,6 @@
 # Mirage v0.2.2 发布说明（历史记录）
 
-> 历史版本状态：**已发布**（2026-12-14，annotated tag `v0.2.2`；截至 2026-12-15 为最新正式 tag）。本文件保留发布时内容；升级示例使用当时标准 `/opt/mirage` 布局，当前生产为 `/home/Mirage` 布局、运行 `0.3.4-dev`（`ec5e061`）；v0.3.0 为发布候选（tag 待用户确认）。
+> 历史版本状态：**已发布**（2026-12-14，annotated tag `v0.2.2`；截至 2026-12-15 为最新正式 tag）。本文件保留发布时内容；升级示例使用标准 `/opt/mirage` 布局，**当前生产也已回归标准布局（两服务+原生 HTTPS+内置调度），运行 `0.3.4-dev`（`3c439d8`）**；旧 `/home/Mirage` 布局（`ec5e061`）已停用归档；v0.3.0 为发布候选（tag 待用户确认）。
 > 原始发布状态：**已发布**（2026-12-14，annotated tag `v0.2.2`）。基于 v0.2.1 的界面与运维细节增强版本（P8.7）。
 
 ## 亮点
@@ -20,7 +20,7 @@ systemctl restart mirage-panel
 /opt/mirage/mirage version
 ```
 
-> 历史提示：以上为发布时的标准 `/opt/mirage` 布局示例；生产 `/home/Mirage` 布局与现行升级/回滚步骤见 [ops-runbook.md](ops-runbook.md) §4（运行中二进制用 `install` 原子替换，勿用 `cp` 覆盖；保留回滚备份）。
+> 历史提示：以上为发布时的标准 `/opt/mirage` 布局示例；现行升级/回滚步骤见 [ops-runbook.md](ops-runbook.md) §4（标准布局两服务 + 原生 HTTPS + 内置调度；旧 `/home/Mirage` 布局已归档；运行中二进制用 `install`/`mv` 原子替换，勿用 `cp` 覆盖；保留回滚备份）。
 
 ## 已知限制
 

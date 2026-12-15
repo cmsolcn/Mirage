@@ -1,6 +1,6 @@
 # Mirage v0.2.1 发布说明（历史记录）
 
-> 历史版本状态：**已发布**（2026-12-14，annotated tag `v0.2.1`）。本文件保留发布时内容；升级示例与验证数值为当时记录，当前部署与版本以 [ops-runbook.md](ops-runbook.md)、[runtime-architecture.md](runtime-architecture.md) 与 [CHANGELOG.md](../CHANGELOG.md) 为准（当前生产 `0.3.4-dev`，最新正式 tag `v0.2.2`；v0.3.0 为发布候选）。
+> 历史版本状态：**已发布**（2026-12-14，annotated tag `v0.2.1`）。本文件保留发布时内容；升级示例与验证数值为当时记录（旧 `/home/Mirage` 布局已停用归档），当前部署与版本以 [ops-runbook.md](ops-runbook.md)、[runtime-architecture.md](runtime-architecture.md) 与 [CHANGELOG.md](../CHANGELOG.md) 为准（当前生产标准布局 `0.3.4-dev`/`3c439d8`，最新正式 tag `v0.2.2`；v0.3.0 为发布候选）。
 
 发布日期：2026-12-14（annotated tag `v0.2.1`）。本次为面板体验与可运维能力版本，同步器行为不变。
 

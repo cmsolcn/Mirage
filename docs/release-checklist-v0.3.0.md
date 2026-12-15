@@ -1,60 +1,64 @@
 # v0.3.0 发布清单
 
-> 版本：v0.3.0（v0.2.2 之后：**P9–P14 + O1–O5**）｜收尾校验：**2026-12-15**｜状态：**发布候选，tag 与 GitHub Release 待用户确认**
+> 版本：**v0.3.0**（v0.2.2 之后：**P9–P14 + O1–O5 + 2026-12-15 第一轮收尾 + 第二轮**（D17 通用订阅/节点格式、D18 简化部署、Kumo 风格图表/布局、本机真机验收参考））｜收口：**2026-12-15**｜状态：**发布候选，tag 与 GitHub Release 待用户确认**
 > 发布说明：[release-notes-v0.3.0.md](release-notes-v0.3.0.md)｜运维手册：[ops-runbook.md](ops-runbook.md)｜运行态：[runtime-architecture.md](runtime-architecture.md)｜变更记录：[CHANGELOG.md](../CHANGELOG.md)
-> 版本事实：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` 尚未打 tag；`v0.1.0` 未单独发布（内容随 `v0.2.0` 交付）。生产 `/home/Mirage` 运行 `0.3.4-dev`（commit `ec5e061`），回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`（`0.3.3-dev`，`c5fe4bb`）。
+> 版本事实：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` 尚未打 tag；`v0.1.0` 未单独发布（内容随 `v0.2.0` 交付）。代码 HEAD **`3c439d8`**；生产运行 **`mirage 0.3.4-dev`（commit `3c439d8`，built 2026-12-15T05:05:28Z，linux/amd64）**，标准布局两服务；旧 `/home/Mirage`（`ec5e061` + `mirage-0.3.3.bak`）已停用归档。
 > 图例：✅ 已完成/已验证；⏳ 待用户确认或目标环境；❌ 未通过。**未执行项不得写成已完成。**
 
 | # | 项目 | 状态 | 证据 / 说明 |
 |---|---|---|---|
-| 1 | 单元/集成测试全绿 | ✅ | 2026-12-15：`make check` 全绿（CGO_ENABLED=0 build + vet + test + gofmt）；`go test -tags xray ./... -count=1` 全绿；`go test -race ./...` 全绿；`go vet -tags xray ./...` 与 xray 构建通过；linux/arm64 交叉构建通过；`Test*` 函数 365 个（含 xray 标签拆分的 serve 测试）。收尾提交：`715400b`/`cb4bc6c`/`d1b6afc`/`9521b86`/`ec5e061` + 依赖整理 `c022916`（`go mod tidy`，无代码/二进制变化）。 |
-| 2 | 前端类型/构建/预算 | ✅ | `make web-check`：JS gzip **75.0KB**（≤120KB）、CSS gzip **12.6KB**（≤15KB）；vitest **7 文件 33 passed**；`tsc --noEmit` 与 Vite 构建通过；登录页回归新增 5 个 vitest；Icon 回归经真实浏览器验证。 |
-| 3 | OpenAPI 契约 | ✅ | `api/openapi.yaml` 重写为 v0.3.0 全量契约：**56 ops / 50 paths / 69 schemas**，`servers: [/]`，cookieAuth + csrfToken；覆盖 P0–P14 与 O1–O4（profiles/backup/sync/audit/dns/runtime/config apply+progress/auth/`healthz`/`/sub/{token}` 等）；YAML 解析与路由差集校验通过。此前「仅 P0–P3」的限制已解除。 |
-| 4 | 面板功能沙盒与真实浏览器验证 | ✅ | mock 冒烟：复制 201、`/profiles/export` YAML/JSON（`token_leak=False`）、写操作 204→审计含 ok/error/detail、空审计返回 `[]`；真实 Chromium（mock 与生产）：未登录显示登录表单→登录成功→9 个 tab 可切换、无错误横幅；当前截图 19 张 + `docs/screenshots/README.md`（全部合成数据，浏览器 JS 堆约 2.4–4.2MiB@24 连接演示数据）。 |
-| 5 | 同步器联动验证 | ✅ | 单测覆盖：未配置/未启用 501、并发忙 409、超时 504、锁占用、固定 argv 不经 shell；2026-12-14 生产（0.3.3-dev）验证 `GET /api/v1/sync`（登录后 `available:true`）、`POST /api/v1/sync/run` 正常执行（exit=0）、未登录 401、无 CSRF 403；2026-12-15 生产（0.3.4-dev）通过面板手动触发同步已执行，审计记录 `sync.run|error|exit=69`（上游证书过期，属预期），live/last-good 未变。 |
-| 6 | 安全审计 | ✅ | 审计不含请求体/凭据/配置正文（单测 `SUPER-SECRET-PASSWORD` 不落审计）；导出不含 URL/token/用量（单测 token 不泄露）；`actions.jsonl`/`audit.jsonl` 0600；生产审计仅见 `configs.patch|ok|admin|info`（2026-12-14）与 `sync.run|error|exit=69`（2026-12-15），无凭据；TLS 诊断错误 URL 脱敏；登录页/会话回归有单测；面板默认仅监听本机，生产 `auth.enabled=true`、`cookie_secure=true`；截图与文档无真实凭据/上游地址。 |
-| 7 | 文档同步 | ✅ | 2026-12-15 全量重写并校验：README、AGENTS、CHANGELOG、v0.3.0 发布说明/清单、design、plan、ops-runbook、runtime-architecture、panel-ui、optimization-roadmap、panel-parity、perf-report、security-totp；历史发布记录保留并标注状态；统一版本表述（最新 tag v0.2.2 / v0.3.0 候选 tag 待确认 / 生产 0.3.4-dev ec5e061）；旧截图路径清除；相对链接与代码围栏自检通过。 |
-| 8 | 生产部署验证 | ✅ | 2026-12-15 将 `/home/Mirage` 升级到 `0.3.4-dev`（`ec5e061`，built 2026-12-15T02:55:38Z，linux/amd64，plain 构建含内嵌前端）：四服务 active（`mirage-panel`/`mirage-kernel`/`mirage-dashboard`/`mirage-sync.timer`）；`/healthz` 返回 `{"status":"ok","version":"0.3.4-dev","commit":"ec5e061",...}`；`/` 经 8443 200；未登录 `/api/v1/meta` 401；真实 Chromium 登录成功、9 个 tab 可切换、无错误横幅、会话 Cookie `HttpOnly`；6060 不再监听（无 pprof）；面板 RSS 约 14.8MB（重启+一次登录后；argon2id 登录校验有 64MiB 瞬时峰值，非常驻）。**注**：当前同步 69 系上游 3x-ui 证书过期（见第 17 行与 README 故障排查），非 Mirage 缺陷；live/last-good sha `579bb8bd…` 未变、`last_success_at=2026-12-14T23:10:09+08:00`、`reload_pending=false`。 |
-| 9 | 升级/回滚演练 | ✅ 已演练 / 备份就绪 | 2026-12-14 生产完成 0.3.2-dev（`e7b5a66`）↔ 0.3.3-dev（`c5fe4bb`）二进制回滚+再升级，`healthz`/bundle/登录/四服务全部恢复；2026-12-15 升级 0.3.4-dev 时保留回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`（`0.3.3-dev`，`c5fe4bb`），回滚步骤见发布说明与 ops-runbook；本次升级后未再次执行回滚（如需复演由用户确认）。 |
-| 10 | 部署与仓库清理 | ✅ | 生产 `/home/Mirage` 约 260MB → **85MB**：删除 22 个旧版本/临时二进制（0.1.0–0.3.2 各 `.bak`、arm64 临时二进制、`mirage.bak-*` 等）、旧测试/截图目录、`overlay.yaml.bak-*`、旧日志、临时脚本等；保留当前 `mirage`/`mihomo`、回滚备份 `mirage-0.3.3.bak`、配置/状态/live/last-good、`panel-history`、`panel-profiles`、日志、nginx/TLS、脚本与全部非 git MD。仓库删除 **97 张旧分阶段截图**，替换为当前 19 张 + README；`dist/`、根 `mirage`/`mirage-xray`、`web/dist`、内嵌前端构建资产由 lead 在收尾时清理（不入库）；`web/node_modules` 保留作开发依赖。 |
-| 11 | 发布产物与校验 | ✅ 验证构建 / ⏳ 最终重建 | 2026-12-15 已用 `make release RELVER=0.3.0` 从 `ec5e061` 验证构建成功：产出 `dist/mirage-linux-{amd64,arm64}{,-xray}` 4 个二进制 + `SHA256SUMS`，版本 `0.3.0`（commit `ec5e061`）。**收尾后 `dist/` 等构建产物清理、不入库；待 tag 确认后在最终 tag 提交上重新执行 `make release RELVER=0.3.0` 重建并生成最终 `SHA256SUMS`，本清单不记录最终 tag 提交 hash 与最终产物校验值。** |
-| 12 | tag | ⏳ 待用户确认 | **尚未创建** `v0.3.0` annotated tag；最新 tag 仍为 `v0.2.2`。用户确认后按下方步骤在最终收尾提交上打 tag 并推送；**打 tag 后禁止改写历史**。 |
-| 13 | GitHub Release | ⏳ 待用户确认 | 尚未创建；本机无 `gh`/token，需网页上传最终重建的 4 个二进制 + `SHA256SUMS` 并粘贴发布说明正文。 |
-| 14 | 24h soak | ⏳ 待目标环境 | 未执行；复现：`scripts/perf.sh --connections 5000 --soak 86400`，结果回填 `docs/perf-report.md` 与本清单。当前仅有 2026-12-15 的 5000 连接/10s 数据（connections p50 6.58ms/p95 9.77ms；overview p50 1.45ms/p95 2.29ms；RSS 23.6–25.3MB；goroutine 15；CPU 8.2%）与更早的 300s 级 soak。 |
-| 15 | Debian 12 arm64 真机验收 | ⏳ 待用户 VPS | 未执行；待用户执行 `scripts/e2e-real.sh`（安装/重启/timer/POC-4/POC-5）并回填 design §12.5/§12.7。2026-12-15 本地 `scripts/e2e-real.sh` 为沙箱 **PASS=13 FAIL=0**（合成订阅 + 真实 mihomo v1.19.34，TUN 未启用），**不等同真机验收**。 |
-| 16 | 浏览器 JS 堆@5000 复测 | ⏳ 待目标环境 | 未复测；需目标机 Chrome CDP `Runtime.getHeapUsage`（预算 25MB@500）。此前记录 5k 连接约 5.2MiB（v0.2.0 阶段）；本轮截图采集 24 连接演示数据为 2.4–4.2MiB，不能替代 5000 连接复测。 |
-| 17 | 生产同步恢复与安全残留 | ⏳ 待用户/上游 | ① 同步 69：上游 3x-ui 面板证书过期，需上游续期（或修复 ACME/反代）；Mirage 不跳过校验，续期后下一轮 timer/手动同步自动恢复，无需改 live；当前无自定义 CA 配置项。② 生产初始管理员密码文件仍有效（仓库外，未改），建议用户轮换并删除。③ `/home/Mirage`、`/root` 下非 git 部署 MD 保留未修改（按用户要求），部分 systemd 化后已过时，是否更新由用户决定。 |
+| 1 | 单元/集成测试全绿 | ✅ | 最终树（2026-12-15 13:01）：`make check` 全绿（build/vet/test/gofmt）；`go test -tags xray ./...`、`go test -race ./...` 全绿；`go vet -tags xray ./...`、xray 构建、linux/arm64 交叉构建通过；`gofmt -l` 为空；Go 测试函数 **425**（默认 `-list` 412、`-tags xray` 423）。第二轮新增：subconv 表驱动、config 节点 URI/nodes、app 内联/base64/nodes/失败保 live、profiles 规范化、server 集成、panelcfg TLS/auto_interval、serve TLS、调度器、/ui 重定向等。 |
+| 2 | 前端类型/构建/预算 | ✅ | `make web-check`：JS gzip **80.3KB**（≤120KB）、CSS gzip **13.9KB**（≤15KB）；vitest **7 文件 33 passed**；`tsc --noEmit` 与 Vite 构建通过；Kumo 风格图表/布局改动后真实 Chromium 交互验证（hover 十字线/tooltip、图例隐藏/恢复、Donut 联动、深浅/4 强调色/移动/英文）。 |
+| 3 | 通用订阅/节点格式（D17） | ✅ | `internal/subconv`（Clash YAML 原字节透传；base64/明文 URI/单 URI；ss/vless/vmess/trojan/hysteria2/hy2/tuic/socks5；确定性命名/去重；≤5000/8MiB；错误只含行号/协议/字段名、不回显 URI/UUID/密码/公钥）；`source.url` 节点 URI 与 `source.nodes`；配置期非法 → 65、拉取内容无法规范化 → 69、失败保 live；面板写路径规范化；HTML body-first（`text/html` + base64 真实订阅放行）；`openapi` 与 `sources.example.yaml` 同步。真实样本仅本地/生产验证。 |
+| 4 | 简化部署（D18） | ✅ | 原生 HTTPS（`tls.*`；证书失败 78；TLS1.2+/HTTP2；TLS+auth 强制 `cookie_secure`）；`/ui` 302；内置 `sync.auto_interval`（30m；与手动互斥跳过；不写 actions 审计/不更新 `last_run`）；`mirage-kernel` + `mirage-panel` 两服务模板（`mihomo.service.example` 已删除；sync-only 保留 timer）；一条命令 `install.sh`；`MIRAGE_ROOT` 隔离场景 A/B/B2/B3/D/E/F/G/G2/H 全绿。 |
+| 5 | UI/图表与截图 | ✅ | Kumo Charts 参考落地（语义/分类色、渐变面积、平滑、淡网格、无重轴边框、tooltip、交互图例、阈值线、柱状、Donut、骨架/空态）；9 页 + 登录 + 顶栏对齐/间距；`style.css` 缩减 + `polish.css`；19 张截图重拍（浅色中文 10 含 login、深色 4、移动 3、英文 2；总览 1440×1420、登录 1440×1000、其余桌面 1440×1100、移动 390×844；mock + 合成数据；console 错误/横向溢出 0）；`screenshots/README.md`、`kumo-reference.md` 更新。 |
+| 6 | OpenAPI 契约 | ✅ | `api/openapi.yaml` v0.3.0 全量契约（**56 ops / 50 paths / 69 schemas**）；本轮补充通用格式/规范化描述（`/sub`、profiles 内容/节点导入/备份/远程拉取）；路由以 `internal/panel/server/server.go` 为准。 |
+| 7 | 真实内核 E2E | ✅ | `scripts/e2e-real.sh`（真实订阅 + 真实 mihomo v1.19.34，临时目录，TUN 关闭，不进 CI）：**PASS=13 / FAIL=0**；覆盖 `mihomo -t`、`--no-reload` 首写、controller 就绪、完整同步 reloaded、state ok、幂等 no-op、不可达 69/75 且 live 不变、`--no-reload` 失败保 live、恢复一致、日志无 secret。E2E 适配：geodata 小写规范为 `Country.mmdb`、`mihomo -t -d HOME_DIR`（`52c0fe5`）。 |
+| 8 | 生产迁移与部署验证 | ✅ | 2026-12-15 第二轮已迁移：`/opt/mirage/mirage`（`0.3.4-dev`/`3c439d8`）、`/usr/local/bin/{mirage,mihomo}`、`/etc/mirage`（含 `tls/panel.{crt,key}` 复用旧证书）、`/etc/mihomo`（有效 `Country.mmdb`）、`/var/lib/mirage`；仅 `mirage-kernel` + `mirage-panel` active；`*:8443`（原生 HTTPS）、`127.0.0.1:7891`、`127.0.0.1:9091`；无 nginx/timer/8081/6060；旧 `/home/Mirage` 归档；旧 unit 停用移除（备份 tar 可恢复）；旧初始密码文件已删除。迁移修复：kernel unit `CAP_CHOWN`（`3c439d8`）；幂等重跑 install.sh exit 0（保留 users/配置、重启 active 服务）。 |
+| 9 | 生产真实同步/延迟/代理 | ✅ | 真实订阅 HTTP 200；6 节点（1 SS + 5 VLESS Reality）；首次完整同步 `reloaded`，当前 `last_result=no-op`、`proxy_count=6`、`http_status=200`、`controller=v1.19.34`、`validate_ok=true`、`reload_pending=false`、`last_error` 空；live 与 `last-good` sha 均 `22079a39292ca5e627ba0e2e8e88e4ec92f292880c4558da97caebc14e4265f1`（live 3612 字节）；`/etc/mihomo/config.yaml` 6 proxies、`mihomo -t` 通过、controller `/proxies` 含 6 节点 + 分组 `PROXY`/`自动`；6/6 节点 delay 通过 **102–192ms**（临时沙箱早期 346–1735ms 仅参考）；经 7891 访问 `generate_204` → **204，约 48ms**。 |
+| 10 | 面板 API/鉴权/浏览器验收 | ✅ | `/healthz` 200（`0.3.4-dev`/`3c439d8`）；`/` 200；`/ui` 302 → `/`；未登录 `/api/v1/meta` 401；`POST /api/v1/auth/login`（admin）200；`GET /api/v1/auth/session` 200；无 CSRF `POST /api/v1/sync/run` → 403；带 CSRF → 200（`result.exit_code=0`、no-op、`duration_ms≈901`）；Chromium CDP（生产 HTTPS，自签）登录页 → admin 登录 → 9 tab 全部可切换；无 console error/exception（仅登录前预期 401）；无横向溢出；overview 2 个 uPlot canvas；页面内存约 52MB（非后端 RSS）。 |
+| 11 | 安全审计 | ✅ | 错误/日志/审计/导出脱敏：节点 URI/`source.nodes` 错误只含行号/协议/字段名；测试断言 secret/UUID/公钥不回显；审计不含请求体/凭据/配置正文；导出不含 URL/token/用量；TLS 诊断 URL 脱敏；`panel-users.yaml` 0600、TLS key 0600；生产未启用 pprof；TUN 关闭；真实订阅/节点/口令/哈希/TLS 私钥/真实主机名/IP 未进入仓库、截图或文档示例（全量 grep 自检）；旧初始密码文件已删除。 |
+| 12 | 文档同步 | ✅ | README/AGENTS/CHANGELOG/design（D17/D18、§4.3、§6、§7.2/§7.5/§7.6、§11、§12、§13、§16.20、§17）/plan（§13 第二轮）/ops-runbook/runtime-architecture/panel-ui/panel-parity/perf-report/optimization-roadmap/security-totp/release notes/checklist/历史记录状态标注更新；旧截图路径与旧模板引用清除（仅保留“已删除/替代/历史”语境）；相对链接与代码围栏自检；版本表述统一。 |
+| 13 | 发布产物与校验 | ✅ 验证构建 / ⏳ 最终重建 | 已在最终代码 HEAD `3c439d8` 上验证 `make release RELVER=0.3.0`：产出 `dist/mirage-linux-{amd64,arm64}{,-xray}` 4 个二进制 + `SHA256SUMS`，version `0.3.0`、commit `3c439d8`。**`dist/` 收尾清理、不入库；最终 tag 确认后在最终 tag 提交（docs-only）上重新执行 `make release RELVER=0.3.0` 重建并生成最终 `SHA256SUMS`；本清单不记录最终 tag 提交 hash 与最终产物校验值。** |
+| 14 | tag | ⏳ 待用户确认 | **尚未创建** `v0.3.0` annotated tag；最新 tag 仍为 `v0.2.2`。用户确认后按下方步骤在最终收尾提交上打 tag 并推送；**打 tag 后禁止改写历史**。 |
+| 15 | GitHub Release | ⏳ 待用户确认 | 尚未创建；本机无 `gh`/token，需网页上传最终重建的 4 个二进制 + `SHA256SUMS` 并粘贴发布说明正文。 |
+| 16 | 24h soak | ⏳ 待目标环境 | 未执行；复现：`scripts/perf.sh --connections 5000 --soak 86400`，结果回填 `docs/perf-report.md` 与本清单。当前只有 2026-12-15 第一轮 5000 连接/10s 数据（connections p50 6.58ms/p95 9.77ms；overview p50 1.45ms/p95 2.29ms；RSS 23.6–25.3MB；goroutine 15；CPU 8.2%；第二轮未重跑）与更早的 300s 级 soak。 |
+| 17 | Debian 12 arm64 VPS 真机验收 | ⏳ 待用户 VPS | 未执行；待用户执行安装/重启/内置调度/POC-4 TUN/POC-5 并回填 design §12.5/§12.7。2026-12-15 第二轮本机参考验收（Debian 13 amd64 + 真实 mihomo + 真实订阅 + 标准布局生产，**TUN 关闭**）已完成，**不等同 VPS/TUN 验收**；TUN 真机路径 ⏳。 |
+| 18 | 浏览器 JS 堆@5000 复测 | ⏳ 待目标环境 | 未复测；需目标机 Chrome CDP `Runtime.getHeapUsage`（预算 25MB@500）。第二轮已实测：500 连接 ≈4.8MiB（总览）/≈4.3MiB（连接页，虚拟列表 19 行）、24 连接演示 3.4–4.4MiB；历史 5.2MiB@5000（2026-12-14）仅参考，不能替代 @5000。 |
+| 19 | 归档/遗留处置 | ✅ 部分 / ⏳ 用户决定 | 旧 `/home/Mirage` 停用归档（旧二进制/配置/证书/nginx/非 git MD 保留未删；旧 unit 在备份 tar）；迁移前备份 `/root/mirage-prod-backup-20261215.tar.gz`（0600）；**旧初始密码文件已删除**；旧 `/home/Mirage` 与 `/root` 非 git 文档、备份 tar 的保留/清理由用户决定。新布局自身二进制回滚备份需升级前自留（脚本不自动保留）；回滚演练待用户确认。 |
+| 20 | 升级/回滚演练与备份 | ✅ 历史演练 / ⏳ 新布局 | 2026-12-14 旧布局完成 0.3.2-dev（`e7b5a66`）↔ 0.3.3-dev（`c5fe4bb`）二进制回滚+再升级；2026-12-15 第二轮迁移后保留旧布局归档 + 迁移前备份 tar + 旧回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`；新布局未再次演练回滚（如需由用户确认，步骤见 ops-runbook §4.3）。 |
 
 ## 发布步骤（用户确认后执行；当前尚未执行）
 
 ```bash
-# 1) 确认 HEAD、工作树与 CI（最终收尾提交；docs-only，不改代码/二进制）
-git status --short && git log --oneline -5
+# 1) 确认 HEAD、工作树与 CI（最终收尾提交：docs-only，不改代码/二进制）
+git status --short && git log --oneline -6
 
 # 2) 在最终 tag 提交上重新构建发布产物（自动先 web-build）
 make release RELVER=0.3.0
 ls -l dist/ && cat dist/SHA256SUMS
 
 # 3) 打 annotated tag 并推送（仅用户确认后执行）
-git tag -a v0.3.0 -m "Mirage v0.3.0：统一项目（同步器 + 面板）P9–P14 + O1–O5 发布候选收尾"
+git tag -a v0.3.0 -m "Mirage v0.3.0：统一项目（同步器 + 面板）P9–P14 + O1–O5 + 2026-12-15 第二轮"
 git push origin v0.3.0
 
 # 4) GitHub Release（网页）：粘贴 docs/release-notes-v0.3.0.md 正文，
 #    上传 dist/ 的 mirage-linux-amd64、mirage-linux-amd64-xray、mirage-linux-arm64、
 #    mirage-linux-arm64-xray 与 SHA256SUMS
 
-# 5) 发布后回填：24h soak、Debian 12 arm64 真机验收、浏览器堆@5000 复测；
+# 5) 发布后回填：24h soak、Debian 12 arm64 VPS 真机验收、浏览器堆@5000 复测；
 #    如需记录最终产物 SHA256SUMS，补充到 GitHub Release 与发布后说明
 ```
 
-- 发布前确认 `make check`、`go test -tags xray ./...`、`go test -race ./...`、`cd web && npm test`、`make web-check` 均通过（CI + 收尾已验证）。
-- 最终构建不要在 `ec5e061` 上直接打 tag：收尾 docs 提交后，最终 tag 提交应包含当前文档与截图；在该提交上重建产物并生成最终 `SHA256SUMS`。
+- 发布前确认 `make check`、`go test -tags xray ./...`、`go test -race ./...`、`cd web && npm test`、`make web-check` 均通过（最终树已验证；文档提交后如仅 docs 变更无需重跑，但须确认 HEAD 干净）。
+- 最终构建不要在 `3c439d8` 上直接打 tag：收尾 docs 提交后，最终 tag 提交应包含当前文档与截图；在该提交上重建产物并生成最终 `SHA256SUMS`。
 - 若用户决定不发布 `v0.3.0`：保持最新 tag `v0.2.2` 与候选文档状态，不创建 tag/Release，不回写「已发布」。
 
 ## 回滚方案
 
-- **二进制**：`install -o www -g www -m 0755 /home/Mirage/bin/mirage-0.3.3.bak /home/Mirage/bin/mirage && systemctl restart mirage-panel`，`/healthz` 校验版本回到 `0.3.3-dev` / `c5fe4bb`；生产还检查 8443 UI、登录与四服务 active；不要用 `cp` 覆盖运行中的二进制（ETXTBSY）。标准布局把路径换成 `/opt/mirage/mirage` 并重启 `mirage-panel`。
-- **配置**：`mirage rollback --dir /etc/mirage`（标准布局）或生产带 `--dir/--config/--state-dir/--mihomo` 参数；面板「配置 → 恢复」；订阅档案：设置页导入备份。
-- **兼容性**：无 schema 迁移，降级无需额外步骤；面板重启约 1 秒，内核与同步不受影响。
+- **标准布局二进制**：用升级前自留副本原子替换 `/opt/mirage/mirage` 后 `systemctl restart mirage-kernel mirage-panel`，以 `/healthz` 版本/commit、服务、代理与 9 tab 验证；不要用 `cp` 覆盖运行中的二进制（ETXTBSY）。详见 [ops-runbook.md §4.3 A](ops-runbook.md#43-回滚)。
+- **配置**：恢复 `panel.yaml.pre-upgrade-*`/备份；`mirage rollback --dir /etc/mirage --config /etc/mihomo/config.yaml --state-dir /var/lib/mirage --mihomo /usr/local/bin/mihomo` 或面板「配置 → 恢复」；订阅档案：设置页导入备份。
+- **回滚到旧 `/home/Mirage` 布局（历史路径）**：停用新两服务 → 从迁移前备份 `/root/mirage-prod-backup-20261215.tar.gz` 解包旧 units/配置/live/nginx/TLS → `systemctl daemon-reload` → 启用旧 `mirage-kernel`/`mirage-panel`/`mirage-sync.timer`/`mirage-dashboard`；旧 `/home/Mirage/bin`、`state/`、`panel-history/`、`panel-profiles/` 保留在归档中（备份 tar 不含这些目录）。完整命令与注意点见 [ops-runbook.md §4.3 B](ops-runbook.md#43-回滚)。
+- **兼容性**：无 schema 迁移，降级无需额外步骤；面板重启约 1 秒，内核与同步不受影响；回滚后旧布局由 nginx 接管 8443。
 - **详细步骤**：见 [ops-runbook.md](ops-runbook.md) §升级与回滚、[release-notes-v0.3.0.md](release-notes-v0.3.0.md#回滚)。
-- 回滚后如需再升级，按发布说明中的升级步骤执行并校验 `/healthz`；2026-12-14 已在生产验证回滚→再升级路径，2026-12-15 回滚备份已就绪。
+- 回滚后如需再升级，按发布说明标准布局步骤执行并校验 `/healthz`；2026-12-14 演练记录为旧布局历史；2026-12-15 第二轮迁移后未再次演练（待用户确认）。
