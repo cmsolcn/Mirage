@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# Mirage 安装脚本（幂等）— 简化部署：mirage-kernel + mirage-panel 两个 systemd 服务。
-# 原生 HTTPS（无需 nginx）、内置定时同步（无需 sync timer）；sync-only 旧路径仍保留 timer。
-# 运行 sudo scripts/install.sh --help 查看完整用法与示例。
+# Mirage 安装脚本（幂等）— 一条命令安装 / 一条命令卸载。
+# 推荐：sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<password>']
+#       （默认完成面板标准布局：mirage-kernel + mirage-panel、原生 HTTPS 自签、0.0.0.0:8443、内置 30m 同步、--no-tun；
+#         自动定位/构建 mirage、自动发现/下载 mihomo v1.19.34 与 geodata）
+# 卸载：sudo ./scripts/install.sh --uninstall [--keep-data] [--purge-legacy]
+#       默认彻底清理安装器资产；--keep-data 保留配置/状态/mihomo；--purge-legacy 才删除旧 /home/Mirage 归档；
+#       默认永不触碰 /home/Mirage 与 /root 备份（输出会提示如何清理旧归档）
+# sync-only 旧路径仍保留：--sync-only 或旧写法 --init --url ...（无 --panel）。
+# 运行 sudo ./scripts/install.sh --help 查看完整用法与示例。
 #
 # 目录约定（标准布局，见 docs/design.md $6.1）：
 #   /opt/mirage（二进制） /etc/mirage（输入配置/panel.yaml/TLS） /etc/mihomo（live 配置与 geodata）
@@ -14,8 +20,18 @@ umask 022
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_DIR="${DEPLOY_DIR:-$(dirname "$SCRIPT_DIR")/deploy}"
 # MIRAGE_ROOT 仅用于隔离测试/打包：把所有系统路径前缀到该目录；生产留空即标准路径。
-ROOT="${MIRAGE_ROOT:-}"
-if [[ -n "$ROOT" ]]; then ROOT="${ROOT%/}"; fi
+RAW_ROOT="${MIRAGE_ROOT:-}"
+if [[ -n "$RAW_ROOT" ]]; then
+	case "$RAW_ROOT" in
+	/*) ;;
+	*) echo "错误：MIRAGE_ROOT 必须是绝对路径（隔离测试目录）：$RAW_ROOT" >&2; exit 64 ;;
+	esac
+	if [[ "$RAW_ROOT" == "/" || "${RAW_ROOT%/}" == "" ]]; then
+		echo "错误：MIRAGE_ROOT 不能为 /（隔离测试请指向临时目录，勿指向宿主机根）" >&2
+		exit 64
+	fi
+fi
+ROOT="${RAW_ROOT%/}"
 
 LOGICAL_MIRAGE_HOME=/opt/mirage
 LOGICAL_BIN_DIR=/usr/local/bin
@@ -36,16 +52,33 @@ USERS_FILE="${CONF_DIR}/panel-users.yaml"
 TLS_DIR="${CONF_DIR}/tls"
 TLS_CERT_DEST="${TLS_DIR}/panel.crt"
 TLS_KEY_DEST="${TLS_DIR}/panel.key"
+# 旧布局归档路径（只读发现来源；卸载时永远不删除 /home/Mirage）。
+LEGACY_MIHOMO="${ROOT}/home/Mirage/bin/mihomo"
+LEGACY_GEODATA_UP="${ROOT}/home/Mirage/mihomo/Country.mmdb"
+LEGACY_GEODATA_LOW="${ROOT}/home/Mirage/mihomo/country.mmdb"
 SYSTEMCTL="${SYSTEMCTL:-systemctl}"
 CURL="${CURL:-curl}"
 HEALTH_TIMEOUT="${MIRAGE_HEALTH_TIMEOUT:-20}"
 STATE_WAIT="${MIRAGE_STATE_WAIT:-15}"
+
+# ---- 自动下载/发现配置（固定 mihomo v1.19.34；SHA256 来自 GitHub Release API digest 字段）----
+MIHOMO_VERSION="v1.19.34"
+MIHOMO_VERSION_NUM="1.19.34"
+MIHOMO_BASE_URL="${MIRAGE_MIHOMO_BASE_URL:-https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34}"
+MIHOMO_URL_OVERRIDE="${MIRAGE_MIHOMO_URL:-}"
+MIHOMO_SHA256_OVERRIDE="${MIRAGE_MIHOMO_SHA256:-}"
+# 官方资产：mihomo-linux-amd64-v1.19.34.gz / mihomo-linux-arm64-v1.19.34.gz（GitHub API digest）
+MIHOMO_SHA256_AMD64="223fab877e5795ce780ba39902e5f0b1113c1256ae244a7160f1165e017e9ccc"
+MIHOMO_SHA256_ARM64="daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f"
+GEODATA_URL="${MIRAGE_GEODATA_URL:-https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb}"
+GEODATA_SHA256_OVERRIDE="${MIRAGE_GEODATA_SHA256:-}"
+GEODATA_SHA256SUM_URL="${MIRAGE_GEODATA_SHA256SUM_URL:-${GEODATA_URL}.sha256sum}"
 TMP_FILES=()
 
 cleanup() {
 	local f
 	for f in "${TMP_FILES[@]+"${TMP_FILES[@]}"}"; do
-		if [[ -n "$f" ]]; then rm -f "$f"; fi
+		if [[ -n "$f" ]]; then rm -rf -- "$f"; fi
 	done
 }
 trap cleanup EXIT
@@ -62,73 +95,130 @@ die_usage() {
 warn() { echo "提示：$*" >&2; }
 info() { echo "==> $*"; }
 
+# sysctl 是 systemctl 的安全包装：MIRAGE_ROOT 隔离测试下若解析到宿主机真实 systemctl，
+# 直接拒绝调用（返回失败），避免隔离测试误操作宿主 systemd；测试请提供 PATH stub systemctl。
+SYSTEMCTL_SKIP=0
+if [[ -n "$ROOT" ]]; then
+	_sc_resolved="$(command -v "$SYSTEMCTL" 2>/dev/null || true)"
+	case "$_sc_resolved" in
+	/usr/bin/systemctl | /bin/systemctl) SYSTEMCTL_SKIP=1 ;;
+	esac
+fi
+SYSTEMCTL_WARNED=0
+sysctl() {
+	if [[ $SYSTEMCTL_SKIP -eq 1 ]]; then
+		if [[ $SYSTEMCTL_WARNED -eq 0 ]]; then
+			SYSTEMCTL_WARNED=1
+			echo "提示：MIRAGE_ROOT 隔离模式下检测到宿主机真实 systemctl（$SYSTEMCTL），已跳过全部 systemd 操作；测试请用 PATH stub systemctl" >&2
+		fi
+		return 1
+	fi
+	"$SYSTEMCTL" "$@"
+}
+
 usage() {
 	cat <<'USAGE'
-Mirage 安装脚本（幂等）— 简化部署：mirage-kernel + mirage-panel 两个 systemd 服务，
-原生 HTTPS（无需 nginx）、内置定时同步（无需 sync timer）；sync-only 旧路径仍保留 timer。
+Mirage 安装脚本（幂等）— 一条命令安装 / 一条命令卸载。
+标准布局：/opt/mirage、/etc/mirage、/etc/mihomo、/var/lib/mirage；两个常驻服务 mirage-kernel + mirage-panel。
 
-用法：
-  # 一条命令部署面板（自签证书）：
-  sudo scripts/install.sh --panel --enable --init --url '<订阅URL或节点URI>' \
+用法（推荐）：
+  # 一条命令安装面板（自动完成：--panel --enable --init --tls 自签 --no-tun、0.0.0.0:8443、内置 30m 同步）：
+  sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<password>']
+
+    · 自动定位 mirage 二进制：BIN / ./mirage / 仓库根 mirage；缺失时在仓库内自动 make build（无 make 则 go build；
+      --no-build 跳过自动构建并报错）。
+    · 自动发现 mihomo v1.19.34：--mihomo-bin > /usr/local/bin/mihomo > /home/Mirage/bin/mihomo；
+      否则下载官方 linux-amd64/arm64 资产并校验 SHA256、gzip 完整性、mihomo -v 版本。
+    · 自动发现 geodata：--geodata > /etc/mihomo/Country.mmdb > /home/Mirage/mihomo/Country.mmdb；
+      否则下载 MetaCubeX/meta-rules-dat 的 country.mmdb 并校验大小/MMDB 结构/SHA256 sidecar。
+    · 管理员密码未传且无 panel-users.yaml 时随机生成并仅打印一次；已有配置/证书/用户文件不覆盖（见下）。
+    · 一条命令默认关闭 TUN（--no-tun，D18）；需要 TUN 加 --with-tun。
+
+  # 一条命令彻底卸载（默认删除安装器管理的全部资产；--keep-data 保留配置/状态/mihomo；
+  # --purge-legacy 额外删除旧布局归档 /home/Mirage）：
+  sudo ./scripts/install.sh --uninstall [--keep-data] [--purge-legacy]
+
+    · 默认清理：停用/禁用/reset-failed 并删除 mirage-kernel/panel/sync/dashboard units、
+      /opt/mirage（含备份二进制）、/etc/mirage（配置/TLS/users）、/var/lib/mirage（state/历史/档案）、
+      /etc/mihomo（live/geodata/cache）、/usr/local/bin/mihomo、/usr/local/bin/mirage 软链。
+    · --keep-data：保留 /etc/mirage、/var/lib/mirage、/etc/mihomo 与 /usr/local/bin/mihomo；仍删除程序/units/软链。
+    · --purge-legacy：额外删除旧布局归档 /home/Mirage（MIRAGE_ROOT 隔离时只删其 root 内路径）；
+      不删除 nginx 系统配置（如 /etc/nginx）与 /root 备份。
+    · 默认不触碰 /home/Mirage 旧布局归档与 /root 下备份文件（如 /root/mirage-prod-backup-*.tar.gz）；
+      输出会提示「如需清理旧归档：--purge-legacy 或手动 rm -rf /home/Mirage」。
+
+兼容用法（旧完整旗标仍可用）：
+  # 显式面板模式：
+  sudo ./scripts/install.sh --panel --enable --init --url '<订阅URL或节点URI>' \
     --mihomo-bin /path/to/mihomo [--geodata /path/to/Country.mmdb] \
-    --listen 0.0.0.0:8443 --tls [--tls-san 'mirage.example.com,192.0.2.10'] \
-    --admin-password '<password>' [--auto-interval 30m] [--no-tun] [--no-kernel]
-
+    --listen 0.0.0.0:8443 --tls [--tls-san 'host,192.0.2.10'] \
+    --admin-password '<password>' [--auto-interval 30m] [--no-tun|--with-tun] [--no-kernel]
   # 复用已有证书（不重新生成；证书复制到 /etc/mirage/tls/panel.crt|key）：
-  sudo scripts/install.sh --panel --enable --init --url '<订阅URL或节点URI>' \
+  sudo ./scripts/install.sh --panel --enable --init --url '<订阅URL或节点URI>' \
     --mihomo-bin /path/to/mihomo --listen 0.0.0.0:8443 \
     --tls-cert /path/to/panel.crt --tls-key /path/to/panel.key --admin-password '<password>'
-
-  # 只装同步器（旧路径；仍安装并启用 mirage-sync.timer）：
-  sudo scripts/install.sh --init --url '<订阅URL>' --enable [--mihomo-bin /path/to/mihomo]
-
-  # 卸载（停止/禁用并删除 mirage-kernel/mirage-panel/mirage-sync units；保留配置/状态/mihomo）：
-  sudo scripts/install.sh --uninstall
+  # 仅同步器（旧路径；安装并启用 mirage-sync.timer；不安装面板/内核）：
+  sudo ./scripts/install.sh --sync-only --url '<订阅URL>' --enable
+  sudo ./scripts/install.sh --init --url '<订阅URL>' --enable      # 旧写法等价（--init 且未 --panel → sync-only）
 
 面板模式选项：
-  --panel                     安装面板部署：mirage-panel.service（默认同时安装 mirage-kernel.service）
+  --panel                     显式面板模式（兼容旧旗标；不自动启用一条命令的默认项）
   --enable                    安装后 systemctl enable --now mirage-kernel.service mirage-panel.service
-                              （面板模式不安装/启用 sync timer，并会停用移除旧的 mirage-sync.timer）
-  --init                      执行 mirage init 生成 /etc/mirage/{sources,overlay,patches}.yaml；
-                              --init 之后的未知参数透传给 mirage init（如 --panel-url/--sub-id/--force）
-  --url <url|uri>             订阅 URL 或节点 URI（等价于 mirage init --url；会自动启用 --init）
-  --mihomo-bin <path>         安装 mihomo 到 /usr/local/bin/mihomo（未指定时复用已有；内核 unit 需要）
-  --geodata <path>            复制 geodata 文件（如 Country.mmdb）到 /etc/mihomo/；缺失只警告
+                              （面板模式不安装/启用 sync timer，并停用移除旧 mirage-sync.timer 与 mirage-dashboard.service）
+  --init                      执行 mirage init；--init 之后的未知参数透传给 mirage init（如 --panel-url/--sub-id/--force）
+  --url <url|uri>             订阅 URL 或节点 URI；未显式 --init/--panel 时触发“一条命令”默认面板安装
+  --sync-only                 强制 sync-only（仅同步器 + timer；与 --panel 互斥；等价旧 --init --url 不带 --panel）
+  --mihomo-bin <path>         显式使用/复制 mihomo 到 /usr/local/bin/mihomo（优先于自动发现/下载）
+  --geodata <path>            显式复制 geodata（如 Country.mmdb）到 /etc/mihomo/（优先于自动发现/下载；缺失只警告）
   --listen <addr>             面板监听地址；默认：启用 TLS → 0.0.0.0:8443，否则 127.0.0.1:8081
-  --tls                       生成自签 10 年证书到 /etc/mirage/tls/panel.crt|key；
-                              已有 panel.crt+panel.key 时复用、不重新生成
+  --tls                       生成自签 10 年证书到 /etc/mirage/tls/panel.crt|key；已有证书时复用、不重新生成
   --tls-cert <file>           使用已有证书（与 --tls-key 成对；复制到 /etc/mirage/tls/panel.crt）
   --tls-key <file>            使用已有私钥（0600 复制到 /etc/mirage/tls/panel.key）
   --tls-san <list>            自签证书附加 SAN（逗号分隔；IPv4/IPv6 自动写为 IP:，其余为 DNS:）
+  --no-tls                    一条命令模式下不自动启用 TLS（仅 loopback 可用；与 --tls/--tls-cert/--tls-key 互斥）
   --admin-password <pw>       设置 admin 密码；哈希经 stdin 交给 mirage serve --hash-password（不出现于进程参数）
   --auto-interval <dur>       内置定时同步间隔，默认 30m；0 表示关闭（不推荐）
   --mixed-port <port>         改写 overlay.yaml 的 mixed-port（默认 7890；已有 overlay 且未显式传时保持原值）
   --controller-port <port>    改写 overlay.yaml 的 external-controller 为 127.0.0.1:<port>（默认 9090；同上）
-  --no-tun                    关闭 overlay.yaml 的 tun.enable
+  --no-tun / --with-tun       关闭 / 开启 overlay.yaml 的 tun.enable（一条命令默认 --no-tun；--with-tun 可覆盖）
   --no-auth                   关闭面板鉴权（仅允许 loopback 监听；与 --admin-password 互斥）
-  --no-kernel                 不安装/启用 mirage-kernel.service（内核由外部管理；--mihomo-bin 仍会复制）
+  --no-kernel                 不安装/启用 mirage-kernel.service（内核由外部管理；--mihomo-bin 仍会复制；
+                              一条命令仍会发现/下载 mihomo 供 sync 校验，可加 --no-download 禁止下载）
+  --no-build                  找不到 mirage 二进制时不自动构建，直接报错
+  --no-download               一条命令模式不自动下载 mihomo/geodata（仅本地发现/显式路径）
 
 通用选项：
-  --xray                      使用 Xray 能力变体二进制（默认 scripts/../mirage-xray；面板配置仍按 mihomo 内核生成）
-  --uninstall                 停止/禁用并删除 mirage-kernel/mirage-panel/mirage-sync units；保留 /etc/mirage、/var/lib/mirage、/etc/mihomo 与 mihomo
+  --xray                      使用 Xray 能力变体二进制（自动构建时 make build-xray）
+  --uninstall                 彻底卸载（见上）；配合 --keep-data 保留配置/状态/mihomo；配合 --purge-legacy 删除旧 /home/Mirage 归档
+  --keep-data                 仅与 --uninstall 连用：保留 /etc/mirage、/var/lib/mirage、/etc/mihomo、/usr/local/bin/mihomo
+  --purge-legacy              仅与 --uninstall 连用：额外删除旧布局归档 /home/Mirage（不删 nginx 系统配置与 /root 备份）
   -h, --help                  显示本帮助
-  BIN=<path>                  指定 mirage 二进制（默认 ./mirage）
-  MIRAGE_ROOT=<dir>           仅测试用：所有系统路径前缀到该目录（默认空 = 生产标准路径）
+  BIN=<path>                  指定 mirage 二进制（默认 ./mirage，其次仓库根 mirage；缺失时自动构建）
+  MIRAGE_ROOT=<dir>           仅测试用：所有系统路径前缀到该目录（必须绝对路径且非 /；自动发现也限定在该目录内）
   MIRAGE_HEALTH_TIMEOUT=<s>   等待 /healthz 的秒数（默认 20）
   MIRAGE_STATE_WAIT=<s>       面板模式等待 state.json 的秒数（默认 15；0 跳过）
+  MIRAGE_MIHOMO_URL / MIRAGE_MIHOMO_SHA256     覆盖 mihomo 下载地址/期望 SHA256（镜像或测试；默认官方 v1.19.34）
+  MIRAGE_GEODATA_URL / MIRAGE_GEODATA_SHA256   覆盖 geodata 下载地址/期望 SHA256（默认 MetaCubeX/meta-rules-dat latest）
+  MIRAGE_GEODATA_SHA256SUM_URL                 覆盖 geodata 的 .sha256sum sidecar 地址
 
 行为说明：
+  - 一条命令模式仅在“给了 --url 且未显式 --panel/--init/--sync-only”时触发；显式 --panel 保持旧行为
+    （不自动 enable / 不自动 TLS / 不自动下载），显式 --init（无 --panel）保持 sync-only 旧路径。
   - 面板部署从 overlay.yaml 读取 external-controller 与 secret 生成 /etc/mirage/panel.yaml
     （core.controller、config live/binary/workdir/history、auth、sync state_dir/run_command/auto_interval、tls）。
     每次运行按当前 overlay 与参数重建；内容变化前把旧 panel.yaml 备份为 panel.yaml.bak-<时间>。
   - 已有 sources.yaml/overlay.yaml 时跳过 --init（保留现有配置；显式 --init 后带 --force 才重建）。
   - 已有 panel-users.yaml 且未传 --admin-password 时保留；显式传 --admin-password 会重写为 admin 单用户
     （旧文件先备份为 panel-users.yaml.bak-<时间>）。
-  - 未提供 --admin-password 且无 panel-users.yaml 时生成随机强密码，仅在安装输出中打印一次。
-  - --tls 与 --tls-cert/--tls-key 互斥；非 loopback 监听必须启用原生 HTTPS；--no-auth 仅允许 loopback。
+  - 已有 panel.crt+panel.key 时 --tls 复用、不重新生成；--tls 与 --tls-cert/--tls-key 互斥。
+  - 非 loopback 监听必须启用原生 HTTPS；--no-auth 仅允许 loopback；tls + auth 强制 cookie_secure=true。
   - 面板模式会移除旧的 mirage-sync.service/.timer（改由内置定时同步替代）与旧 mirage-dashboard.service
     （nginx 反代；改由原生 HTTPS 替代）；原已 active 的 mirage-kernel/mirage-panel 会被重启以应用新 unit/配置。
-  - --uninstall 保留 /etc/mirage、/var/lib/mirage、/etc/mihomo 与 mihomo 二进制。
+  - 一条命令自动下载源固定：mihomo v1.19.34（GitHub MetaCubeX/mihomo release，amd64/arm64 官方资产，SHA256 内嵌）；
+    geodata（MetaCubeX/meta-rules-dat latest/country.mmdb，SHA256 sidecar + MMDB 校验）。下载失败时 mihomo 为致命错误
+    （用 --mihomo-bin 可离线安装）；geodata 失败为警告（可 --geodata 指定本地文件）。
+  - --uninstall 默认彻底清理（见上）；--keep-data 保留配置/状态/mihomo；默认不触碰 /home/Mirage 旧归档与 /root 备份，
+    仅显式 --purge-legacy 才删除 /home/Mirage（不删 nginx 系统配置与 /root 备份）。
 USAGE
 }
 
@@ -148,10 +238,15 @@ if [[ ${#NORMALIZED[@]} -gt 0 ]]; then set -- "${NORMALIZED[@]}"; fi
 
 # ---------- 默认值与参数解析 ----------
 BIN_DEFAULT="$(pwd)/mirage"
+BIN_ENV_SET=0
+if [[ -n "${BIN:-}" ]]; then BIN_ENV_SET=1; fi
 BIN="${BIN:-$BIN_DEFAULT}"
 DO_INIT=0
 DO_ENABLE=0
 DO_PANEL=0
+PANEL_EXPLICIT=0
+INIT_EXPLICIT=0
+SYNC_ONLY=0
 DO_XRAY=0
 UNINSTALL=0
 SEEN_INIT=0
@@ -161,6 +256,7 @@ GEODATA=""
 LISTEN=""
 LISTEN_SET=0
 DO_TLS=0
+DO_NO_TLS=0
 TLS_CERT=""
 TLS_KEY=""
 TLS_CERT_SET=0
@@ -170,8 +266,13 @@ TLS_SAN_SET=0
 ADMIN_PASSWORD=""
 ADMIN_PASSWORD_SET=0
 DO_NO_TUN=0
+DO_WITH_TUN=0
 DO_NO_AUTH=0
 DO_NO_KERNEL=0
+NO_BUILD=0
+NO_DOWNLOAD=0
+KEEP_DATA=0
+PURGE_LEGACY=0
 AUTO_INTERVAL="30m"
 AUTO_INTERVAL_SET=0
 MIXED_PORT="7890"
@@ -184,6 +285,7 @@ while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--panel)
 		DO_PANEL=1
+		PANEL_EXPLICIT=1
 		shift
 		;;
 	--enable)
@@ -193,6 +295,11 @@ while [[ $# -gt 0 ]]; do
 	--init)
 		DO_INIT=1
 		SEEN_INIT=1
+		INIT_EXPLICIT=1
+		shift
+		;;
+	--sync-only | --no-panel)
+		SYNC_ONLY=1
 		shift
 		;;
 	--xray)
@@ -203,8 +310,20 @@ while [[ $# -gt 0 ]]; do
 		UNINSTALL=1
 		shift
 		;;
+	--keep-data)
+		KEEP_DATA=1
+		shift
+		;;
+	--purge-legacy)
+		PURGE_LEGACY=1
+		shift
+		;;
 	--no-tun)
 		DO_NO_TUN=1
+		shift
+		;;
+	--with-tun | --tun)
+		DO_WITH_TUN=1
 		shift
 		;;
 	--no-auth)
@@ -215,8 +334,20 @@ while [[ $# -gt 0 ]]; do
 		DO_NO_KERNEL=1
 		shift
 		;;
+	--no-build)
+		NO_BUILD=1
+		shift
+		;;
+	--no-download)
+		NO_DOWNLOAD=1
+		shift
+		;;
 	--tls)
 		DO_TLS=1
+		shift
+		;;
+	--no-tls)
+		DO_NO_TLS=1
 		shift
 		;;
 	--url)
@@ -299,9 +430,38 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-# --xray 默认取 ./mirage-xray
-if [[ $DO_XRAY -eq 1 && "$BIN" == "$BIN_DEFAULT" ]]; then
+# --xray 默认取 ./mirage-xray（仅在未显式设置 BIN 时；真正的定位/自动构建见 resolve_mirage_binary）
+if [[ $DO_XRAY -eq 1 && $BIN_ENV_SET -eq 0 ]]; then
 	BIN="$(pwd)/mirage-xray"
+fi
+
+# ---------- 模式判定：一条命令 vs 显式兼容 ----------
+# 一条命令仅在“给了 --url 且未显式 --panel/--init/--sync-only”时触发；显式 --panel 保持旧行为；
+# 显式 --init（无 --panel）保持 sync-only 旧路径。
+ONE_COMMAND=0
+AUTO_DOWNLOAD=0
+if [[ $UNINSTALL -eq 1 ]]; then
+	: # 卸载不切换安装模式；忽略安装类旗标
+elif [[ $SYNC_ONLY -eq 1 && $PANEL_EXPLICIT -eq 1 ]]; then
+	die_usage "--sync-only 与 --panel 不能同时使用"
+elif [[ $SYNC_ONLY -eq 1 ]]; then
+	DO_PANEL=0
+elif [[ $DO_PANEL -eq 0 && $INIT_EXPLICIT -eq 0 && -n "$URL" ]]; then
+	ONE_COMMAND=1
+	DO_PANEL=1
+	DO_ENABLE=1
+	DO_INIT=1
+	if [[ $DO_NO_TLS -eq 0 && $DO_TLS -eq 0 && $TLS_CERT_SET -eq 0 && $TLS_KEY_SET -eq 0 ]]; then DO_TLS=1; fi
+	if [[ $DO_NO_TUN -eq 0 && $DO_WITH_TUN -eq 0 ]]; then DO_NO_TUN=1; fi
+fi
+if [[ $ONE_COMMAND -eq 1 && $NO_DOWNLOAD -eq 0 ]]; then AUTO_DOWNLOAD=1; fi
+if [[ $KEEP_DATA -eq 1 && $UNINSTALL -ne 1 ]]; then die_usage "--keep-data 仅能与 --uninstall 一起使用"; fi
+if [[ $PURGE_LEGACY -eq 1 && $UNINSTALL -ne 1 ]]; then die_usage "--purge-legacy 仅能与 --uninstall 一起使用"; fi
+if [[ $DO_NO_TLS -eq 1 && ( $DO_TLS -eq 1 || $TLS_CERT_SET -eq 1 || $TLS_KEY_SET -eq 1 ) ]]; then
+	die_usage "--no-tls 与 --tls / --tls-cert / --tls-key 不能同时使用"
+fi
+if [[ $DO_NO_TUN -eq 1 && $DO_WITH_TUN -eq 1 ]]; then
+	die_usage "--no-tun 与 --with-tun 不能同时使用"
 fi
 
 # ---------- 参数校验（在 root 检查前给出用法错误） ----------
@@ -342,6 +502,7 @@ parse_listen() {
 if [[ $DO_PANEL -ne 1 ]]; then
 	[[ $LISTEN_SET -eq 0 ]] || die_usage "--listen 仅用于 --panel 模式"
 	[[ $DO_TLS -eq 0 && $TLS_CERT_SET -eq 0 && $TLS_KEY_SET -eq 0 ]] || die_usage "--tls / --tls-cert / --tls-key 仅用于 --panel 模式"
+	[[ $DO_NO_TLS -eq 0 ]] || die_usage "--no-tls 仅用于 --panel 模式"
 	[[ $TLS_SAN_SET -eq 0 ]] || die_usage "--tls-san 仅用于 --panel 模式"
 	[[ $ADMIN_PASSWORD_SET -eq 0 ]] || die_usage "--admin-password 仅用于 --panel 模式"
 	[[ $DO_NO_AUTH -eq 0 ]] || die_usage "--no-auth 仅用于 --panel 模式"
@@ -411,26 +572,65 @@ if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
 	die "需要 root 权限运行（sudo $0 ...）"
 fi
 
-# ---------- 卸载 ----------
+# ---------- 卸载（一条命令彻底清理；--keep-data 保留配置/状态/mihomo） ----------
 if [[ $UNINSTALL -eq 1 ]]; then
-	for unit in mirage-panel.service mirage-kernel.service mirage-sync.timer mirage-sync.service; do
-		"$SYSTEMCTL" disable --now "$unit" >/dev/null 2>&1 || true
-		"$SYSTEMCTL" stop "$unit" >/dev/null 2>&1 || true
+	UNINSTALL_UNITS=(mirage-panel.service mirage-kernel.service mirage-sync.timer mirage-sync.service mirage-dashboard.service)
+	UNINSTALL_UNIT_FILES=(mirage-kernel.service mirage-panel.service mirage-sync.service mirage-sync.timer mirage-dashboard.service)
+	UNINSTALL_WANTS=(
+		multi-user.target.wants/mirage-kernel.service
+		multi-user.target.wants/mirage-panel.service
+		multi-user.target.wants/mirage-sync.service
+		multi-user.target.wants/mirage-dashboard.service
+		timers.target.wants/mirage-sync.timer
+	)
+	for unit in "${UNINSTALL_UNITS[@]}"; do
+		sysctl disable --now "$unit" >/dev/null 2>&1 || true
+		sysctl stop "$unit" >/dev/null 2>&1 || true
+		sysctl reset-failed "$unit" >/dev/null 2>&1 || true
 	done
-	rm -f "$UNIT_DIR/mirage-panel.service" "$UNIT_DIR/mirage-kernel.service" "$UNIT_DIR/mirage-sync.service" "$UNIT_DIR/mirage-sync.timer"
-	"$SYSTEMCTL" daemon-reload >/dev/null 2>&1 || true
-	if [[ -L "$BIN_DIR/mirage" && "$(readlink "$BIN_DIR/mirage")" == "$MIRAGE_HOME/mirage" ]]; then
+	for uf in "${UNINSTALL_UNIT_FILES[@]}"; do rm -f "$UNIT_DIR/$uf"; done
+	for w in "${UNINSTALL_WANTS[@]}"; do rm -f "$UNIT_DIR/$w"; done
+	sysctl daemon-reload >/dev/null 2>&1 || true
+	for unit in "${UNINSTALL_UNITS[@]}"; do sysctl reset-failed "$unit" >/dev/null 2>&1 || true; done
+
+	# /usr/local/bin/mirage：删除安装器创建的软链；非软链（用户手工放置）保留并提示。
+	if [[ -L "$BIN_DIR/mirage" ]]; then
 		rm -f "$BIN_DIR/mirage"
+	elif [[ -e "$BIN_DIR/mirage" ]]; then
+		warn "$LOGICAL_BIN_DIR/mirage 不是软链（可能是用户手工安装），已保留；如需删除请手工处理"
 	fi
 	rm -rf "$MIRAGE_HOME"
-	echo "已卸载 mirage-panel / mirage-kernel / mirage-sync units 与 $LOGICAL_MIRAGE_HOME（含 $LOGICAL_BIN_DIR/mirage 软链）。"
-	echo "已保留 $LOGICAL_CONF_DIR（含 TLS 与 panel-users）、$LOGICAL_STATE_DIR、$LOGICAL_MIHOMO_DIR 与 $LOGICAL_MIHOMO_BIN。"
-	echo "如需彻底清理：rm -rf $LOGICAL_CONF_DIR $LOGICAL_STATE_DIR $LOGICAL_MIHOMO_DIR"
+
+	echo "已卸载 Mirage（一条命令卸载）"
+	echo "  - 服务：已 stop/disable/reset-failed mirage-kernel、mirage-panel、mirage-sync、mirage-dashboard（存在时）"
+	echo "  - units：已删除 $LOGICAL_UNIT_DIR/mirage-{kernel,panel,sync,dashboard}.service 与 mirage-sync.timer（及 enable 软链）"
+	echo "  - 程序：已删除 $LOGICAL_MIRAGE_HOME（含备份二进制）与 $LOGICAL_BIN_DIR/mirage 软链"
+	if [[ $KEEP_DATA -eq 1 ]]; then
+		echo "  - --keep-data：已保留 $LOGICAL_CONF_DIR（配置/TLS/panel-users）、$LOGICAL_STATE_DIR（state/历史/档案）、$LOGICAL_MIHOMO_DIR（live/geodata/cache）与 $LOGICAL_MIHOMO_BIN"
+	else
+		rm -rf "$CONF_DIR" "$STATE_DIR" "$MIHOMO_DIR"
+		if [[ -e "$MIHOMO_DEST" || -L "$MIHOMO_DEST" ]]; then rm -rf -- "$MIHOMO_DEST" 2>/dev/null || true; fi
+		echo "  - 数据：已删除 $LOGICAL_CONF_DIR（配置/TLS/panel-users）、$LOGICAL_STATE_DIR（state/历史/档案）、$LOGICAL_MIHOMO_DIR（live/geodata/cache）与 $LOGICAL_MIHOMO_BIN"
+	fi
+	if [[ -n "$ROOT" ]]; then
+		echo "  - 隔离模式：仅清理 MIRAGE_ROOT=$ROOT 内路径；未触碰宿主 /etc、/opt、/var、/home、/root"
+	fi
+	if [[ $PURGE_LEGACY -eq 1 ]]; then
+		if [[ -e "$ROOT/home/Mirage" || -L "$ROOT/home/Mirage" ]]; then
+			rm -rf "$ROOT/home/Mirage"
+			echo "  - 旧归档：已删除 /home/Mirage（--purge-legacy；仅删除旧归档目录，不删除 nginx 系统配置如 /etc/nginx，也不删除 /root 备份）"
+		else
+			echo "  - 旧归档：/home/Mirage 不存在（--purge-legacy 无需删除；未删除 nginx 系统配置与 /root 备份）"
+		fi
+	else
+		echo "  - 旧归档：/home/Mirage 旧布局归档未触碰；如需清理旧归档：加 --purge-legacy 或手动 rm -rf /home/Mirage"
+	fi
+	echo "  - 已保留（未触碰）：/root 下备份文件（如 /root/mirage-prod-backup-*.tar.gz）、nginx 系统配置与仓库文件"
+	echo "  - 重新安装：sudo $0 --url '<订阅URL或节点URI>' [--admin-password '<password>']"
 	exit 0
 fi
 
 # ---------- 基础检查 ----------
-[[ -f "$BIN" ]] || die "找不到二进制：$BIN（先执行 make build / make build-xray BIN=mirage-xray，或用 BIN=/path/to/mirage 指定）"
 [[ -f "$DEPLOY_DIR/mirage-sync.service" && -f "$DEPLOY_DIR/mirage-sync.timer" && -f "$DEPLOY_DIR/patches.example.yaml" ]] || die "找不到 deploy 模板：$DEPLOY_DIR（需要 mirage-sync.service/.timer 与 patches.example.yaml）"
 if [[ $DO_PANEL -eq 1 ]]; then
 	[[ -f "$DEPLOY_DIR/mirage-panel.service" ]] || die "找不到 deploy 模板：$DEPLOY_DIR/mirage-panel.service"
@@ -439,6 +639,69 @@ fi
 if [[ $DO_XRAY -eq 1 ]]; then
 	warn "--xray 使用 Xray 能力变体二进制；面板配置仍按 mihomo 内核生成（core.kind=mihomo），Xray 面板需手工调整。"
 fi
+if [[ $ONE_COMMAND -eq 1 ]]; then
+	info "一条命令模式：自动启用面板标准布局（--panel --enable --init --tls 自签 --no-tun；默认 0.0.0.0:8443、内置 30m 同步）"
+fi
+
+# 自动定位/构建 mirage 二进制：BIN > ./mirage > 仓库根 mirage > 自动 make build / go build（--no-build 跳过）。
+resolve_mirage_binary() {
+	if [[ $BIN_ENV_SET -eq 1 ]]; then
+		[[ -f "$BIN" ]] || die "找不到 BIN 指定的二进制：$BIN（请检查路径，或先执行 make build）"
+		return 0
+	fi
+	local repo_root c
+	repo_root="$(cd "$SCRIPT_DIR/.." 2>/dev/null && pwd || true)"
+	local -a candidates=()
+	if [[ $DO_XRAY -eq 1 ]]; then
+		candidates+=("$(pwd)/mirage-xray")
+		if [[ -n "$repo_root" ]]; then candidates+=("$repo_root/mirage-xray"); fi
+	else
+		candidates+=("$(pwd)/mirage")
+		if [[ -n "$repo_root" ]]; then candidates+=("$repo_root/mirage"); fi
+	fi
+	for c in "${candidates[@]}"; do
+		if [[ -f "$c" ]]; then
+			BIN="$c"
+			return 0
+		fi
+	done
+	if [[ $NO_BUILD -eq 1 ]]; then
+		die "找不到 mirage 二进制（已检查 BIN、./mirage 与仓库根 mirage；--no-build 跳过自动构建）。请先 make build，或用 BIN=/path/to/mirage 指定"
+	fi
+	local build_dir="" target="build" out_name="mirage"
+	if [[ $DO_XRAY -eq 1 ]]; then target="build-xray"; out_name="mirage-xray"; fi
+	if [[ -n "$repo_root" && -f "$repo_root/Makefile" && -f "$repo_root/go.mod" ]]; then
+		build_dir="$repo_root"
+	elif [[ -f "$(pwd)/Makefile" && -f "$(pwd)/go.mod" ]]; then
+		build_dir="$(pwd)"
+	fi
+	if [[ -n "$build_dir" ]]; then
+		if command -v make >/dev/null 2>&1; then
+			info "未找到 mirage 二进制：自动构建（make -C $build_dir $target BIN=$out_name）..."
+			if ! make -C "$build_dir" "$target" "BIN=$out_name" >&2; then
+				die "自动构建失败（make $target）；请手动执行 make build 后用 BIN=/path/to/mirage 指定，或修复构建环境后重试"
+			fi
+			if [[ -f "$build_dir/$out_name" ]]; then BIN="$build_dir/$out_name"; return 0; fi
+			if [[ -f "$build_dir/mirage" ]]; then BIN="$build_dir/mirage"; return 0; fi
+			die "自动构建完成但未找到产物 $build_dir/$out_name；请检查 Makefile"
+		fi
+		if command -v go >/dev/null 2>&1; then
+			info "未找到 mirage 二进制且无 make：自动 go build..."
+			local -a goargs=(build -trimpath -o "$build_dir/$out_name")
+			if [[ $DO_XRAY -eq 1 ]]; then goargs+=(-tags xray); fi
+			goargs+=(./cmd/mirage)
+			if ! (cd "$build_dir" && CGO_ENABLED=0 go "${goargs[@]}"); then
+				die "自动 go build 失败；请手动执行 make build 后重试，或用 BIN=/path/to/mirage 指定"
+			fi
+			BIN="$build_dir/$out_name"
+			[[ -f "$BIN" ]] || die "自动 go build 完成但未找到产物 $BIN"
+			return 0
+		fi
+	fi
+	die "找不到 mirage 二进制：$BIN（已检查 BIN、./mirage 与仓库根；未发现可用的仓库 Makefile/go 工具链）。请先 make build，或用 BIN=/path/to/mirage 指定（已安装可复用：BIN=$MIRAGE_HOME/mirage）"
+}
+
+resolve_mirage_binary
 
 # ---------- 公共小工具 ----------
 same_file() {
@@ -502,17 +765,18 @@ set_top_level_scalar() {
 	return 0
 }
 
-# 关闭 overlay.yaml 的 tun.enable（返回 3 表示未找到 tun.enable）。
-set_tun_enable_false() {
-	local file="$1" tmp
+# 设置 overlay.yaml 的 tun.enable（target: true|false；返回 3 表示未找到 tun.enable）。
+set_tun_enable() {
+	local file="$1" target="$2" tmp
+	case "$target" in true | false) ;; *) return 2 ;; esac
 	tmp="$(mktemp "${file}.tmp.XXXXXX")"
 	TMP_FILES+=("$tmp")
-	if ! awk '
+	if ! awk -v target="$target" '
 		BEGIN { in_tun = 0; done = 0 }
 		/^tun:[[:space:]]*(#.*)?$/ { in_tun = 1; print; next }
 		in_tun && /^[^[:space:]#]/ { in_tun = 0 }
 		in_tun && !done && /^[[:space:]]+enable:[[:space:]]*(true|false)([[:space:]]*(#.*)?)?$/ {
-			sub(/enable:[[:space:]]*(true|false)/, "enable: false")
+			sub(/enable:[[:space:]]*(true|false)/, "enable: " target)
 			done = 1
 		}
 		{ print }
@@ -524,6 +788,145 @@ set_tun_enable_false() {
 	chmod 0600 "$tmp"
 	mv -f "$tmp" "$file"
 	return 0
+}
+
+# ---------- 下载/校验工具（一条命令安装用；可用环境变量覆盖镜像/测试） ----------
+download_file() {
+	local url="$1" out="$2"
+	rm -f "$out"
+	if command -v curl >/dev/null 2>&1; then
+		local -a cargs=(-fsSL -o "$out")
+		case "$url" in
+		http://* | https://*) cargs+=(--retry 2 --connect-timeout 15 --max-time 600) ;;
+		esac
+		if ! curl "${cargs[@]}" "$url"; then rm -f "$out"; return 1; fi
+	elif command -v wget >/dev/null 2>&1; then
+		if ! wget -q -O "$out" "$url"; then rm -f "$out"; return 1; fi
+	else
+		echo "错误：需要 curl 或 wget 才能下载 $url" >&2
+		return 1
+	fi
+	[[ -s "$out" ]]
+}
+
+sha256_of() { sha256sum "$1" | awk '{print $1}'; }
+
+mihomo_arch() {
+	case "$(uname -m)" in
+	x86_64 | amd64) echo amd64 ;;
+	aarch64 | arm64) echo arm64 ;;
+	*) return 1 ;;
+	esac
+}
+
+# 下载官方 mihomo v1.19.34 资产：校验 SHA256 → gzip -t → 解压 → mihomo -v 版本 → 安装到标准路径。
+# 任一校验失败即致命错误（拒绝安装）；离线场景请用 --mihomo-bin。
+download_and_install_mihomo() {
+	local arch asset url expected tmpdir gz bin got ver
+	if ! arch="$(mihomo_arch)"; then
+		die "不支持自动下载 mihomo 的 CPU 架构：$(uname -m)；请用 --mihomo-bin /path/to/mihomo 指定"
+	fi
+	if [[ -n "$MIHOMO_URL_OVERRIDE" ]]; then
+		url="$MIHOMO_URL_OVERRIDE"
+	else
+		if [[ "$arch" == "arm64" ]]; then asset="mihomo-linux-arm64-$MIHOMO_VERSION.gz"; else asset="mihomo-linux-amd64-$MIHOMO_VERSION.gz"; fi
+		url="$MIHOMO_BASE_URL/$asset"
+	fi
+	if [[ -n "$MIHOMO_SHA256_OVERRIDE" ]]; then
+		expected="$MIHOMO_SHA256_OVERRIDE"
+	elif [[ "$arch" == "arm64" ]]; then
+		expected="$MIHOMO_SHA256_ARM64"
+	else
+		expected="$MIHOMO_SHA256_AMD64"
+	fi
+	[[ -n "$expected" ]] || die "缺少 mihomo $MIHOMO_VERSION（架构 $arch）的 SHA256 校验值；请用 --mihomo-bin 指定本地二进制"
+	command -v sha256sum >/dev/null 2>&1 || die "缺少 sha256sum，无法校验下载的 mihomo；请安装 coreutils 或用 --mihomo-bin"
+	command -v gzip >/dev/null 2>&1 || die "缺少 gzip，无法解压 mihomo；请安装 gzip 或用 --mihomo-bin"
+	tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/mirage-mihomo.XXXXXX")"
+	TMP_FILES+=("$tmpdir")
+	gz="$tmpdir/mihomo.gz"
+	info "未找到本地 mihomo，下载 $url（架构 $arch，$MIHOMO_VERSION）..."
+	if ! download_file "$url" "$gz"; then
+		rm -rf "$tmpdir"
+		die "下载 mihomo 失败：$url（可改用 --mihomo-bin /path/to/mihomo，或检查网络/代理后重试）"
+	fi
+	got="$(sha256_of "$gz")"
+	if [[ "$got" != "$expected" ]]; then
+		rm -rf "$tmpdir"
+		die "mihomo SHA256 校验失败：期望 $expected，实际 $got（拒绝安装；请检查下载源/镜像，或改用 --mihomo-bin）"
+	fi
+	if ! gzip -t "$gz" >/dev/null 2>&1; then
+		rm -rf "$tmpdir"
+		die "mihomo 下载文件不是有效的 gzip 包（gzip -t 失败）；已拒绝安装"
+	fi
+	bin="$tmpdir/mihomo"
+	if ! gzip -dc "$gz" >"$bin"; then
+		rm -rf "$tmpdir"
+		die "解压 mihomo 失败；已拒绝安装"
+	fi
+	chmod 0755 "$bin"
+	ver="$("$bin" -v 2>&1 | head -n 1 || true)"
+	if [[ -z "$ver" ]]; then ver="无法执行 -v"; fi
+	if [[ "$ver" != *"$MIHOMO_VERSION_NUM"* ]]; then
+		rm -rf "$tmpdir"
+		die "下载的 mihomo 版本校验失败（期望含 $MIHOMO_VERSION_NUM，实际：$ver）；已拒绝安装"
+	fi
+	install -d -m 0755 "$(dirname "$MIHOMO_DEST")"
+	install -m 0755 "$bin" "$MIHOMO_DEST"
+	info "已下载并校验 mihomo $MIHOMO_VERSION（SHA256 通过；版本：$ver）→ $LOGICAL_MIHOMO_BIN"
+	rm -rf "$tmpdir"
+}
+
+# 下载 MetaCubeX/meta-rules-dat 的 country.mmdb：大小 >1MB + MaxMind.com 标记 + SHA256 sidecar 校验。
+# 下载/校验失败只警告（不阻止安装）；随后请用 --geodata 指定本地有效文件。
+download_and_install_geodata() {
+	local url="$GEODATA_URL" sum_url="$GEODATA_SHA256SUM_URL" expected="$GEODATA_SHA256_OVERRIDE"
+	local tmpdir raw got size
+	tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/mirage-geodata.XXXXXX")"
+	TMP_FILES+=("$tmpdir")
+	raw="$tmpdir/country.mmdb"
+	info "未找到本地 geodata，下载 $url ..."
+	if ! download_file "$url" "$raw"; then
+		rm -rf "$tmpdir"
+		warn "geodata 下载失败：$url（GEOIP 规则可能依赖 mihomo 联网下载，或用 --geodata 指定本地 Country.mmdb）"
+		return 1
+	fi
+	if [[ -z "$expected" ]]; then
+		if download_file "$sum_url" "$tmpdir/country.mmdb.sha256sum" 2>/dev/null; then
+			expected="$(awk 'NR==1 {print $1}' "$tmpdir/country.mmdb.sha256sum" | tr -d '[:space:]')"
+		else
+			warn "未能获取 geodata SHA256 sidecar（$sum_url）；将按 MMDB 结构/大小校验"
+		fi
+	fi
+	size="$(stat -c '%s' "$raw" 2>/dev/null || echo 0)"
+	if ((size < 1048576)); then
+		rm -rf "$tmpdir"
+		warn "geodata 文件过小（$size 字节，期望 >1MB），已拒绝安装；请用 --geodata 指定有效的 Country.mmdb"
+		return 1
+	fi
+	if ! grep -a -q 'MaxMind.com' "$raw"; then
+		rm -rf "$tmpdir"
+		warn "geodata 不是有效的 MaxMind MMDB（缺少 MaxMind.com 元数据），已拒绝安装；请用 --geodata 指定有效的 Country.mmdb"
+		return 1
+	fi
+	if [[ -n "$expected" ]]; then
+		got="$(sha256_of "$raw")"
+		if [[ "$got" != "$expected" ]]; then
+			rm -rf "$tmpdir"
+			warn "geodata SHA256 校验失败（期望 $expected，实际 $got），已拒绝安装；请用 --geodata 指定本地文件"
+			return 1
+		fi
+	fi
+	install -m 0644 "$raw" "$MIHOMO_DIR/Country.mmdb"
+	local mb
+	mb=$((size / 1024 / 1024))
+	if [[ -n "$expected" ]]; then
+		info "已下载并校验 geodata country.mmdb（${mb}MB；SHA256 通过）→ $LOGICAL_MIHOMO_DIR/Country.mmdb"
+	else
+		info "已下载并校验 geodata country.mmdb（${mb}MB；MMDB 结构/大小校验通过）→ $LOGICAL_MIHOMO_DIR/Country.mmdb"
+	fi
+	info "geodata 来源：MetaCubeX/meta-rules-dat（latest）；离线/固定版本可用 --geodata 指定本地文件"
+	rm -rf "$tmpdir"
 }
 
 # ---------- 目录与二进制 ----------
@@ -549,31 +952,45 @@ if [[ $DO_PANEL -eq 1 ]]; then
 	install -d -m 0700 "$STATE_DIR/panel-history" "$STATE_DIR/panel-profiles"
 fi
 
-# ---------- mihomo 二进制 ----------
+# ---------- mihomo 二进制（显式 > 标准路径复用 > 旧归档发现 > 自动下载） ----------
 MIHOMO_INSTALLED=0
+MIHOMO_SOURCE=""
 if [[ -n "$MIHOMO_BIN" ]]; then
 	[[ -f "$MIHOMO_BIN" && -r "$MIHOMO_BIN" ]] || die "找不到可读的 --mihomo-bin 文件：$MIHOMO_BIN"
 	install -d -m 0755 "$(dirname "$MIHOMO_DEST")"
 	if same_file "$MIHOMO_BIN" "$MIHOMO_DEST"; then
 		chmod 0755 "$MIHOMO_DEST" 2>/dev/null || true
-		info "复用已有 mihomo：$LOGICAL_MIHOMO_BIN"
+		info "复用已有 mihomo：$LOGICAL_MIHOMO_BIN（--mihomo-bin 指向同一文件）"
 	else
 		install -m 0755 "$MIHOMO_BIN" "$MIHOMO_DEST"
-		info "已安装 mihomo：$LOGICAL_MIHOMO_BIN"
+		info "已安装 mihomo：$LOGICAL_MIHOMO_BIN（来自 --mihomo-bin $MIHOMO_BIN）"
 	fi
 	MIHOMO_INSTALLED=1
+	MIHOMO_SOURCE="explicit"
 elif [[ -x "$MIHOMO_DEST" ]]; then
 	info "复用已有 mihomo：$LOGICAL_MIHOMO_BIN"
 	MIHOMO_INSTALLED=1
+	MIHOMO_SOURCE="existing"
+elif [[ $DO_PANEL -eq 1 && -x "$LEGACY_MIHOMO" ]]; then
+	install -d -m 0755 "$(dirname "$MIHOMO_DEST")"
+	install -m 0755 "$LEGACY_MIHOMO" "$MIHOMO_DEST"
+	info "发现旧布局 mihomo：$LEGACY_MIHOMO → 复制到 $LOGICAL_MIHOMO_BIN（来源 /home/Mirage 归档，只读复制，不修改归档）"
+	MIHOMO_INSTALLED=1
+	MIHOMO_SOURCE="legacy"
+elif [[ $AUTO_DOWNLOAD -eq 1 ]]; then
+	download_and_install_mihomo
+	MIHOMO_INSTALLED=1
+	MIHOMO_SOURCE="download"
 fi
 if [[ $DO_PANEL -eq 1 && $DO_NO_KERNEL -eq 0 && $MIHOMO_INSTALLED -ne 1 ]]; then
-	die "找不到 mihomo 可执行文件：$LOGICAL_MIHOMO_BIN；请用 --mihomo-bin /path/to/mihomo 指定，或先安装到该路径；如不需要本脚本管理内核 unit，可加 --no-kernel"
+	die "找不到 mihomo 可执行文件：$LOGICAL_MIHOMO_BIN；请用 --mihomo-bin /path/to/mihomo 指定，或先安装到该路径；如不需要本脚本管理内核 unit，可加 --no-kernel；一条命令模式可去掉 --no-download 自动下载 $MIHOMO_VERSION"
 fi
 if [[ $DO_PANEL -eq 1 && $MIHOMO_INSTALLED -ne 1 ]]; then
 	warn "未找到 mihomo：$LOGICAL_MIHOMO_BIN（--no-kernel）；panel.yaml 与 sync 仍指向该路径，请确保内核/校验环境可用"
 fi
 
-# ---------- geodata ----------
+# ---------- geodata（显式 > 目标已有 > 旧归档发现 > 自动下载） ----------
+GEODATA_SOURCE=""
 if [[ -n "$GEODATA" ]]; then
 	if [[ -f "$GEODATA" ]]; then
 		geo_base="$(basename "$GEODATA")"
@@ -581,12 +998,37 @@ if [[ -n "$GEODATA" ]]; then
 		case "$geo_base" in
 		country.mmdb | Country.mmdb) geo_base="Country.mmdb" ;;
 		esac
-		install -m 0644 "$GEODATA" "$MIHOMO_DIR/$geo_base"
-		info "已复制 geodata：$LOGICAL_MIHOMO_DIR/$geo_base"
+		if [[ "$geo_base" == "Country.mmdb" ]] && same_file "$GEODATA" "$MIHOMO_DIR/Country.mmdb"; then
+			info "复用已有 geodata：$LOGICAL_MIHOMO_DIR/Country.mmdb（--geodata 指向同一文件）"
+		else
+			install -m 0644 "$GEODATA" "$MIHOMO_DIR/$geo_base"
+			info "已复制 geodata：$GEODATA → $LOGICAL_MIHOMO_DIR/$geo_base（--geodata）"
+		fi
+		GEODATA_SOURCE="explicit"
 	else
 		warn "geodata 文件不存在：$GEODATA（跳过；GEOIP 规则可能需要 Country.mmdb 或 geoip.metadb）"
 	fi
-elif [[ ! -e "$MIHOMO_DIR/Country.mmdb" && ! -e "$MIHOMO_DIR/geoip.metadb" ]]; then
+elif [[ -f "$MIHOMO_DIR/Country.mmdb" ]]; then
+	info "复用已有 geodata：$LOGICAL_MIHOMO_DIR/Country.mmdb"
+	GEODATA_SOURCE="existing"
+elif [[ -f "$MIHOMO_DIR/country.mmdb" ]]; then
+	install -m 0644 "$MIHOMO_DIR/country.mmdb" "$MIHOMO_DIR/Country.mmdb"
+	info "已规范化 geodata：$LOGICAL_MIHOMO_DIR/country.mmdb → Country.mmdb"
+	GEODATA_SOURCE="existing"
+elif [[ $DO_PANEL -eq 1 && -f "$LEGACY_GEODATA_UP" ]]; then
+	install -m 0644 "$LEGACY_GEODATA_UP" "$MIHOMO_DIR/Country.mmdb"
+	info "发现旧布局 geodata：$LEGACY_GEODATA_UP → 复制到 $LOGICAL_MIHOMO_DIR/Country.mmdb（只读复制，不修改归档）"
+	GEODATA_SOURCE="legacy"
+elif [[ $DO_PANEL -eq 1 && -f "$LEGACY_GEODATA_LOW" ]]; then
+	install -m 0644 "$LEGACY_GEODATA_LOW" "$MIHOMO_DIR/Country.mmdb"
+	info "发现旧布局 geodata：$LEGACY_GEODATA_LOW → 复制到 $LOGICAL_MIHOMO_DIR/Country.mmdb（只读复制，规范为大写 Country.mmdb）"
+	GEODATA_SOURCE="legacy"
+elif [[ -e "$MIHOMO_DIR/geoip.metadb" ]]; then
+	info "复用已有 geodata：$LOGICAL_MIHOMO_DIR/geoip.metadb"
+	GEODATA_SOURCE="existing"
+elif [[ $DO_PANEL -eq 1 && $AUTO_DOWNLOAD -eq 1 ]]; then
+	if download_and_install_geodata; then GEODATA_SOURCE="download"; else GEODATA_SOURCE="download-failed"; fi
+else
 	warn "$LOGICAL_MIHOMO_DIR 下未发现 Country.mmdb/geoip.metadb；GEOIP 规则可能依赖 mihomo 联网下载或需用 --geodata 提供"
 fi
 
@@ -644,15 +1086,22 @@ if [[ -f "$OVERLAY" ]]; then
 		fi
 		info "已设置 overlay.yaml external-controller: 127.0.0.1:$CONTROLLER_PORT"
 	fi
-	if [[ $DO_NO_TUN -eq 1 ]]; then
-		if set_tun_enable_false "$OVERLAY"; then
-			info "已关闭 overlay.yaml 的 tun.enable（--no-tun）"
+	if [[ $DO_NO_TUN -eq 1 || $DO_WITH_TUN -eq 1 ]]; then
+		tun_target="false"
+		tun_flag="--no-tun"
+		if [[ $DO_WITH_TUN -eq 1 ]]; then tun_target="true"; tun_flag="--with-tun"; fi
+		if set_tun_enable "$OVERLAY" "$tun_target"; then
+			if [[ "$tun_target" == "true" ]]; then
+				info "已开启 overlay.yaml 的 tun.enable（$tun_flag）"
+			else
+				info "已关闭 overlay.yaml 的 tun.enable（$tun_flag）"
+			fi
 		else
-			warn "overlay.yaml 未找到 tun.enable（--no-tun 未生效）"
+			warn "overlay.yaml 未找到 tun.enable（$tun_flag 未生效）"
 		fi
 	fi
-elif [[ $MIXED_PORT_SET -eq 1 || $CONTROLLER_PORT_SET -eq 1 || $DO_NO_TUN -eq 1 ]]; then
-	die "缺少 $LOGICAL_CONF_DIR/overlay.yaml，无法应用 --mixed-port/--controller-port/--no-tun；请先加 --init --url 生成配置"
+elif [[ $MIXED_PORT_SET -eq 1 || $CONTROLLER_PORT_SET -eq 1 || $DO_NO_TUN -eq 1 || $DO_WITH_TUN -eq 1 ]]; then
+	die "缺少 $LOGICAL_CONF_DIR/overlay.yaml，无法应用 --mixed-port/--controller-port/--no-tun/--with-tun；请先加 --init --url 生成配置"
 fi
 
 # ---------- 面板配置 / TLS / 用户 ----------
@@ -960,14 +1409,14 @@ if [[ $DO_PANEL -eq 1 ]]; then
 	install -m 0644 "$DEPLOY_DIR/mirage-panel.service" "$UNIT_DIR/mirage-panel.service"
 	info "已安装 unit：mirage-panel.service"
 	if [[ -e "$UNIT_DIR/mirage-sync.timer" || -e "$UNIT_DIR/mirage-sync.service" ]]; then
-		"$SYSTEMCTL" disable --now mirage-sync.timer >/dev/null 2>&1 || true
-		"$SYSTEMCTL" stop mirage-sync.service >/dev/null 2>&1 || true
+		sysctl disable --now mirage-sync.timer >/dev/null 2>&1 || true
+		sysctl stop mirage-sync.service >/dev/null 2>&1 || true
 		rm -f "$UNIT_DIR/mirage-sync.timer" "$UNIT_DIR/mirage-sync.service"
 		info "已停用并移除旧 mirage-sync.service/.timer（改由面板内置定时同步）"
 	fi
 	# 旧生产布局的 nginx TLS 反代（mirage-dashboard.service）会占用 8443；简化部署由面板原生 HTTPS 替代。
 	if [[ -e "$UNIT_DIR/mirage-dashboard.service" ]]; then
-		"$SYSTEMCTL" disable --now mirage-dashboard.service >/dev/null 2>&1 || true
+		sysctl disable --now mirage-dashboard.service >/dev/null 2>&1 || true
 		rm -f "$UNIT_DIR/mirage-dashboard.service"
 		info "已停用并移除旧 mirage-dashboard.service（nginx 反代；改由面板原生 HTTPS 替代；旧 nginx 配置与证书文件未删除）"
 	fi
@@ -978,7 +1427,7 @@ else
 fi
 
 if command -v "$SYSTEMCTL" >/dev/null 2>&1; then
-	if ! "$SYSTEMCTL" daemon-reload; then
+	if ! sysctl daemon-reload; then
 		echo "错误：systemctl daemon-reload 失败；请检查 systemd 状态后重试。" >&2
 		exit 1
 	fi
@@ -996,12 +1445,12 @@ if [[ $DO_ENABLE -eq 1 ]]; then
 		# enable --now 不会重启正在运行的实例；检测到原先 active 时显式 restart，确保新 unit/二进制/配置生效。
 		if [[ $KERNEL_INSTALLED -eq 1 ]]; then
 			kernel_was_active=0
-			if [[ "$("$SYSTEMCTL" is-active mirage-kernel.service 2>/dev/null || true)" == "active" ]]; then kernel_was_active=1; fi
-			if "$SYSTEMCTL" enable --now mirage-kernel.service; then
+			if [[ "$(sysctl is-active mirage-kernel.service 2>/dev/null || true)" == "active" ]]; then kernel_was_active=1; fi
+			if sysctl enable --now mirage-kernel.service; then
 				KERNEL_STARTED=1
 				if [[ $kernel_was_active -eq 1 ]]; then
 					info "检测到原 mirage-kernel.service 处于 active：重启以应用新 unit/配置"
-					if "$SYSTEMCTL" restart mirage-kernel.service; then
+					if sysctl restart mirage-kernel.service; then
 						:
 					else
 						KERNEL_STARTED=0
@@ -1015,11 +1464,11 @@ if [[ $DO_ENABLE -eq 1 ]]; then
 			fi
 		fi
 		panel_was_active=0
-		if [[ "$("$SYSTEMCTL" is-active mirage-panel.service 2>/dev/null || true)" == "active" ]]; then panel_was_active=1; fi
-		if "$SYSTEMCTL" enable --now mirage-panel.service; then
+		if [[ "$(sysctl is-active mirage-panel.service 2>/dev/null || true)" == "active" ]]; then panel_was_active=1; fi
+		if sysctl enable --now mirage-panel.service; then
 			if [[ $panel_was_active -eq 1 ]]; then
 				info "检测到原 mirage-panel.service 处于 active：重启以应用新 unit/二进制/panel.yaml"
-				if ! "$SYSTEMCTL" restart mirage-panel.service; then
+				if ! sysctl restart mirage-panel.service; then
 					ENABLE_FAILED=1
 					warn "mirage-panel.service 重启失败；查看 journalctl -u mirage-panel -n 50 --no-pager"
 				fi
@@ -1029,7 +1478,7 @@ if [[ $DO_ENABLE -eq 1 ]]; then
 			warn "mirage-panel.service 启动失败；查看 journalctl -u mirage-panel -n 50 --no-pager"
 		fi
 	else
-		if "$SYSTEMCTL" enable --now mirage-sync.timer; then
+		if sysctl enable --now mirage-sync.timer; then
 			:
 		else
 			ENABLE_FAILED=1
@@ -1107,7 +1556,7 @@ if [[ $DO_PANEL -eq 1 ]]; then
 	}
 	unit_state() {
 		local unit="$1" s
-		s="$("$SYSTEMCTL" is-active "$unit" 2>/dev/null || true)"
+		s="$(sysctl is-active "$unit" 2>/dev/null || true)"
 		if [[ -z "$s" ]]; then s="unknown"; fi
 		printf '%s' "$s"
 	}
@@ -1124,6 +1573,9 @@ if [[ $DO_PANEL -eq 1 ]]; then
 	echo "================ Mirage 面板信息 ================"
 	echo "  URL:          $PANEL_URL"
 	echo "  监听:         $EFFECTIVE_LISTEN（$SCHEME）"
+	if [[ $ONE_COMMAND -eq 1 ]]; then
+		echo "  模式:         一条命令（自动：面板 + 内核 + 原生 HTTPS + 内置 30m 同步 + TUN 关闭）"
+	fi
 	if [[ "$AUTH_ENABLED" == "true" ]]; then
 		echo "  用户名:       admin"
 		if [[ -n "$ADMIN_PASSWORD_DISPLAY" ]]; then
@@ -1180,6 +1632,10 @@ if [[ $DO_PANEL -eq 1 ]]; then
 		echo "                journalctl -u mirage-kernel -f"
 	fi
 	echo "  下一步:       浏览器打开 $PANEL_URL 登录；首次同步可等待内置定时同步（${AUTO_INTERVAL_VALUE}）或触发：systemctl restart mirage-kernel 或面板「立即同步」"
+	echo "  卸载:         sudo $0 --uninstall                 # 彻底清理（程序/units/配置/状态/mihomo）"
+	echo "                sudo $0 --uninstall --keep-data   # 保留配置/状态/mihomo，仅移除程序与 units"
+	echo "                sudo $0 --uninstall --purge-legacy # 同时删除旧 /home/Mirage 归档（默认不触碰）"
+	echo "  重装/升级:    sudo $0 --url '<订阅URL或节点URI>'"
 	echo "=================================================="
 
 	if [[ $ENABLE_FAILED -ne 0 ]]; then
@@ -1209,11 +1665,13 @@ else
 	echo "  状态目录：$LOGICAL_STATE_DIR"
 	if [[ $DO_ENABLE -eq 1 ]]; then
 		echo "  定时同步：mirage-sync.timer 已启用（开机 45s 后首轮，此后每 30 分钟）"
-		"$SYSTEMCTL" list-timers mirage-sync.timer --no-pager 2>/dev/null || true
+		sysctl list-timers mirage-sync.timer --no-pager 2>/dev/null || true
 		echo "  日志：journalctl -u mirage-sync.service -f"
 	else
 		echo "  下一步：sudo systemctl enable --now mirage-sync.timer   # 或重新运行加 --enable"
 	fi
 	echo "  首次同步：sudo $LOGICAL_MIRAGE_HOME/mirage sync --dir $LOGICAL_CONF_DIR --dry-run   # 预览"
-	echo "  说明：面板安装（--panel）使用内置定时同步，不再需要 mirage-sync.timer；本机如需面板请加 --panel。"
+	echo "  说明：本次为 sync-only 旧路径（安装并启用 mirage-sync.timer，不安装面板/内核）。"
+	echo "        一条命令安装面板：sudo $0 --url '<订阅URL或节点URI>' [--admin-password '<password>']"
+	echo "        彻底卸载：sudo $0 --uninstall [--keep-data]"
 fi
