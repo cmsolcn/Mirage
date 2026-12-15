@@ -41,7 +41,7 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 
 **2026-12-15 第三轮（历史）**：完成 UI v3（Cloudflare 风格左侧分组导航/顶栏面包屑/⌘K 命令面板/移动抽屉、代理/订阅/规则增强）、浏览器 JS 堆减负（5000 连接总览 4137→2154KiB 等）与面板 RSS 修复（登录后 `debug.FreeOSMemory`，15–17MB）；生产 14:51 重部署 `b543ef6`；19 张截图重拍（§16.20.8）。
 
-**2026-12-15 第四轮（当前）**：修复 Dialog 逐字输入失焦与单节点/节点 URI 添加；代理页按内核分组 `all` 重构（隐藏内置伪节点/GLOBAL、当前分组/节点切换/自动组只读解析）；澄清 mihomo 内核内存（62–71MB 属内核正常量级）并把总览改为「内核内存」；`install.sh` 支持一条命令安装（自动构建/发现/下载校验 mihomo v1.19.34 + geodata）与一条命令彻底卸载（`--keep-data`/`--purge-legacy`）；生产 15:56 重部署 `d5a1d23` 并完成 CDP/安装卸载隔离复核（§16.20.9）。v0.3.0 为发布候选（`v0.2.2` 仍是最新正式 tag，`v0.3.0` tag 待用户确认）；Debian 12 arm64 VPS/TUN 真机、24h soak 与浏览器 JS 堆@5000 目标机复测仍待用户环境回填（§14、§16.20.9）。
+**2026-12-15 第四轮（当前）**：修复 Dialog 逐字输入失焦与单节点/节点 URI 添加；代理页按内核分组 `all` 重构（隐藏内置伪节点/GLOBAL、当前分组/节点切换/自动组只读解析）；澄清 mihomo 内核内存（62–73MB 属内核正常量级）并把总览改为「内核内存」；`install.sh` 支持一条命令安装（自动构建/发现/下载校验 mihomo v1.19.34 + geodata）与一条命令彻底卸载（`--keep-data`/`--purge-legacy`）；生产 15:56 重部署 `d5a1d23` 并完成 CDP/安装卸载隔离复核（§16.20.9）。v0.3.0 为发布候选（`v0.2.2` 仍是最新正式 tag，`v0.3.0` tag 待用户确认）；Debian 12 arm64 VPS/TUN 真机、24h soak 与浏览器 JS 堆@5000 目标机复测仍待用户环境回填（§14、§16.20.9）。
 
 ### 1.3 能力边界（哪些不做）
 
@@ -1206,11 +1206,11 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 |---|---|---|---|
 | 首屏 JS gzip / CSS gzip | 120KB / 15KB | Vite 构建报告脚本（`make web-check`） | ✅ **93.0KB / 14.5KB**（2026-12-15 第四轮 v3.1；第三轮 89.4/14.3KB、第二轮 80.3/13.9KB、第一轮 75.0/12.6KB；CSS 余量约 0.5KB） |
 | 浏览器 JS 堆 @500 连接 | 25MB | Chrome CDP `HeapProfiler.collectGarbage` 后 `Runtime.getHeapUsage` | ✅ 2026-12-15 第四轮（mock 5000 连接）：各页 **2.13–4.11MiB**（总览 2126KiB、连接 4108KiB 因需完整列表、代理 2200、订阅 2218、规则 2281、日志 2263、流量 2349、离开连接页回总览 2613KiB）；500 连接 2.09–2.61MiB；24 连接 3.7–4.8MiB；@5000 目标机复测仍 ⏳ |
-| 面板后端 RSS @5k 连接 | 80MB | 压测 + `ps`/pprof | ✅ 5k 压测负载 23.6MB（第一轮数据，未重跑）；**生产面板 RSS 15–21MB（当前 ≈20.9MB）**；mihomo 内核 RSS 62–71MB（当前 ≈71.1MB；RssAnon≈33MB、RssFile≈37.6MB 映射；最小合成配置≈45.9MB、加 GEOIP≈46.9MB）属内核进程、不计入 |
+| 面板后端 RSS @5k 连接 | 80MB | 压测 + `ps`/pprof | ✅ 5k 压测负载 23.6MB（第一轮数据，未重跑）；**生产面板 RSS 15–28MB（当前 ≈24MB）**；mihomo 内核 RSS 62–73MB（当前 ≈73MB；RssAnon≈33MB、RssFile≈37.6MB 映射；最小合成配置≈45.9MB、加 GEOIP≈46.9MB）属内核进程、不计入 |
 | 空闲 CPU | 1% | 24h soak | ⏳ 待 24h soak |
 | 24h 内存漂移 | +5% 内 | soak 报告 | ⏳ 待 24h soak（120–300s 采样无泄漏迹象） |
 
-> 预算口径：面板后端 RSS 不含 mihomo 内核自身内存（生产 mihomo 62–71MB 属内核进程，第四轮当前 71.1MB；RssAnon≈33MB、RssFile≈37.6MB 含二进制/geodata 映射；同机最小合成配置 1 节点无 GEOIP≈45.9MB、加 GEOIP+Country.mmdb≈46.9MB；旧归档 mihomo 曾≈109MB）；生产面板 RSS 15–21MB（第四轮当前≈20.9MB；第三轮登录修复前曾≈98MB、旧面板≈20.5MB）。任何一项超预算：先优化，不得直接放宽阈值；不建议随意调 `GOGC/GOMEMLIMIT`（`GOMEMLIMIT` 可限制但增加 GC/CPU，当前未改动）。浏览器 JS 堆第三/四轮对比（同一 mock 5000 连接、CDP GC 后）见 §16.20.8/§16.20.9/[perf-report.md](perf-report.md)。
+> 预算口径：面板后端 RSS 不含 mihomo 内核自身内存（生产 mihomo 62–73MB 属内核进程，第四轮当前 73MB；RssAnon≈33MB、RssFile≈37.6MB 含二进制/geodata 映射；同机最小合成配置 1 节点无 GEOIP≈45.9MB、加 GEOIP+Country.mmdb≈46.9MB；旧归档 mihomo 曾≈109MB）；生产面板 RSS 15–28MB（第四轮当前≈24MB；第三轮登录修复前曾≈98MB、旧面板≈20.5MB）。任何一项超预算：先优化，不得直接放宽阈值；不建议随意调 `GOGC/GOMEMLIMIT`（`GOMEMLIMIT` 可限制但增加 GC/CPU，当前未改动）。浏览器 JS 堆第三/四轮对比（同一 mock 5000 连接、CDP GC 后）见 §16.20.8/§16.20.9/[perf-report.md](perf-report.md)。
 
 ### 16.5 配置下发与安全（P3，2026-12-14 落地；2026-12-15 核对行为差异）
 
@@ -1742,7 +1742,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 | `d5a1d23` | `fix(web)`：Dialog 失焦修复、单节点/节点 URI 导入、代理页重构、总览「内核内存」文案、19 张截图 v3.1、`kumo-reference.md`/`screenshots/README.md` |
 | （lead docs 提交） | 第四轮文档回填 |
 
-- 生产：`mirage 0.3.4-dev`（`d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）已重部署；`/healthz` commit=`d5a1d23`；两服务 active；`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`；面板 RSS ≈20.9MB、mihomo ≈71.1MB；`/opt/mirage` 仅当前 + `mirage-b543ef6.bak`；旧 `/home/Mirage` 归档保留未动。
+- 生产：`mirage 0.3.4-dev`（`d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）已重部署；`/healthz` commit=`d5a1d23`；两服务 active；`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`；面板 RSS ≈24MB、mihomo ≈73MB；`/opt/mirage` 仅当前 + `mirage-b543ef6.bak`；旧 `/home/Mirage` 归档保留未动。
 
 **① Dialog 逐字失焦**
 
@@ -1763,7 +1763,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 **④ mihomo 内核内存说明**
 
-- 实测：生产 mihomo RSS **62.5–71MB（当前 71.1MB）**，其中 RssAnon≈33MB、RssFile≈37.6MB（二进制/geodata 映射）；同机最小合成配置（1 节点、无 GEOIP）≈45.9MB，加 GEOIP+Country.mmdb≈46.9MB；旧归档 mihomo 曾≈109MB；面板进程 15–21MB（当前 20.9MB）。
+- 实测：生产 mihomo RSS **62.5–73MB（当前 73MB）**，其中 RssAnon≈33MB、RssFile≈37.6MB（二进制/geodata 映射）；同机最小合成配置（1 节点、无 GEOIP）≈45.9MB，加 GEOIP+Country.mmdb≈46.9MB；旧归档 mihomo 曾≈109MB；面板进程 15–28MB（当前 24MB）。
 - 结论：60–70MB 是 mihomo Go 运行时 + 规则/geodata/映射的正常量级，不是面板泄漏/UI 造成；不建议随意调 `GOGC/GOMEMLIMIT`（`GOMEMLIMIT` 可限制但增加 GC/CPU，当前未改动）。
 - UI：总览「内存占用」改为「内核内存」并注明「内核进程，不含面板；面板进程约 15–20MB」（中英文）；生产 CDP 确认新文案存在、旧“内存占用”不存在。
 

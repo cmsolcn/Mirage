@@ -71,7 +71,7 @@
 | 内置订阅输出 | `GET /sub/{token}`（32 位 hex 即凭证、免鉴权、no-store）可供 `mirage sync` 或第三方客户端使用（P9） |
 | 鉴权与安全 | argon2id + 内存会话（Cookie `HttpOnly; SameSite=Lax`，HTTPS 下 `Secure`）+ CSRF/Origin 双校验 + 可选 TOTP + 登录限流/锁定；默认仅本机监听；原生 HTTPS（D18）下强制 `cookie_secure=true`；单管理员（只读/多用户未实现）；`security-totp.md` |
 | 备份与恢复 | 订阅档案整包 JSON（P12）；范围见口径；与 `/sub/{token}` 联动 |
-| 低预算 | **2026-12-15 第四轮**：JS gzip **93.0KB**（≤120）、CSS gzip **14.5KB**（≤15，余量约 0.5KB）；浏览器 JS 堆（mock 5000 连接，CDP GC 后）各页 **2.13–4.11MiB**（总览 2126KiB、连接 4108、代理 2200、订阅 2218、规则 2281、日志 2263、流量 2349、离开连接页回总览 2613KiB）；500 连接 2.09–2.61MiB；24 连接 3.7–4.8MiB；面板 RSS **15–21MB（当前 ≈20.9MB；修复前 ≈98MB、旧面板 ≈20.5MB）**；mihomo 内核 RSS **62–71MB（当前 ≈71.1MB）** 属内核进程、不计入面板预算（RssAnon≈33MB、RssFile≈37.6MB；最小合成≈45.9MB、加 GEOIP≈46.9MB；旧归档 mihomo≈109MB）；后端 5k 负载 RSS 23.6MB（第一轮数据，未重跑；预算 80MB）。**@5000 目标机/真实规模复测与 24h soak 仍 ⏳**，见 [perf-report.md](perf-report.md) |
+| 低预算 | **2026-12-15 第四轮**：JS gzip **93.0KB**（≤120）、CSS gzip **14.5KB**（≤15，余量约 0.5KB）；浏览器 JS 堆（mock 5000 连接，CDP GC 后）各页 **2.13–4.11MiB**（总览 2126KiB、连接 4108、代理 2200、订阅 2218、规则 2281、日志 2263、流量 2349、离开连接页回总览 2613KiB）；500 连接 2.09–2.61MiB；24 连接 3.7–4.8MiB；面板 RSS **15–28MB（当前 ≈24MB；修复前 ≈98MB、旧面板 ≈20.5MB）**；mihomo 内核 RSS **62–73MB（当前 ≈73MB）** 属内核进程、不计入面板预算（RssAnon≈33MB、RssFile≈37.6MB；最小合成≈45.9MB、加 GEOIP≈46.9MB；旧归档 mihomo≈109MB）；后端 5k 负载 RSS 23.6MB（第一轮数据，未重跑；预算 80MB）。**@5000 目标机/真实规模复测与 24h soak 仍 ⏳**，见 [perf-report.md](perf-report.md) |
 
 ## 6. 后续可选（未做，按需排期）
 

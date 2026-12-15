@@ -232,7 +232,7 @@ live 原文编辑 → L1 校验 → 内核原生校验（`mihomo -t` / `xray run
 | 节点延迟 | 6/6 通过，102–192ms（第二轮生产复测；第三轮未重测，配置未变） |
 | 代理 | `curl -x http://127.0.0.1:7891 http://www.gstatic.com/generate_204` → 204，约 48ms（第二轮） |
 | 浏览器 | **生产 CDP（`d5a1d23`）**：登录 200；9 tab 全部存在且可切换；console error/warning 0；横向溢出 0；表单/搜索逐字符 0 失焦；单节点导入创建→1 节点→删除恢复；代理页分组 2/真实节点 6/无 GLOBAL 等/PROXY 下拉 `all` 8 项/自动组无下拉；总览「内核内存」新文案（旧“内存占用”不存在） |
-| 面板/内核 RSS | 面板 15–21MB（当前 ≈20.9MB）；mihomo 内核 62–71MB（当前 ≈71.1MB；RssAnon≈33MB、RssFile≈37.6MB），内核进程、不计入面板预算 |
+| 面板/内核 RSS | 面板 15–28MB（当前 ≈24MB）；mihomo 内核 62–73MB（当前 ≈73MB；RssAnon≈33MB、RssFile≈37.6MB），内核进程、不计入面板预算 |
 | 同步触发 | 内置调度已启用（30m）；手动触发路径沿用第二轮验证（带 CSRF → 200、`exit_code=0`、no-op、约 0.9s） |
 | 归档 | `/home/Mirage` 停用保留（旧二进制/配置/证书/nginx/非 git MD）；`/root/mirage-prod-backup-20261215.tar.gz`（0600）；旧初始密码文件已删除 |
 | 日志 | `journalctl -u mirage-panel`、`journalctl -u mirage-kernel`（含「原生 HTTPS 已启用」「内置定时同步已启用 interval=30m0s」「面板鉴权已启用 users=1 totp=false」「login ok」「手动同步完成 exit_code=0」） |
@@ -265,7 +265,7 @@ live 原文编辑 → L1 校验 → 内核原生校验（`mihomo -t` / `xray run
 - 2026-12-14：统一项目 P0–P14 / O1–O5；v0.3.0 候选基线；旧生产 systemd 化（kernel/panel/sync timer + nginx dashboard）。
 - 2026-12-15 第一轮：登录页/图标/TLS 诊断/订阅间隔修复、xray 标签测试与 CI、OpenAPI 全量、文档/截图重写；旧生产 0.3.4-dev（`ec5e061`）+ 回滚备份 `mirage-0.3.3.bak`。
 - 2026-12-15 第二轮：D17 通用订阅格式、D18 原生 HTTPS/内置调度/两服务/一条命令安装、Kumo 风格图表/布局、本机真机验收、迁移标准布局（`3c439d8` 修 CAP_CHOWN）、发布验证构建（`make release RELVER=0.3.0` 于 `3c439d8` 产出 4 二进制，最终 tag 提交重建）。
-- 2026-12-15 第四轮（15:56）：`e5f1ca5` 代理分组 `all` + mock 内置策略；`95e5469` 一条命令安装/彻底卸载（自动下载校验 mihomo v1.19.34/geodata）；`d5a1d23` 表单失焦/单节点导入/代理页重构/内核内存说明/19 截图 v3.1；生产重部署 `d5a1d23`；面板 RSS ≈20.9MB、mihomo ≈71.1MB；`/opt/mirage` 仅当前 + `mirage-b543ef6.bak`。**发布验证构建尚未包含第三/四轮，最终 tag 提交上重建**。
+- 2026-12-15 第四轮（15:56）：`e5f1ca5` 代理分组 `all` + mock 内置策略；`95e5469` 一条命令安装/彻底卸载（自动下载校验 mihomo v1.19.34/geodata）；`d5a1d23` 表单失焦/单节点导入/代理页重构/内核内存说明/19 截图 v3.1；生产重部署 `d5a1d23`；面板 RSS ≈24MB、mihomo ≈73MB；`/opt/mirage` 仅当前 + `mirage-b543ef6.bak`。**发布验证构建尚未包含第三/四轮，最终 tag 提交上重建**。
 - 2026-12-15 第三轮（14:51）：`b3ff71f` UI v3（Cloudflare 风格壳层、代理/订阅/规则增强、浏览器内存优化、19 张截图）；`b543ef6` 登录后 `debug.FreeOSMemory()` 归还 argon2id 临时内存；生产重部署 `b543ef6`；生产 CDP 复核 9 tab/console 0/溢出 0、RSS ≈17.8MB；浏览器 5000 连接堆 2.15–4.15MiB。**发布验证构建尚未包含第三轮，最终 tag 提交上重建**。
 
 ### 11.3 文档关系

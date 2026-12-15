@@ -17,7 +17,7 @@
 - 版本：最新正式 tag **v0.2.2**；**v0.3.0 候选 = P9–P14 + O1–O5 + 2026-12-15 第一/二/三/四轮**，tag 与 GitHub Release 待用户确认；`v0.1.0` 未单独打 tag（内容并入 `v0.2.0`）。
 - 生产：标准布局（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）；**仅两服务 `mirage-kernel` + `mirage-panel` active**；面板**原生 HTTPS `:8443`**；内置 30m 调度；`--no-tun`；mihomo `7891/9091`；无 nginx/timer/8081/6060；**第四轮 15:56 重部署 `d5a1d23`**（`/healthz`、登录、浏览器 CDP、RSS/安装卸载复核见 §15）；`/opt/mirage` 仅当前 + `mirage-b543ef6.bak`；旧 `/home/Mirage`（`ec5e061`）归档（§13.1–§13.3、§15.2）。
 - 生产订阅/验收：通用格式真实订阅（base64 URI：1 SS + 5 VLESS Reality，6 节点）；真实 E2E **PASS=13**；生产同步 `last_result=no-op`（首次 `reloaded`）、`proxy_count=6`、live 与 `last-good` 同 sha（`22079a39…`）；6/6 延迟 **102–192ms**；代理 204（约 48ms）；旧初始密码文件已删除（§13.4）。
-- **第四轮 UI/脚本/内存**：Dialog 逐字失焦修复、单节点/节点 URI 导入、代理页分组 `all` 重构、内核内存说明；一条命令安装/彻底卸载；浏览器 5000 连接 JS 堆 2.13–4.11MiB；面板 RSS 15–21MB（≈20.9MB）、mihomo 内核 62–71MB（≈71.1MB，另计）；JS/CSS 93.0/14.5KB；vitest 10 文件 49 passed；19 张截图 v3.1（总览 1440×1470）；生产 CDP 9 tab、表单/搜索 0 失焦、单节点创建/删除、代理页 6 真实节点/PROXY all 8 项、console 0/overflow 0（§15.2–§15.3）。
+- **第四轮 UI/脚本/内存**：Dialog 逐字失焦修复、单节点/节点 URI 导入、代理页分组 `all` 重构、内核内存说明；一条命令安装/彻底卸载；浏览器 5000 连接 JS 堆 2.13–4.11MiB；面板 RSS 15–28MB（≈24MB）、mihomo 内核 62–73MB（≈73MB，另计）；JS/CSS 93.0/14.5KB；vitest 10 文件 49 passed；19 张截图 v3.1（总览 1440×1470）；生产 CDP 9 tab、表单/搜索 0 失焦、单节点创建/删除、代理页 6 真实节点/PROXY all 8 项、console 0/overflow 0（§15.2–§15.3）。
 - 发布产物：`make release RELVER=0.3.0` 此前在第二轮代码 HEAD `3c439d8` 上验证（4 二进制 + `SHA256SUMS`）；**第三/四轮 `b3ff71f`/`b543ef6`/`e5f1ca5`/`95e5469`/`d5a1d23` 尚未进入任何发布验证构建；最终 tag 确认后须在 tag 提交上重建并包含第三/四轮**。
 - 未完成回填：v0.3.0 tag/Release、24h soak、Debian 12 arm64 VPS 真机（含 POC-4 TUN/POC-5）、浏览器 JS 堆@5000 目标机复测、Xray 真机、旧 `/home/Mirage` 归档/非 git 文档处置、新布局二进制回滚备份/演练（仅一个 `mirage-b543ef6.bak`）（§15.4、§16）。
 
@@ -202,7 +202,7 @@
 
 ### 7.3 v0.3.0 发布 Gate（当前候选）
 
-逐项证据见 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)；摘要：本地检查/前端预算/真实 E2E（真实订阅）/生产迁移与验收（标准布局、两服务、原生 HTTPS、真实同步/延迟/代理/9 tab）/第一轮升级回滚演练/第三轮 UI v3/第四轮（生产 CDP 复核、表单/单节点/代理页、安装卸载、内核内存；生产 CDP 9 tab、0 失焦、单节点创建/删除、代理 6 节点、RSS ≈20.9MB）/浏览器 5000 连接堆 2.13–4.11MiB/文档/安全审计均已完成；**tag、Release、产物重建（在最终 tag 提交上，须包含 `b3ff71f`/`b543ef6`/`e5f1ca5`/`95e5469`/`d5a1d23`）、24h soak、Debian 12 arm64 VPS 真机/TUN、浏览器 JS 堆@5000 目标机复测待完成**；旧上游证书事件为历史（旧布局已归档，§13）。
+逐项证据见 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)；摘要：本地检查/前端预算/真实 E2E（真实订阅）/生产迁移与验收（标准布局、两服务、原生 HTTPS、真实同步/延迟/代理/9 tab）/第一轮升级回滚演练/第三轮 UI v3/第四轮（生产 CDP 复核、表单/单节点/代理页、安装卸载、内核内存；生产 CDP 9 tab、0 失焦、单节点创建/删除、代理 6 节点、RSS ≈24MB）/浏览器 5000 连接堆 2.13–4.11MiB/文档/安全审计均已完成；**tag、Release、产物重建（在最终 tag 提交上，须包含 `b3ff71f`/`b543ef6`/`e5f1ca5`/`95e5469`/`d5a1d23`）、24h soak、Debian 12 arm64 VPS 真机/TUN、浏览器 JS 堆@5000 目标机复测待完成**；旧上游证书事件为历史（旧布局已归档，§13）。
 
 ---
 
@@ -468,7 +468,7 @@
 |---|---|
 | 提交 | `e5f1ca5`（代理分组暴露 `all` + mock 内置策略/GLOBAL）；`95e5469`（一条命令安装/彻底卸载）；`d5a1d23`（表单失焦/单节点导入/代理页重构/内核内存/19 截图 v3.1） |
 | 生产 | 2026-12-15 15:56 +08 重部署 `d5a1d23`（`0.3.4-dev`，built 07:56:53Z）；`/healthz` commit=`d5a1d23`；两服务 active；`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`；`/opt/mirage` 仅当前 + `mirage-b543ef6.bak`；旧 `/home/Mirage` 未动 |
-| 面板/内核 RSS | 面板 ≈20.9MB（15–21MB）；mihomo 内核 ≈71.1MB（62–71MB；RssAnon≈33MB、RssFile≈37.6MB；最小合成配置≈45.9MB、加 GEOIP≈46.9MB；旧归档 mihomo≈109MB） |
+| 面板/内核 RSS | 面板 ≈24MB（15–28MB）；mihomo 内核 ≈73MB（62–73MB；RssAnon≈33MB、RssFile≈37.6MB；最小合成配置≈45.9MB、加 GEOIP≈46.9MB；旧归档 mihomo≈109MB） |
 | 发布构建 | 旧验证仍在 `3c439d8`（不含第三/四轮）；最终 tag 提交上重建并验证 |
 
 ### 15.2 修复与体验
@@ -476,7 +476,7 @@
 - **Dialog 逐字失焦**：`open` 改为布尔边沿 + 微任务焦点校验 + 关闭仅恢复仍连接元素；CDP 名称/间隔/URL/内容/节点搜索/代理搜索逐字符 0 失焦。
 - **单节点/节点 URI**：来源「远程订阅 / 手动导入·节点 URI」；工具栏「导入节点」；`profile-utils.resolveProfileSubmission` 识别 vless/ss/vmess/trojan/hysteria2/hy2/tuic/socks5；URL 空但内容非空归 manual；节点管理支持单条/多条 URI 导入；生产 CDP 创建合成 vless 单节点（节点数=1）→节点管理 1 节点→删除恢复。
 - **代理页**：后端 `Proxy.all`；前端隐藏内置伪节点/GLOBAL，selector 下拉只用 `all`，自动组只读并解析最终出口；当前分组（默认 PROXY）、节点「使用/切换」、高亮、自动组禁切、测速全部/选中并发进度；生产 CDP 分组 2、真实节点 6（原 12 中 GLOBAL/COMPATIBLE 等不出现）、PROXY 下拉恰为 `all` 8 项、自动组无下拉、搜索 0 失焦、console 0/overflow 0。
-- **内核内存**：总览「内存占用」→「内核内存」并注明不含面板；mihomo 62–71MB 为正常量级（非面板/UI 泄漏）；不建议随意调 GOGC/GOMEMLIMIT。
+- **内核内存**：总览「内存占用」→「内核内存」并注明不含面板；mihomo 62–73MB 为正常量级（非面板/UI 泄漏）；不建议随意调 GOGC/GOMEMLIMIT。
 - **一条命令安装/卸载**：安装 `--url` 默认自动构建/发现/下载校验 mihomo v1.19.34 + geodata、自签 TLS、随机密码、两服务/healthz；卸载默认彻底清理，`--keep-data` 保留配置/状态/mihomo，`--purge-legacy` 删旧 `/home/Mirage`；隔离 S1–S16 + lead 安装/卸载 smoke 全绿；生产未执行安装/卸载。
 
 ### 15.3 本地验证与预算（第四轮最终树）
