@@ -96,3 +96,26 @@ export function canSwitchTo(group: Proxy, nodeName: string, proxies: Proxy[]): b
 export function defaultCurrentGroup(proxies: Proxy[]): Proxy | undefined {
   return selectorGroups(proxies)[0] ?? visibleGroups(proxies)[0];
 }
+
+
+/** 代理模式（与 mihomo runtime.mode 一致）。 */
+export const PROXY_MODES = ["rule", "global", "direct"] as const;
+export type ProxyMode = (typeof PROXY_MODES)[number];
+
+/** 判断字符串是否为受支持代理模式。 */
+export function isProxyMode(value: unknown): value is ProxyMode {
+  return typeof value === "string" && (PROXY_MODES as readonly string[]).includes(value);
+}
+
+export interface QuickSelector {
+  group: Proxy;
+  members: GroupMember[];
+}
+
+/** 总览快捷切换使用的 selector 分组：优先 PROXY，否则首个 selector；无则返回 null。 */
+export function resolveProxySelector(proxies: Proxy[]): QuickSelector | null {
+  const groups = visibleGroups(proxies);
+  const group = groups.find((item) => item.name.trim().toUpperCase() === "PROXY" && canSwitchGroup(item)) ?? groups.find(canSwitchGroup);
+  if (!group) return null;
+  return { group, members: describeMembers(group, proxies) };
+}

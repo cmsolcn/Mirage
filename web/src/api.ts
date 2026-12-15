@@ -74,12 +74,6 @@ export interface Traffic {
   down_total: number;
 }
 
-export interface MemoryPoint {
-  t: number;
-  inuse: number;
-  limit: number;
-}
-
 export interface Connection {
   id: string;
   start: string;

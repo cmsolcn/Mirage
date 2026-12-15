@@ -9,7 +9,9 @@ import {
   groupMembers,
   isBuiltinProxy,
   realNodes,
+  isProxyMode,
   resolveFinalNode,
+  resolveProxySelector,
   selectorGroups,
   visibleGroups,
 } from "./proxy-utils";
@@ -81,5 +83,26 @@ describe("proxy-utils 分组与切换", () => {
     expect(canSwitchTo(proxy, "自动", proxies)).toBe(true);
     expect(canSwitchTo(proxy, "DIRECT", proxies)).toBe(true);
     expect(canSwitchTo(auto, "node-b", proxies)).toBe(false);
+  });
+});
+
+describe("proxy-utils 快捷切换", () => {
+  it("优先 PROXY selector，成员来自 all", () => {
+    const quick = resolveProxySelector(proxies);
+    expect(quick?.group.name).toBe("PROXY");
+    expect(quick?.members.map((m) => m.name)).toEqual(["自动", "DIRECT", "node-a", "node-b"]);
+  });
+
+  it("无 PROXY 时回退首个 selector；仅自动组/空列表返回 null", () => {
+    const onlyGlobal = proxies.filter((p) => p.name === "GLOBAL" || p.name === "node-a");
+    expect(resolveProxySelector(onlyGlobal)?.group.name).toBe("GLOBAL");
+    expect(resolveProxySelector([{ name: "自动", type: "url-test", now: "node-a", alive: false, delay: 0, group: true }])).toBeNull();
+    expect(resolveProxySelector([])).toBeNull();
+  });
+
+  it("校验代理模式", () => {
+    for (const mode of ["rule", "global", "direct"]) expect(isProxyMode(mode)).toBe(true);
+    expect(isProxyMode("off")).toBe(false);
+    expect(isProxyMode(null)).toBe(false);
   });
 });

@@ -1,11 +1,12 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { api, type MemoryPoint, type Meta, type Overview, type Rule, type SyncReport, type TagStat, type TrafficPoint } from "../api";
+import { api, type Meta, type Overview, type Proxy, type Rule, type SyncReport, type TagStat, type TrafficPoint } from "../api";
 import type { ConnSummary, EgressSummary } from "../summary";
 import { fmtRate, fmtTime, fmtTotal, fmtUptime, ruleZh } from "../format";
 import { t } from "../i18n";
-import { Badge, Button, EmptyState, MiniList, StatCard, Widget, toast } from "../components/ui";
-import { ConnectionsChart, MemoryChart, TrafficChart } from "../components/charts";
+import { Badge, Button, EmptyState, MiniList, Select, StatCard, Widget, toast } from "../components/ui";
+import { ConnectionsChart, TrafficChart } from "../components/charts";
 import Donut from "../components/Donut";
+import { PROXY_MODES, groupEgress, resolveProxySelector, type ProxyMode } from "../proxy-utils";
 
 export interface ConnPeak {
   t: number;
@@ -16,7 +17,6 @@ export default function OverviewPage(props: {
   meta: Meta | null;
   overview: Overview | null;
   points: TrafficPoint[];
-  memory: MemoryPoint[];
   connPeaks: ConnPeak[];
   connSummary: ConnSummary;
   egress: EgressSummary;
@@ -29,6 +29,9 @@ export default function OverviewPage(props: {
   const [syncReport, setSyncReport] = createSignal<SyncReport | null>(null);
   const [syncBusy, setSyncBusy] = createSignal(false);
   const [syncError, setSyncError] = createSignal("");
+  const [proxies, setProxies] = createSignal<Proxy[]>([]);
+  const [modeBusy, setModeBusy] = createSignal(false);
+  const [nodeBusy, setNodeBusy] = createSignal(false);
 
   const syncState = () => syncReport()?.state;
   const syncTone = (): "neutral" | "ok" | "warn" | "danger" => {
@@ -74,8 +77,13 @@ export default function OverviewPage(props: {
       loadSync();
     }
   };
+  const loadProxies = () => {
+    if (isXray()) return;
+    api.proxies().then(setProxies).catch(() => setProxies([]));
+  };
   onMount(() => {
     loadSync();
+    loadProxies();
     const offline = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("offline");
     const timer = offline ? undefined : window.setInterval(() => {
       if (!syncBusy()) loadSync();
@@ -88,6 +96,54 @@ export default function OverviewPage(props: {
   const isXray = () => props.meta?.kind === "xray";
   const mode = () => props.overview?.mode ?? "";
   const modeLabel = () => (mode() ? t(`overview.mode.${mode()}`, undefined) !== `overview.mode.${mode()}` ? t(`overview.mode.${mode()}`) : mode() : "-");
+
+  /** 快捷切换：PROXY selector 分组、成员来自 group.all（proxy-utils 纯函数）。 */
+  const quick = createMemo(() => resolveProxySelector(proxies()));
+  const quickEgress = createMemo(() => {
+    const selector = quick();
+    if (!selector) return "-";
+    const { selected, final } = groupEgress(selector.group, proxies());
+    if (!selected) return "-";
+    return selected !== final ? `${selected} → ${final}` : final;
+  });
+  const quickOptions = () => (quick()?.members ?? []).map((member) => ({ value: member.name, label: member.name }));
+
+  const switchMode = async (next: ProxyMode) => {
+    if (modeBusy() || mode() === next) return;
+    setModeBusy(true);
+    try {
+      await api.patchRuntime({ mode: next });
+      toast(t("overview.quick.modeDone", { mode: t(`overview.mode.${next}`) }), "ok");
+      props.onRefresh();
+      loadProxies();
+    } catch (err) {
+      toast(t("overview.quick.modeFailed", { err: String(err) }), "danger");
+    } finally {
+      setModeBusy(false);
+    }
+  };
+
+  const switchNode = async (name: string) => {
+    const selector = quick();
+    if (!selector || nodeBusy() || selector.group.now === name) return;
+    setNodeBusy(true);
+    try {
+      await api.selectProxy(selector.group.name, name);
+      toast(t("overview.quick.nodeDone", { name }), "ok");
+      loadProxies();
+      props.onRefresh();
+    } catch (err) {
+      toast(t("overview.quick.nodeFailed", { err: String(err) }), "danger");
+    } finally {
+      setNodeBusy(false);
+    }
+  };
+
+  const refreshAll = () => {
+    props.onRefresh();
+    loadSync();
+    loadProxies();
+  };
 
   const topRules = () => props.topRules;
 
@@ -104,7 +160,6 @@ export default function OverviewPage(props: {
 
   const trafficSpark = () => props.points.slice(-40).map((point) => point.up);
   const downSpark = () => props.points.slice(-40).map((point) => point.down);
-  const memorySpark = () => props.memory.slice(-40).map((point) => point.inuse);
   const connSpark = () => props.connPeaks.slice(-40).map((peak) => peak.n);
 
   const networkSegments = createMemo(() => [
@@ -156,7 +211,7 @@ export default function OverviewPage(props: {
           </div>
         </div>
         <div class="actions">
-          <Button variant="ghost" size="sm" icon="refresh" onClick={props.onRefresh}>
+          <Button variant="ghost" size="sm" icon="refresh" onClick={refreshAll}>
             {t("overview.refresh")}
           </Button>
         </div>
@@ -240,8 +295,6 @@ export default function OverviewPage(props: {
           sub={t("overview.memoryNote")}
           icon="memory"
           tone="var(--memory)"
-          spark={memorySpark()}
-          sparkTone="var(--memory)"
           title={`${t("overview.memoryNote")}${memoryLimit() > 0 ? ` · ${t("overview.memoryLimit", { limit: fmtTotal(memoryLimit()) })}` : ""}`}
         />
       </div>
@@ -339,17 +392,52 @@ export default function OverviewPage(props: {
         <Widget
           title={t("overview.chart.flow")}
           hint={t("overview.chart.flowHint", { sec: 120 })}
-          span={8}
+          span={isXray() ? 12 : 8}
         >
-          <TrafficChart points={props.points} height={248} />
+          <TrafficChart points={props.points} height={112} />
         </Widget>
-        <Widget
-          title={t("overview.chart.memory")}
-          hint={t("overview.chart.memoryHint", { limit: memoryLimit() > 0 ? fmtTotal(memoryLimit()) : "—" })}
-          span={4}
-        >
-          <MemoryChart points={props.memory} limit={memoryLimit()} height={248} />
-        </Widget>
+        <Show when={!isXray()}>
+          <Widget title={t("overview.quick.title")} hint={t("overview.quick.hint")} span={4}>
+            <div class="quick-switch">
+              <div class="quick-row">
+                <span class="quick-label">{t("overview.quick.mode")}</span>
+                <div class="option-row">
+                  <For each={PROXY_MODES}>
+                    {(item) => (
+                      <button
+                        type="button"
+                        class="option-card"
+                        aria-pressed={mode() === item}
+                        disabled={modeBusy()}
+                        onClick={() => void switchMode(item)}
+                      >
+                        {t(`overview.mode.${item}`)}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </div>
+              <div class="quick-row">
+                <div class="quick-label-row">
+                  <span class="quick-label">{t("overview.quick.node")}</span>
+                  <span class="quick-egress">
+                    {t("overview.quick.egress")}: <b>{quickEgress()}</b>
+                  </span>
+                </div>
+                <Show when={quick()} fallback={<p class="quick-hint">{t("overview.quick.unavailable")}</p>}>
+                  <Select
+                    value={quick()!.group.now ?? ""}
+                    options={quickOptions()}
+                    disabled={nodeBusy()}
+                    ariaLabel={t("overview.quick.node")}
+                    onChange={(name) => void switchNode(name)}
+                  />
+                </Show>
+                <p class="quick-hint">{t("overview.quick.nodeHint")}</p>
+              </div>
+            </div>
+          </Widget>
+        </Show>
 
         <Widget
           title={t("overview.chart.connTrend")}

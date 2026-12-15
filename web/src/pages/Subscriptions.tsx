@@ -132,8 +132,8 @@ export default function SubscriptionsPage() {
     setBatchBusy(true);
     try {
       for (const profile of list) await api.refreshProfile(profile.id);
-      toast(t("subs.batchDone", { n: list.length }), "ok");
       await load();
+      await toastWithSync(t("subs.batchDone", { n: list.length }));
     } catch (err) {
       setError(fail(err));
     } finally {
@@ -150,6 +150,56 @@ export default function SubscriptionsPage() {
   const fail = (err: unknown) => {
     if (err instanceof ApiError) return err.message;
     return String(err);
+  };
+
+  type KernelSyncOutcome =
+    | { kind: "silent" }
+    | { kind: "ok" }
+    | { kind: "busy" }
+    | { kind: "warn" }
+    | { kind: "failed"; code?: number; message?: string };
+
+  /** 订阅变更后触发一次同步：未配置/不可用（mock、501）静默跳过；成功/失败与保存结果合并为一条 toast。 */
+  const syncKernel = async (): Promise<KernelSyncOutcome> => {
+    try {
+      const report = await api.syncStatus();
+      if (!report.available || !report.can_run) return { kind: "silent" };
+      if (report.running) return { kind: "busy" };
+    } catch {
+      return { kind: "silent" };
+    }
+    try {
+      const out = await api.runSync();
+      const code = out.result.exit_code;
+      if (code === 0) return { kind: "ok" };
+      if (code === 75) return { kind: "warn" };
+      return { kind: "failed", code };
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 501) return { kind: "silent" };
+        if (err.status === 409) return { kind: "busy" };
+        return { kind: "failed", message: err.message };
+      }
+      return { kind: "failed", message: String(err) };
+    }
+  };
+
+  const toastWithSync = async (base: string) => {
+    const outcome = await syncKernel();
+    let suffix = "";
+    let tone: "ok" | "default" | "danger" = "ok";
+    if (outcome.kind === "ok") suffix = t("sync.applied");
+    else if (outcome.kind === "busy") {
+      suffix = t("sync.busy");
+      tone = "default";
+    } else if (outcome.kind === "warn") {
+      suffix = t("sync.warn");
+      tone = "default";
+    } else if (outcome.kind === "failed") {
+      suffix = outcome.code !== undefined ? t("sync.failed", { code: outcome.code }) : t("sync.failedReason", { err: outcome.message ?? "" });
+      tone = "danger";
+    }
+    toast(suffix ? `${base} · ${suffix}` : base, tone);
   };
 
   const nodeTypeCounts = (detail?: ProfileDetail) => {
@@ -185,7 +235,7 @@ export default function SubscriptionsPage() {
       setNodeSelected(new Set<string>());
       setDetail(await api.profile(detail.id));
       await load();
-      toast(t("subs.batchDeleted", { n: removed }), "ok");
+      await toastWithSync(t("subs.batchDeleted", { n: removed }));
     } catch (err) {
       setNodeError(fail(err));
     } finally {
@@ -235,18 +285,23 @@ export default function SubscriptionsPage() {
       interval_hours: Number.isFinite(interval) ? interval : 12,
     };
     if (state.mode === "create" && resolved.value.type === "manual") payload.content = resolved.value.content ?? "";
+    const previous = state.mode === "edit" ? profiles().find((profile) => profile.id === state.id) : undefined;
+    const needSync =
+      state.mode === "create"
+        ? resolved.value.type === "manual"
+        : resolved.value.type === "remote" && state.url.trim() !== (previous?.url ?? "");
     setSaving(true);
     setFormError("");
     try {
       if (state.mode === "create") {
         await api.createProfile(payload);
-        toast(t("profiles.saved"), "ok");
       } else {
         await api.updateProfile(state.id, payload);
-        toast(t("profiles.saved"), "ok");
       }
       setForm(null);
       await load();
+      if (needSync) await toastWithSync(t("profiles.saved"));
+      else toast(t("profiles.saved"), "ok");
     } catch (err) {
       setFormError(fail(err));
     } finally {
@@ -259,8 +314,8 @@ export default function SubscriptionsPage() {
     setError("");
     try {
       await api.refreshProfile(profile.id);
-      toast(t("profiles.saved"), "ok");
       await load();
+      await toastWithSync(t("profiles.refreshed"));
     } catch (err) {
       setError(fail(err));
     } finally {
@@ -290,10 +345,10 @@ export default function SubscriptionsPage() {
     setNodeError("");
     try {
       const result: AddNodesResult = await api.addProfileNodes(current.id, nodeYAML(), replace());
-      toast(t("profiles.imported", { added: result.added, replaced: result.replaced }), "ok");
       setNodeYAML("");
       setDetail(await api.profile(current.id));
       await load();
+      await toastWithSync(t("profiles.imported", { added: result.added, replaced: result.replaced }));
     } catch (err) {
       setNodeError(fail(err));
     } finally {
@@ -308,8 +363,8 @@ export default function SubscriptionsPage() {
     setNodeError("");
     try {
       setDetail(await api.removeProfileNode(current.id, name));
-      toast(t("profiles.removed"), "ok");
       await load();
+      await toastWithSync(t("profiles.removed"));
     } catch (err) {
       setNodeError(fail(err));
     } finally {
@@ -332,8 +387,9 @@ export default function SubscriptionsPage() {
     setError("");
     try {
       const detail = await api.duplicateProfile(profile.id);
-      toast(t("profiles.duplicated", { name: detail.name }), "ok");
       await load();
+      if (detail.type === "manual") await toastWithSync(t("profiles.duplicated", { name: detail.name }));
+      else toast(t("profiles.duplicated", { name: detail.name }), "ok");
     } catch (err) {
       setError(String(err));
     }
@@ -379,6 +435,7 @@ export default function SubscriptionsPage() {
       await api.deleteProfile(target.id);
       setRemove(null);
       await load();
+      await toastWithSync(t("profiles.deleted"));
     } catch (err) {
       setError(fail(err));
     } finally {
@@ -641,6 +698,7 @@ export default function SubscriptionsPage() {
                     onInput={(event) => setForm({ ...state(), content: event.currentTarget.value })}
                   />
                 </label>
+                <p class="form-hint full">{t("profiles.autoApplyHint")}</p>
               </Show>
               <Show when={state().mode === "create" && state().type === "remote"}>
                 <p class="form-hint full">{t("profiles.autoDetectHint")}</p>
@@ -779,6 +837,7 @@ export default function SubscriptionsPage() {
               <div class="import-box">
                 <h4>{t("profiles.importTitle")}</h4>
                 <p class="small">{t("profiles.importHint")}</p>
+                <p class="small auto-apply-hint">{t("profiles.autoApplyHint")}</p>
                 <textarea
                   class="code-input"
                   spellcheck={false}

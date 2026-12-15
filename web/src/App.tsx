@@ -6,7 +6,6 @@ import {
   subscribeEvents,
   type Connection,
   type LogEntry,
-  type MemoryPoint,
   type Meta,
   type Overview,
   type Rule,
@@ -60,7 +59,6 @@ const TAB_IDS = TABS.map((item) => item.id);
 const GROUP_LABEL_KEY = (group: NavGroup) => (group === "overview" ? "nav.group.overview" : group === "network" ? "nav.group.network" : "nav.group.system");
 
 const MAX_POINTS = 300;
-const MAX_MEMORY = 300;
 const MAX_PEAKS = 300;
 const MAX_LOGS = 200;
 
@@ -91,7 +89,6 @@ function Panel(props: { user: string; onLogout: () => void }) {
   const [meta, setMeta] = createSignal<Meta | null>(null);
   const [overview, setOverview] = createSignal<Overview | null>(null);
   const [points, setPoints] = createSignal<TrafficPoint[]>([]);
-  const [memoryPoints, setMemoryPoints] = createSignal<MemoryPoint[]>([]);
   const [connPeaks, setConnPeaks] = createSignal<ConnPeak[]>([]);
   const [connSummary, setConnSummary] = createSignal<ConnSummary>(EMPTY_CONN_SUMMARY);
   const [egress, setEgress] = createSignal<EgressSummary>(EMPTY_EGRESS);
@@ -336,14 +333,6 @@ function Panel(props: { user: string; onLogout: () => void }) {
           return next.length > MAX_POINTS ? next.slice(next.length - MAX_POINTS) : next;
         });
       },
-      memory: (data) => {
-        const item = data as { inuse?: number; oslimit?: number };
-        const limit = item.oslimit ?? 0;
-        setMemoryPoints((prev) => {
-          const next = [...prev, { t: Math.floor(Date.now() / 1000), inuse: item.inuse ?? 0, limit }];
-          return next.length > MAX_MEMORY ? next.slice(next.length - MAX_MEMORY) : next;
-        });
-      },
       connections: (data) => {
         const list = (data as { connections?: Connection[] }).connections ?? [];
         // 只保留聚合摘要；完整连接数组仅在 Connections tab 活跃时持有。
@@ -534,7 +523,6 @@ function Panel(props: { user: string; onLogout: () => void }) {
               meta={meta()}
               overview={overview()}
               points={points()}
-              memory={memoryPoints()}
               connPeaks={connPeaks()}
               connSummary={connSummary()}
               egress={egress()}

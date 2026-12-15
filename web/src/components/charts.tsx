@@ -1,7 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
-import type { MemoryPoint, TrafficPoint } from "../api";
+import type { TrafficPoint } from "../api";
 import { t } from "../i18n";
 
 /* ==========================================================================
@@ -80,27 +80,9 @@ function rateLabel(value: number): string {
   return `${Math.round(value)} B/s`;
 }
 
-/** 字节格式化（内存轴/上限/图例）。 */
-function byteLabel(value: number): string {
-  if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(1)} GB`;
-  if (value >= 1024 * 1024) {
-    const mb = value / (1024 * 1024);
-    return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB`;
-  }
-  if (value >= 1024) return `${Math.round(value / 1024)} KB`;
-  return `${Math.round(value)} B`;
-}
-
 /** 速率轴：按 KiB 取整步长，避免 2.0/3.9 KB/s 这类怪刻度。 */
 function rateSplits(min: number, max: number): number[] {
   return niceSplits(min / 1024, max / 1024, 4).map((value) => value * 1024);
-}
-
-/** 字节轴：按 MiB/KiB 取整步长。 */
-function byteSplits(min: number, max: number): number[] {
-  if (max >= 1024 * 1024) return niceSplits(min / (1024 * 1024), max / (1024 * 1024), 4).map((v) => v * 1024 * 1024);
-  if (max >= 1024) return niceSplits(min / 1024, max / 1024, 4).map((v) => v * 1024);
-  return niceSplits(min, max, 4);
 }
 
 /** 整数轴（连接数）。 */
@@ -573,60 +555,6 @@ export function TrafficChart(props: { points: TrafficPoint[]; height?: number; w
         currentValues={current}
         height={height()}
         ariaLabel={t("overview.chart.flow")}
-      />
-    </Show>
-  );
-}
-
-/** 内存曲线（0 → limit；Kumo threshold 参考线）。 */
-export function MemoryChart(props: { points: MemoryPoint[]; height?: number; limit: number }) {
-  const height = () => props.height ?? 180;
-  const series: ChartSeries[] = [
-    { key: "memory", label: () => t("chart.memory"), color: () => token("--chart-memory", "#7c3aed"), format: byteLabel },
-  ];
-
-  const data = (): uPlot.AlignedData => {
-    const now = Math.floor(Date.now() / 1000);
-    const from = now - 300;
-    const points = props.points.filter((point) => point.t >= from && point.t <= now + 1);
-    const xs = [from, ...points.map((point) => point.t)];
-    const inuse = [points[0]?.inuse ?? 0, ...points.map((point) => point.inuse)];
-    if (xs[xs.length - 1] < now) {
-      xs.push(now);
-      inuse.push(inuse[inuse.length - 1]);
-    }
-    return [xs, inuse] as uPlot.AlignedData;
-  };
-
-  const current = () => [props.points[props.points.length - 1]?.inuse ?? 0];
-
-  const yRange = (): [number, number] => {
-    const rows = data();
-    let max = 0;
-    for (const value of rows[1] as number[]) if (value > max) max = value;
-    const limit = props.limit;
-    const top = limit > 0 ? Math.max(limit * 1.2, max * 1.15) : Math.max(max * 1.3, 64 * 1024 * 1024);
-    return [0, top];
-  };
-
-  return (
-    <Show when={props.points.length > 1} fallback={<ChartSkeleton height={height()} />}>
-      <TimeChart
-        series={series}
-        data={data()}
-        xRange={() => {
-          const xs = data()[0] as number[];
-          return [xs[0], xs[xs.length - 1]];
-        }}
-        yRange={yRange}
-        ySplits={byteSplits}
-        yFormat={byteLabel}
-        currentValues={current}
-        height={height()}
-        toggleable={false}
-        threshold={props.limit}
-        thresholdLabel={props.limit > 0 ? t("chart.limit", { limit: byteLabel(props.limit) }) : undefined}
-        ariaLabel={t("overview.chart.memory")}
       />
     </Show>
   );
