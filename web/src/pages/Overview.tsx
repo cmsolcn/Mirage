@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { api, type Connection, type MemoryPoint, type Meta, type Overview, type Proxy, type Rule, type SyncReport, type TagStat, type TrafficPoint } from "../api";
+import { api, type MemoryPoint, type Meta, type Overview, type Rule, type SyncReport, type TagStat, type TrafficPoint } from "../api";
+import type { ConnSummary, EgressSummary } from "../summary";
 import { fmtRate, fmtTime, fmtTotal, fmtUptime, ruleZh } from "../format";
 import { t } from "../i18n";
 import { Badge, Button, EmptyState, MiniList, StatCard, Widget, toast } from "../components/ui";
@@ -17,9 +18,9 @@ export default function OverviewPage(props: {
   points: TrafficPoint[];
   memory: MemoryPoint[];
   connPeaks: ConnPeak[];
-  connections: Connection[];
-  proxies: Proxy[];
-  rules: Rule[];
+  connSummary: ConnSummary;
+  egress: EgressSummary;
+  topRules: Rule[];
   tags: TagStat[];
   onRefresh: () => void;
 }) {
@@ -88,24 +89,12 @@ export default function OverviewPage(props: {
   const mode = () => props.overview?.mode ?? "";
   const modeLabel = () => (mode() ? t(`overview.mode.${mode()}`, undefined) !== `overview.mode.${mode()}` ? t(`overview.mode.${mode()}`) : mode() : "-");
 
-  const topRules = createMemo(() =>
-    props.rules
-      .slice()
-      .sort((a, b) => b.hit_count - a.hit_count)
-      .slice(0, 5)
-      .filter((rule) => rule.hit_count > 0),
-  );
+  const topRules = () => props.topRules;
 
-  const egress = createMemo(() => {
-    const group = props.proxies.find((proxy) => proxy.name === "PROXY" && proxy.group);
-    return group?.now ?? "";
-  });
-  const egressNode = createMemo(() => props.proxies.find((proxy) => proxy.name === egress() && !proxy.group));
+  const egress = () => props.egress.name;
   const delay = createMemo(() => {
     const override = delayOverride()[egress()];
-    if (override !== undefined) return override;
-    const node = egressNode();
-    return node && node.delay > 0 ? node.delay : 0;
+    return override !== undefined ? override : props.egress.delay;
   });
 
   const uptimeSeconds = () => {
@@ -118,39 +107,14 @@ export default function OverviewPage(props: {
   const memorySpark = () => props.memory.slice(-40).map((point) => point.inuse);
   const connSpark = () => props.connPeaks.slice(-40).map((peak) => peak.n);
 
-  const networkSegments = createMemo(() => {
-    let tcp = 0;
-    let udp = 0;
-    let other = 0;
-    for (const connection of props.connections) {
-      const network = (connection.network ?? "").toLowerCase();
-      if (network === "tcp") tcp += 1;
-      else if (network === "udp") udp += 1;
-      else other += 1;
-    }
-    return [
-      { label: t("overview.network.tcp"), value: tcp, color: "var(--chart-cat-1)" },
-      { label: t("overview.network.udp"), value: udp, color: "var(--chart-cat-5)" },
-      { label: t("overview.network.other"), value: other, color: "var(--chart-disabled)" },
-    ];
-  });
+  const networkSegments = createMemo(() => [
+    { label: t("overview.network.tcp"), value: props.connSummary.tcp, color: "var(--chart-cat-1)" },
+    { label: t("overview.network.udp"), value: props.connSummary.udp, color: "var(--chart-cat-5)" },
+    { label: t("overview.network.other"), value: props.connSummary.other, color: "var(--chart-disabled)" },
+  ]);
 
-  const hotProxies = createMemo(() => {
-    const rows = new Map<string, { count: number; up: number; down: number }>();
-    for (const connection of props.connections) {
-      const chains = connection.chains ?? [];
-      const name = chains.length > 0 ? chains[chains.length - 1] : connection.rule ?? "-";
-      const row = rows.get(name) ?? { count: 0, up: 0, down: 0 };
-      row.count += 1;
-      row.up += connection.upload_speed ?? 0;
-      row.down += connection.download_speed ?? 0;
-      rows.set(name, row);
-    }
-    return [...rows.entries()]
-      .map(([name, row]) => ({ name, ...row }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
-  });
+  const hotProxies = () => props.connSummary.topProxies;
+  const connTotal = () => props.connSummary.total || props.overview?.connections || 0;
 
   const memoryInuse = () => props.overview?.memory_inuse ?? 0;
   const memoryLimit = () => props.overview?.memory_limit ?? 0;
@@ -264,7 +228,7 @@ export default function OverviewPage(props: {
         />
         <StatCard
           label={t("overview.card.connections")}
-          value={props.overview?.connections ?? 0}
+          value={connTotal()}
           icon="connections"
           tone="var(--brand)"
           spark={connSpark()}
@@ -428,7 +392,7 @@ export default function OverviewPage(props: {
           }
         >
           <Widget title={t("overview.donut.network")} hint={t("overview.donut.hint")} span={4}>
-            <Donut segments={networkSegments()} centerLabel={t("overview.donut.center")} centerValue={props.connections.length} />
+            <Donut segments={networkSegments()} centerLabel={t("overview.donut.center")} centerValue={connTotal()} />
           </Widget>
           <Widget title={t("overview.hotProxies")} hint={t("overview.hotProxiesHint")} span={4}>
             <Show when={hotProxies().length > 0} fallback={<EmptyState icon="proxies" title={t("overview.empty.connections")} />}>

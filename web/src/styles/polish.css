@@ -868,7 +868,7 @@ textarea.input {
 .provider-head,
 .provider-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px 190px 236px !important;
+  grid-template-columns: minmax(0, 1fr) 120px 190px 300px !important;
   align-items: center;
   gap: 10px;
   padding: 9px 16px;
@@ -907,7 +907,7 @@ textarea.input {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .provider-head > :last-child {
   justify-self: stretch;

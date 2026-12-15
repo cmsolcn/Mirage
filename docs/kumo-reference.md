@@ -4,7 +4,7 @@
 > 方法：按 [website-rebuild-skill](https://github.com/boyang-hu/website-rebuild-skill) 的"取证 → 规格 → 移植 → 登记差异"纪律执行；**不克隆站点**，而是把 Kumo 的开源包当作规格书。
 > 取证对象：`@cloudflare/kumo@2.20.0`（MIT，npm tarball `https://registry.npmmirror.com/@cloudflare/kumo/-/kumo-2.20.0.tgz`，1,660,264 B，解包 8.9 MB）。取证文件：`dist/styles/theme-kumo.css`（token）、`dist/styles/kumo.css`（基础样式）、`dist/chunks/*.js`（组件 Tailwind 类配方）。本站不提交该包内容，只记录结论。
 > 状态：**调研/参考记录（已采纳并实现）**。P8.5 起按本文落地，P10（页面统一整改）与 O2（4 强调色）继续沿用；§1–§4 保留 2026-12-14 的取证与差异登记，组件/页面实现与验收以 [design.md](design.md) §16、[panel-ui.md](panel-ui.md) 为准；**§7 为 2026-12-15 新增的 Kumo Charts 取证与图表落地映射**。
-> 最后更新：2026-12-15（补充 Kumo Charts 参考与图表/布局落地，见 §7；§1–§4 取证内容未改；§5 预算与验收数据按本轮重测更新）。
+> 最后更新：2026-12-15（补充 Kumo Charts 参考与图表/布局落地，见 §7；补充 Cloudflare 控制台式壳层/导航/减负与内存对比，见 §8；§1–§4 取证内容未改）。
 
 ## 1. 方法适配
 
@@ -135,3 +135,56 @@ Kumo 为 Cloudflare 的 MIT 开源项目；本仓库不包含其代码或资源�
 - 组件对齐：按钮/徽标/输入/下拉统一 28px 工具条高度；图标与文字 `inline-flex/align-items:center`；指标卡等高、数值/单位/副标题/迷你趋势位置统一；连接表表头随虚拟滚动容器固定，列宽与数据行完全一致；代理/规则 Provider 表固定列宽 + 数字列右对齐；规则行开关与徽标居中；订阅卡片操作行贴底；配置运行时表单控件铺满列宽；设置页主题/语言/强调色分两行铺满；登录页品牌 + 标题 + 字段 + 主按钮（`btn-brand`）对齐。
 - 移动端：同步器卡头 hint 独占第二行、标题不换行；状态条隐藏分隔线；连接表保留时间/主机/流量/操作四列；DNS 输入框独占一行；页头刷新按钮留在标题右侧，订阅工具条整行换行。
 - CSS 收敛：重写 `web/src/style.css`（15.4KB → 3.0KB，仅保留重置与规则/日志/连接表基础栅格），删除与 Kumo 覆盖层冲突的旧配色/旧壳层规则；新增 `web/src/styles/polish.css` 作为最后加载的对齐与图表层（加载顺序 `style.css → tokens.css → ui.css → polish.css`）。CSS gzip 13.9KB（≤15KB）。
+
+---
+
+## 8. Cloudflare 控制台式壳层与内存减负（UI v3，2026-12-15 第二轮 UI 迭代）
+
+> 参考对象：Cloudflare Dashboard 控制台（左侧分组导航 + 顶部工具条、面包屑、全局搜索、细边框卡片、低对比分区、移动端抽屉）。本轮目标：继续美化并降低浏览器内存占用；不引入新依赖，仍用 SolidJS + 纯 CSS + uPlot/SVG。
+
+### 8.1 取证要点（Cloudflare 控制台模式）
+
+| 模式 | 做法 | 本项目落地 |
+|---|---|---|
+| 导航 | 左侧固定分组侧栏，组标题小号大写；当前项浅底 + 品牌色标记 | `.sidebar` + `.nav-group/.nav-item/.nav-active-mark`；按「概览 / 网络 / 策略与系统」分组 9 个 tab |
+| 顶栏 | 面包屑（产品 / 分组 / 页面）、全局搜索、账号/状态/主题入口 | `.topbar`：Mirage / 分组 / 页面 + `⌘K` 命令面板 + 内核状态 chip + 主题/语言/用户 |
+| 搜索 | 全局搜索可跳转页面与命令 | 命令面板：输入过滤、↑↓ 选择、Enter 打开；同时支持主题/语言命令；Esc/遮罩关闭 |
+| 表面 | 页底浅灰、卡片白底、1px 细边框、弱阴影；分区之间留白而非重边框 | 沿用 tokens.css 表面层级；`.sidebar/.topbar/.panel/.widget/.stat-card` 均 1px hairline + 极弱阴影 |
+| 密度 | 小字号、紧凑行高、表格数字右对齐 | 12.5px 正文/11.5px 元信息；工具条控件统一 28px 高；表格数字 `tabular-nums` 右对齐 |
+| 移动端 | 侧栏收起为抽屉，顶栏保留菜单与关键动作 | `@media(max-width:1080px)` 侧栏 `translateX(-100%)` + scrim；菜单按钮/抽屉关闭/导航后自动收起；390×844 截图覆盖 |
+| 图标/文案 | 图标与文字垂直居中，统一 16px 线性图标 | `Icon` 工厂 + `inline-flex/align-items:center`；按钮/徽标/输入/表格行统一对齐 |
+
+### 8.2 功能丰富（代理/订阅/规则）
+
+- **代理**：KPI（分组/节点/可用/中位延迟）；分组卡（当前出口、select 切换、分组测速）；虚拟化节点表（搜索/类型/收藏/排序/多选/批量测速：并发 4 + 进度/toast/详情）；Provider 表与详情（更新/健康检查）。
+- **订阅**：KPI（档案/节点/平均用量/临近到期）；类型筛选/排序；批量刷新远程（顺序 + 完成提示）；档案卡显示用量/到期/节点类型分布；节点管理改为虚拟化列表（搜索/类型/全选/批量删除）；保留导入导出/复制订阅链接/新建/编辑/删除。
+- **规则**：KPI（总数/启用/禁用/累计命中）；搜索/状态/类型筛选/排序；虚拟化规则表（复选框 + 开关 + 命中条形图 + 详情/复制 payload）；批量启停（`PATCH /api/v1/rules/disable` map）；Provider 更新。
+
+### 8.3 内存减负
+
+| 项 | v2（HEAD `9ad2b0c`） | v3 | 说明 |
+|---|---:|---:|---|
+| 5000 连接 · 总览 | 4137 KiB | 2154 KiB | Overview 只消费聚合摘要（协议计数 + Top N 代理），不再持有 5000 个 Connection 对象 |
+| 5000 连接 · 代理/订阅/规则/日志/流量 | 4084–4251 KiB | 2199–2384 KiB | 完整连接数组只在 Connections tab 活跃时保留，离开即清空；Logs 只在 Logs tab 活跃时拉取/保留；Proxies/Rules/Subscriptions 长列表虚拟化 |
+| 5000 连接 · 离开连接页回总览 | 4507 KiB | 2674 KiB | 连接列表释放后堆回落 |
+| 5000 连接 · 连接页 | 4208 KiB | 4148 KiB | 该页仍需要完整列表（这是功能需求），DOM 仅渲染 19 行 |
+| 500 连接全页面 | 2331–2752 KiB | 2153–3162 KiB | 同上 |
+
+测量：Chromium 156 headless、1440×1100；CDP `HeapProfiler.collectGarbage` 后 `Runtime.getHeapUsage`；页面遍历 Overview → Connections → Proxies → Subscriptions → Rules → Logs → Traffic → Overview；基线由 git worktree 从 HEAD 重建同一脚本测量。未引入新运行时依赖；长列表统一使用 `virtualRange` 固定行高虚拟化；每 tick 只做计数聚合，不再复制连接数组。
+
+### 8.4 未采用项/取舍
+
+| 项 | Cloudflare 控制台 | 本项目 | 原因 |
+|---|---|---|---|
+| 组件框架 | 内部 React 组件库/Tailwind | SolidJS + CSS token/原生 class | 既有技术栈；不新增依赖 |
+| 全局搜索后端 | 跨资源搜索 API | 客户端命令面板（页面/主题/语言） | 面板无跨资源搜索 API，不扩 Go 契约；命令面板满足键盘导航与页面跳转 |
+| 图表 | 自研/内部图表 | 维持 uPlot+SVG（见 §7） | 不引入 ECharts；体积/内存预算 |
+| 主题 | 跟随系统 + 账号设置 | 既有 auto/light/dark + 4 强调色 | 保留既有偏好与 data-theme/data-accent |
+| 侧栏折叠 | 可折叠为图标栏 | 桌面固定 236px；移动端抽屉 | 9 个 tab 数量有限，固定侧栏更易读；后续可扩展折叠 |
+
+### 8.5 验收（2026-12-15 v3）
+
+- `cd web && npm test`：**8 文件 37 passed**（新增 `summary.test.ts` 4 例：连接聚合/出口摘要/Top N 规则）。
+- `make web-check`：**JS gzip 89.4KB**（≤120KB）、**CSS gzip 14.3KB**（≤15KB）。
+- 截图：19 张全部重拍（浅色中文 10 / 深色 4 / 移动 3 / 英文 2），桌面 1440×1100（总览 1440×1450）、登录 1440×1000、移动 390×844；`SHOT_STRICT=1` 下 console 错误/警告 0、横向溢出 0。
+- 交互抽样：命令面板 `Ctrl/Cmd+K` 打开、输入筛选、↑↓ 选择、Enter 跳转；移动端菜单打开抽屉、导航后自动关闭、Esc/遮罩关闭；图表 hover/tooltip/图例隐藏恢复沿用 §7 验收。

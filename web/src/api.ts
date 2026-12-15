@@ -336,6 +336,7 @@ export const api = {
     request<void>("GET", `/api/v1/providers/${encodeURIComponent(name)}/healthcheck`),
   setRuleDisabled: (index: number, disabled: boolean) =>
     request<void>("PATCH", "/api/v1/rules/disable", { [String(index)]: disabled }),
+  setRulesDisabled: (patch: Record<string, boolean>) => request<void>("PATCH", "/api/v1/rules/disable", patch),
   setLogLevel: (level: string) => request<void>("PATCH", "/api/v1/configs", { "log-level": level }),
 
   // P8.6 运行配置、分组测速、规则 provider 与缓存运维（运行态，不写 live）。

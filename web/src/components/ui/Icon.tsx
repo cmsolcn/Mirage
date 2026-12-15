@@ -7,7 +7,7 @@ export type IconName =
   | "up" | "down" | "cpu" | "memory" | "clock" | "shield" | "check" | "alert" | "link"
   | "gauge" | "server" | "external" | "trash" | "chevron" | "terminal" | "plus" | "device"
   | "info" | "chevron-down" | "arrow-up-right" | "filter" | "copy" | "lock" | "users" | "key"
-  | "monitor" | "save" | "diff" | "login" | "download" | "upload" | "cloud" | "edit" | "settings";
+  | "monitor" | "save" | "diff" | "login" | "download" | "upload" | "cloud" | "edit" | "settings" | "star" | "layers" | "menu";
 
 // 注意：每个图标必须是「工厂函数」而不是静态 JSX 节点。静态 JSX 在模块加载时只创建一份 DOM，
 // 同一图标出现在多处（如头部 tab 与页面卡片/设置页）时，Solid 会把同一节点搬到后挂载的位置，
@@ -63,6 +63,9 @@ const PATHS: Record<IconName, () => JSX.Element> = {
   lock: () => <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
   users: () => <><circle cx="9" cy="8" r="3.2" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.6" /><path d="M15.5 20a4.5 4.5 0 0 1 6.5-4" /></>,
   key: () => <><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 4l3 3M14 6l3 3" /></>,
+  star: () => <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z" />,
+  layers: () => <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5M3 16l9 5 9-5" /></>,
+  menu: () => <path d="M4 7h16M4 12h16M4 17h16" />,
 };
 
 export default function Icon(props: { name: IconName; size?: number; class?: string }) {

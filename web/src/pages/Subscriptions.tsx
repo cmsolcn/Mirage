@@ -1,4 +1,4 @@
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import {
   api,
   ApiError,
@@ -8,7 +8,8 @@ import {
   type ProfileSummary,
   type ProfileUsage,
 } from "../api";
-import { Badge, Button, Dialog, EmptyState, Input, Select, SkeletonRows, toast } from "../components/ui";
+import { Badge, Button, Dialog, EmptyState, Input, Select, SkeletonRows, StatCard, toast } from "../components/ui";
+import { virtualRange } from "../virtual";
 import { fmtTotal } from "../format";
 import { t } from "../i18n";
 
@@ -74,11 +75,26 @@ export default function SubscriptionsPage() {
   const [remove, setRemove] = createSignal<DeleteState | null>(null);
   const [removing, setRemoving] = createSignal(false);
 
+  // v3：KPI / 筛选排序 / 批量刷新 / 节点类型分布 / 节点管理虚拟列表。
+  const [details, setDetails] = createSignal<Record<string, ProfileDetail>>({});
+  const [filterType, setFilterType] = createSignal<"all" | "remote" | "manual">("all");
+  const [sortMode, setSortMode] = createSignal<"updated" | "name" | "nodes">("updated");
+  const [batchBusy, setBatchBusy] = createSignal(false);
+  const [nodeQuery, setNodeQuery] = createSignal("");
+  const [nodeType, setNodeType] = createSignal("all");
+  const [nodeSelected, setNodeSelected] = createSignal<Set<string>>(new Set());
+  const [nodeScroll, setNodeScroll] = createSignal(0);
+
   const load = async () => {
     setLoading(true);
     setError("");
     try {
-      setProfiles(await api.profiles());
+      const list = await api.profiles();
+      setProfiles(list);
+      const loaded = await Promise.all(list.map((profile) => api.profile(profile.id).catch(() => null)));
+      const map: Record<string, ProfileDetail> = {};
+      for (const item of loaded) if (item) map[item.id] = item;
+      setDetails(map);
     } catch (err) {
       setError(String(err));
     } finally {
@@ -87,9 +103,93 @@ export default function SubscriptionsPage() {
   };
   onMount(() => void load());
 
+  const visibleProfiles = createMemo(() => {
+    const type = filterType();
+    const q = "";
+    void q;
+    const list = profiles().filter((profile) => type === "all" || profile.type === type);
+    if (sortMode() === "name") return list.slice().sort((a, b) => a.name.localeCompare(b.name));
+    if (sortMode() === "nodes") return list.slice().sort((a, b) => b.node_count - a.node_count || a.name.localeCompare(b.name));
+    return list.slice().sort((a, b) => Number(b.type === "remote") - Number(a.type === "remote") || (b.updated_at ?? "").localeCompare(a.updated_at ?? "") || a.name.localeCompare(b.name));
+  });
+  const totalNodes = createMemo(() => profiles().reduce((sum, profile) => sum + profile.node_count, 0));
+  const expiringSoon = createMemo(
+    () =>
+      profiles().filter((profile) => {
+        const days = profile.usage ? remainingDays(profile.usage.expire) : null;
+        return days !== null && days <= 7;
+      }).length,
+  );
+  const avgUsage = createMemo(() => {
+    const values = profiles().map((profile) => profile.usage).filter((usage): usage is ProfileUsage => !!usage && usage.total > 0);
+    if (values.length === 0) return 0;
+    return Math.round(values.reduce((sum, usage) => sum + usagePercent(usage), 0) / values.length);
+  });
+  const refreshRemote = async () => {
+    const list = visibleProfiles().filter((profile) => profile.type === "remote");
+    if (list.length === 0 || batchBusy()) return;
+    setBatchBusy(true);
+    try {
+      for (const profile of list) await api.refreshProfile(profile.id);
+      toast(t("subs.batchDone", { n: list.length }), "ok");
+      await load();
+    } catch (err) {
+      setError(fail(err));
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+  const openNodesSafe = async (profile: ProfileSummary) => {
+    setNodeQuery("");
+    setNodeType("all");
+    setNodeSelected(new Set<string>());
+    setNodeScroll(0);
+    await openNodes(profile);
+  };
   const fail = (err: unknown) => {
     if (err instanceof ApiError) return err.message;
     return String(err);
+  };
+
+  const nodeTypeCounts = (detail?: ProfileDetail) => {
+    const counts = new Map<string, number>();
+    for (const node of detail?.nodes ?? []) counts.set(node.type || "-", (counts.get(node.type || "-") ?? 0) + 1);
+    return [...counts.entries()].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
+  };
+  const filteredNodes = (detail: ProfileDetail) => {
+    const q = nodeQuery().trim().toLowerCase();
+    const type = nodeType();
+    return detail.nodes.filter((node) => (type === "all" || node.type === type) && (!q || node.name.toLowerCase().includes(q)));
+  };
+  const nodeTypeOptions = (detail: ProfileDetail) => [
+    { value: "all", label: t("subs.allTypes") },
+    ...nodeTypeCounts(detail).map((item) => ({ value: item.type, label: item.type })),
+  ];
+  const nodeRange = (detail: ProfileDetail) => virtualRange(filteredNodes(detail).length, nodeScroll(), 240, 38);
+  const nodeRows = (detail: ProfileDetail) => {
+    const range = nodeRange(detail);
+    return filteredNodes(detail).slice(range.start, range.end);
+  };
+  const removeSelectedNodes = async (detail: ProfileDetail) => {
+    const names = [...nodeSelected()];
+    if (names.length === 0) return;
+    setImporting(true);
+    setNodeError("");
+    let removed = 0;
+    try {
+      for (const name of names) {
+        await api.removeProfileNode(detail.id, name);
+        removed += 1;
+      }
+      setNodeSelected(new Set<string>());
+      setDetail(await api.profile(detail.id));
+      await load();
+      toast(t("subs.batchDeleted", { n: removed }), "ok");
+    } catch (err) {
+      setNodeError(fail(err));
+    } finally {
+      setImporting(false);
+    }
   };
 
   const openCreate = () => {
@@ -288,6 +388,31 @@ export default function SubscriptionsPage() {
         </div>
         <div class="tools">
           <Select
+            value={filterType()}
+            options={[
+              { value: "all", label: t("subs.filterAll") },
+              { value: "remote", label: t("profiles.remote") },
+              { value: "manual", label: t("profiles.manual") },
+            ]}
+            size="sm"
+            ariaLabel={t("subs.filter")}
+            onChange={(next) => setFilterType(next as "all" | "remote" | "manual")}
+          />
+          <Select
+            value={sortMode()}
+            options={[
+              { value: "updated", label: t("subs.sortUpdated") },
+              { value: "name", label: t("subs.sortName") },
+              { value: "nodes", label: t("subs.sortNodes") },
+            ]}
+            size="sm"
+            ariaLabel={t("subs.sort")}
+            onChange={(next) => setSortMode(next as "updated" | "name" | "nodes")}
+          />
+          <Button variant="ghost" icon="refresh" disabled={batchBusy() || profiles().every((profile) => profile.type !== "remote")} onClick={() => void refreshRemote()}>
+            {batchBusy() ? t("subs.batchRefreshing") : t("subs.batchRefresh")}
+          </Button>
+          <Select
             value={exportFormat()}
             options={[
               { value: "yaml", label: t("profiles.exportAllYaml") },
@@ -312,6 +437,15 @@ export default function SubscriptionsPage() {
         </div>
       </Show>
 
+      <Show when={!loading()}>
+        <div class="stat-grid stat-grid-4">
+          <StatCard label={t("subs.kpiProfiles")} value={profiles().length} icon="cloud" tone="var(--brand)" sub={t("subs.kpiProfilesSub", { remote: profiles().filter((profile) => profile.type === "remote").length, manual: profiles().filter((profile) => profile.type === "manual").length })} />
+          <StatCard label={t("subs.kpiNodes")} value={totalNodes()} icon="server" tone="var(--chart-cat-1)" sub={t("subs.kpiNodesSub")} />
+          <StatCard label={t("subs.kpiUsage")} value={avgUsage()} unit="%" icon="traffic" tone="var(--down)" sub={t("subs.kpiUsageSub")} />
+          <StatCard label={t("subs.kpiExpiring")} value={expiringSoon()} icon="clock" tone="var(--warn)" sub={t("subs.kpiExpiringSub")} />
+        </div>
+      </Show>
+
       <Show when={loading()}>
         <div class="card">
           <SkeletonRows rows={4} />
@@ -325,7 +459,7 @@ export default function SubscriptionsPage() {
       </Show>
 
       <div class="profile-grid">
-        <For each={profiles()}>
+        <For each={visibleProfiles()}>
           {(profile) => (
             <section class="card profile-card">
               <div class="profile-card-head">
@@ -386,6 +520,14 @@ export default function SubscriptionsPage() {
                   );
                 }}
               </Show>
+              <Show when={details()[profile.id]}>
+                <div class="node-type-chips">
+                  <span class="muted small">{t("subs.nodeTypes")}</span>
+                  <For each={nodeTypeCounts(details()[profile.id])}>
+                    {(item) => <span class="type-chip">{item.type}<b>{item.count}</b></span>}
+                  </For>
+                </div>
+              </Show>
               <Show when={profile.last_error}>
                 <div class="profile-error">{t("profiles.lastError", { msg: profile.last_error ?? "" })}</div>
               </Show>
@@ -395,7 +537,7 @@ export default function SubscriptionsPage() {
                     {t("profiles.refresh")}
                   </Button>
                 </Show>
-                <Button size="xs" variant="ghost" icon="server" onClick={() => void openNodes(profile)}>
+                <Button size="xs" variant="ghost" icon="server" onClick={() => void openNodesSafe(profile)}>
                   {t("profiles.nodesBtn")}
                 </Button>
                 <Button size="xs" variant="ghost" icon="link" title={t("profiles.copyLink")} onClick={() => void copyLink(profile)} />
@@ -483,27 +625,110 @@ export default function SubscriptionsPage() {
               <Show when={current().nodes.length === 0}>
                 <EmptyState icon="proxies" title={t("profiles.noNodes")} />
               </Show>
-              <div class="node-rows">
-                <For each={current().nodes}>
-                  {(node) => (
-                    <div class="node-row">
-                      <span class="grow" title={node.name}>
-                        {node.name}
-                      </span>
-                      <Badge>{node.type}</Badge>
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        icon="trash"
-                        disabled={importing()}
-                        onClick={() => void removeNode(node.name)}
-                      >
-                        {t("profiles.delete")}
-                      </Button>
-                    </div>
-                  )}
-                </For>
+              <div class="node-toolbar">
+                <Input
+                  value={nodeQuery()}
+                  size="sm"
+                  icon="search"
+                  placeholder={t("subs.nodeSearch")}
+                  ariaLabel={t("subs.nodeSearch")}
+                  onInput={(value) => {
+                    setNodeQuery(value);
+                    setNodeScroll(0);
+                  }}
+                />
+                <Select
+                  value={nodeType()}
+                  options={nodeTypeOptions(current())}
+                  size="sm"
+                  ariaLabel={t("subs.nodeTypeFilter")}
+                  onChange={(value) => {
+                    setNodeType(value);
+                    setNodeScroll(0);
+                  }}
+                />
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  icon="check"
+                  disabled={filteredNodes(current()).length === 0}
+                  onClick={() => {
+                    const all = current().nodes.every((node) => nodeSelected().has(node.name));
+                    setNodeSelected(all ? new Set<string>() : new Set(current().nodes.map((node) => node.name)));
+                  }}
+                >
+                  {current().nodes.every((node) => nodeSelected().has(node.name)) ? t("subs.clearSelection") : t("profiles.selectAll")}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="danger"
+                  icon="trash"
+                  disabled={importing() || nodeSelected().size === 0}
+                  onClick={() => void removeSelectedNodes(current())}
+                >
+                  {importing() ? t("subs.batchDeleting") : t("subs.batchDelete", { n: nodeSelected().size })}
+                </Button>
               </div>
+              <Show when={filteredNodes(current()).length === 0}>
+                <EmptyState icon="proxies" title={t("profiles.noNodes")} />
+              </Show>
+              <Show when={filteredNodes(current()).length > 0}>
+                <div class="vtable node-vtable">
+                  <div class="vtable-head node-grid-cols">
+                    <span class="cell-check">
+                      <input
+                        type="checkbox"
+                        checked={filteredNodes(current()).every((node) => nodeSelected().has(node.name))}
+                        aria-label={t("profiles.selectAll")}
+                        onChange={() => {
+                          const all = filteredNodes(current()).every((node) => nodeSelected().has(node.name));
+                          const next = new Set(nodeSelected());
+                          for (const node of filteredNodes(current())) {
+                            if (all) next.delete(node.name);
+                            else next.add(node.name);
+                          }
+                          setNodeSelected(next);
+                        }}
+                      />
+                    </span>
+                    <span>{t("proxies.nodeName")}</span>
+                    <span>{t("proxies.nodeType")}</span>
+                    <span class="num">{t("proxies.nodeActions")}</span>
+                  </div>
+                  <div class="vtable-scroll" style="height: 240px" onScroll={(event) => setNodeScroll(event.currentTarget.scrollTop)}>
+                    <div style={`height: ${nodeRange(current()).totalHeight}px; position: relative`}>
+                      <div style={`transform: translateY(${nodeRange(current()).offsetY}px)`}>
+                        <For each={nodeRows(current())}>
+                          {(node) => (
+                            <div class="vtable-row node-grid-cols" style="height: 38px">
+                              <span class="cell-check">
+                                <input
+                                  type="checkbox"
+                                  checked={nodeSelected().has(node.name)}
+                                  aria-label={node.name}
+                                  onChange={() => {
+                                    const next = new Set(nodeSelected());
+                                    if (next.has(node.name)) next.delete(node.name);
+                                    else next.add(node.name);
+                                    setNodeSelected(next);
+                                  }}
+                                />
+                              </span>
+                              <span class="ellipsis" title={node.name}>{node.name}</span>
+                              <span><Badge>{node.type}</Badge></span>
+                              <span class="row-actions">
+                                <Button size="xs" variant="ghost" icon="trash" disabled={importing()} onClick={() => void removeNode(node.name)}>
+                                  {t("profiles.delete")}
+                                </Button>
+                              </span>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Show>
               <div class="import-box">
                 <h4>{t("profiles.importTitle")}</h4>
                 <p class="small">{t("profiles.importHint")}</p>
