@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 面板登录页回归（2026-12-15）：`authAPI.session()` 曾把鉴权启用时 `/api/v1/auth/session` 的 401 JSON（`{"error":…}`）当作已登录会话返回，导致未登录访问时登录表单不出现、面板直接显示 401 错误；现由纯函数 `parseSessionResponse` 区分 200 会话 / 200 SPA 回退 / 401 错误，新增 5 个 vitest 用例，并经真实 Chromium 验证登录→9 个 tab 正常。
+- 面板图标消失回归（2026-12-15）：`Icon` 的 `PATHS` 曾保存模块级静态 JSX 节点，同一图标同时出现在头部（主题切换、tab）与页面（总览卡片、设置页主题卡）时被 Solid 搬移，导致头部图标缺失；改为工厂函数，每次渲染创建独立节点。
+- 订阅拉取 TLS 证书错误细分（2026-12-15）：按过期 / 尚未生效 / 不受信任 / 主机名不匹配 / 其它无效输出可操作提示；保持永久失败（69）、不重试与 URL 脱敏；新增确定性证书单测与分类表驱动测试。
+- 订阅档案 `Profile-Update-Interval` 未落库（2026-12-15）：远程订阅创建/刷新时同步为 `interval_hours`（响应头缺失保留原值），新增 `TestProfileIntervalFromUpstream` 与存储层断言。
+
+### Changed
+
+- CI 增加 `go test -tags xray ./... -count=1` 与前端 `npm test`；`internal/cli` 的 serve 测试按 `xray` 构建标签拆分，xray 构建不再尝试绑定 8081。
+- `Makefile` 默认版本更新为 `VERSION=0.3.4-dev`、`RELVER=0.3.0`（仍可命令行覆盖）。
+- `api/openapi.yaml` 补全为 v0.3.0 全量契约（56 个操作 / 50 个 path，覆盖 P0–P14 与 O1–O4；此前仅 P0–P3）。
+
 ## [0.3.0] - 2026-12-14
 
 发布候选（待用户确认后打 annotated tag `v0.3.0`）：统一项目优化 O1–O4 与面板能力补齐（P9–P14、P8.7）。发布说明见 [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md)，发布清单见 [docs/release-checklist-v0.3.0.md](docs/release-checklist-v0.3.0.md)。
