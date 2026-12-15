@@ -587,7 +587,14 @@ for rule in patches (按顺序):
 | 返回内容不是 YAML / 是 HTML 错误页 / 解析失败 | 上游不可用 | 69 |
 | `proxies` 为空数组 | 上游配置问题 | 69 |
 | 响应体超过大小上限 | 防止异常大文件 | 69 |
+| TLS 证书已过期 | `x509.CertificateInvalidError`（`Reason=Expired` 且已过 `NotAfter`）；永久失败不重试；提示「TLS 证书已过期（请在上游面板续期证书，或检查本机系统时间）」 | 69 |
+| TLS 证书尚未生效 | `NotBefore` 未到；Go 1.24/1.25 实际返回 `Reason=Expired` + `Detail: current time ... is before ...`（golang/go#76020），Mirage 按证书有效期窗口/`Detail` 识别；提示「TLS 证书尚未生效（请检查本机系统时间或上游证书有效期）」 | 69 |
+| TLS 证书不受信任 | `x509.UnknownAuthorityError`；提示「TLS 证书不受信任（自建面板请把 CA 加入系统信任库，或通过 SSL_CERT_FILE 指定）」 | 69 |
+| TLS 证书与主机名不匹配 | `x509.HostnameError`；提示「TLS 证书与主机名不匹配（检查订阅 URL 主机名与证书 SAN）」 | 69 |
+| 其它 TLS 证书无效 | 其它 `x509.CertificateInvalidError` 或被 `*tls.CertificateVerificationError` 包装的证书校验失败；提示「TLS 证书无效（请检查上游证书配置）」 | 69 |
 
+> TLS 证书校验失败均为永久失败（退出码 69、不重试）；错误链经 `errors.As` 穿透 `*url.Error` 与 `*tls.CertificateVerificationError`，写入 `fetch.Error` 前剥离 `*url.Error`；错误文本中的 URL 仍经 `log.RedactURL` 脱敏（不含 sub-id/完整路径）。非证书网络错误（连接超时/DNS/5xx/非证书 TLS 握手错误）仍按临时失败重试并映射 75。
+>
 > 75 被 `mirage-sync.service` 的 `SuccessExitStatus` 视为成功（不标红、不告警风暴），但 `mirage status` 与日志会显示临时失败；
 > 69/78 会标记 unit 失败，促使运维介入。设计意图：**网络抖动不打扰人，配置/凭证问题必须被看见。**
 

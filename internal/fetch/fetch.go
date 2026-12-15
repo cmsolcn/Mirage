@@ -2,8 +2,8 @@
 // 不解析业务模型（解析与合并分别属于 internal/app 与 internal/merge）。
 //
 // 失败分类遵循 docs/design.md §7.2：
-//   - 永久失败（Permanent）：401/403/404、内容非 YAML/HTML、响应体超限等，映射退出码 69；
-//   - 临时失败（Temporary）：连接超时/DNS/TLS 握手/5xx，已按 retries 重试仍失败，映射退出码 75。
+//   - 永久失败（Permanent）：401/403/404、内容非 YAML/HTML、响应体超限、TLS 证书校验失败等，映射退出码 69；
+//   - 临时失败（Temporary）：连接超时/DNS/网络错误/5xx，已按 retries 重试仍失败，映射退出码 75。
 //
 // 错误信息中的 URL 一律经 log.RedactURL 脱敏，绝不携带 sub-id/token。
 package fetch
@@ -11,6 +11,7 @@ package fetch
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -156,8 +157,8 @@ func fetchOnce(ctx context.Context, client Doer, rawURL, userAgent string, timeo
 
 	resp, err := client.Do(req)
 	if err != nil {
-		if isCertificateError(err) {
-			return nil, &Error{Kind: Permanent, Message: "TLS 证书校验失败（自建面板请配置受信任证书）", Err: stripURLError(err)}
+		if kind, ok := classifyCertificateError(err); ok {
+			return nil, &Error{Kind: Permanent, Message: certificateErrorMessage(kind), Err: stripURLError(err)}
 		}
 		return nil, &Error{Kind: Temporary, Message: "网络错误（连接/DNS/TLS/超时）", Err: stripURLError(err)}
 	}
@@ -219,12 +220,109 @@ func isHTML(contentType string, body []byte) bool {
 	return bytes.HasPrefix(trimmed, []byte("<!doctype")) || bytes.HasPrefix(trimmed, []byte("<html"))
 }
 
+// certificateErrorKind 是 TLS 证书校验失败的具体类别（docs/design.md §7.2）。
+type certificateErrorKind int
+
+const (
+	certErrorNone certificateErrorKind = iota
+	certErrorExpired
+	certErrorNotYetValid
+	certErrorUnknownAuthority
+	certErrorHostnameMismatch
+	certErrorInvalid
+)
+
+// 面向用户的证书诊断文案（docs/design.md §7.2 同步维护）。
+const (
+	certMsgExpired          = "TLS 证书已过期（请在上游面板续期证书，或检查本机系统时间）"
+	certMsgNotYetValid      = "TLS 证书尚未生效（请检查本机系统时间或上游证书有效期）"
+	certMsgUnknownAuthority = "TLS 证书不受信任（自建面板请把 CA 加入系统信任库，或通过 SSL_CERT_FILE 指定）"
+	certMsgHostnameMismatch = "TLS 证书与主机名不匹配（检查订阅 URL 主机名与证书 SAN）"
+	certMsgInvalid          = "TLS 证书无效（请检查上游证书配置）"
+)
+
+// certificateErrorMessage 返回证书错误分类对应的用户文案；非证书错误返回空串。
+func certificateErrorMessage(kind certificateErrorKind) string {
+	switch kind {
+	case certErrorExpired:
+		return certMsgExpired
+	case certErrorNotYetValid:
+		return certMsgNotYetValid
+	case certErrorUnknownAuthority:
+		return certMsgUnknownAuthority
+	case certErrorHostnameMismatch:
+		return certMsgHostnameMismatch
+	case certErrorInvalid:
+		return certMsgInvalid
+	default:
+		return ""
+	}
+}
+
+// classifyCertificateError 按 x509 错误细分 TLS 证书校验失败（docs/design.md §7.2）。
+// 能穿透 *url.Error 与 *tls.CertificateVerificationError 包装；非证书错误返回 (certErrorNone, false)。
+//
+// 注意：Go 1.24/1.25 的 x509.Verify 对“尚未生效”的证书同样返回 Reason=Expired，
+// 仅 Detail 为 "current time ... is before ..."（见 golang/go#76020）；因此这里结合
+// 证书有效期与 Detail 区分 expired / not-yet-valid，并兼容未来新增的 NotYetValid reason。
+func classifyCertificateError(err error) (certificateErrorKind, bool) {
+	if err == nil {
+		return certErrorNone, false
+	}
+	var hostnameErr x509.HostnameError
+	if errors.As(err, &hostnameErr) {
+		return certErrorHostnameMismatch, true
+	}
+	var unknownAuthorityErr x509.UnknownAuthorityError
+	if errors.As(err, &unknownAuthorityErr) {
+		return certErrorUnknownAuthority, true
+	}
+	var invalidErr x509.CertificateInvalidError
+	if errors.As(err, &invalidErr) {
+		if invalidErr.Reason == x509.Expired {
+			if isNotYetValid(invalidErr) {
+				return certErrorNotYetValid, true
+			}
+			return certErrorExpired, true
+		}
+		// 其它已知 reason 归为证书无效；若未来 Go 新增 NotYetValid reason，仍可由有效期窗口识别。
+		if isNotYetValid(invalidErr) {
+			return certErrorNotYetValid, true
+		}
+		return certErrorInvalid, true
+	}
+	// 其它证书校验失败（例如 x509 新增错误类型）统一归为“证书无效”，
+	// 避免落入可重试的网络临时失败。
+	var verifyErr *tls.CertificateVerificationError
+	if errors.As(err, &verifyErr) {
+		return certErrorInvalid, true
+	}
+	return certErrorNone, false
+}
+
+// isNotYetValid 判断 CertificateInvalidError 是否由证书尚未生效（NotBefore 未到）导致。
+// 优先采用 Verify 时写入的 Detail（"is before"/"not yet valid"），其次依据证书有效期窗口。
+func isNotYetValid(e x509.CertificateInvalidError) bool {
+	detail := strings.ToLower(e.Detail)
+	if strings.Contains(detail, "is before") || strings.Contains(detail, "not yet valid") {
+		return true
+	}
+	if e.Cert != nil {
+		now := time.Now()
+		if now.Before(e.Cert.NotBefore) {
+			return true
+		}
+		if now.After(e.Cert.NotAfter) {
+			return false
+		}
+	}
+	return false
+}
+
 // isCertificateError 判断是否为证书链/主机名校验类错误（重试无意义）。
 func isCertificateError(err error) bool {
-	var unknownAuthority x509.UnknownAuthorityError
-	var invalidCert x509.CertificateInvalidError
-	var hostname x509.HostnameError
-	return errors.As(err, &unknownAuthority) || errors.As(err, &invalidCert) || errors.As(err, &hostname)
+	_, ok := classifyCertificateError(err)
+	return ok
 }
 
 // stripURLError 去掉 *url.Error 外壳，避免错误文本里带出完整订阅 URL（含 sub-id）。
