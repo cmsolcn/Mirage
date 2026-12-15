@@ -141,8 +141,14 @@ fi
 GEO_MODE=""
 if [[ -n "$GEODATA" ]]; then
 	[[ -f "$GEODATA" ]] || die "--geodata 文件不存在: $GEODATA"
-	cp "$GEODATA" "$HOME_DIR/$(basename "$GEODATA")"
-	GEO_MODE="使用预置 geodata: $GEODATA"
+	# mihomo v1.19 在 Linux 下按大小写查找 Country.mmdb；部分安装（如旧生产）文件名是小写 country.mmdb，
+	# 直接 cp 会让 mihomo -t 找不到 MMDB 并尝试联网下载（受限网络会超时）。统一规范为 Country.mmdb。
+	geo_name="$(basename "$GEODATA")"
+	case "$geo_name" in
+	country.mmdb | Country.mmdb) geo_name="Country.mmdb" ;;
+	esac
+	cp "$GEODATA" "$HOME_DIR/$geo_name"
+	GEO_MODE="使用预置 geodata: $GEODATA（安装为 $geo_name）"
 else
 	for cand in "$(dirname "$MIHOMO")/Country.mmdb" "$(dirname "$MIHOMO")/geoip.metadb" \
 		"/etc/mihomo/Country.mmdb" "/etc/mihomo/geoip.metadb" "/etc/mihomo/GeoIP.dat"; do
@@ -167,7 +173,7 @@ SYNC=("$BIN" sync --dir "$INPUT" --config "$HOME_DIR/config.yaml" --state-dir "$
 echo "== 1. dry-run + 真实 mihomo -t =="
 "${SYNC[@]}" --dry-run >"$WORK/candidate.yaml"
 check "dry-run 生成候选配置" test -s "$WORK/candidate.yaml"
-check "mihomo -t 通过候选配置" "$MIHOMO" -t -f "$WORK/candidate.yaml"
+check "mihomo -t 通过候选配置" "$MIHOMO" -t -d "$HOME_DIR" -f "$WORK/candidate.yaml"
 
 echo "== 2. 首次同步（--no-reload 写 live）=="
 "${SYNC[@]}" --no-reload
