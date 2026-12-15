@@ -86,6 +86,8 @@ type Proxy struct {
 	Delay   int          `json:"delay"`
 	History []DelayPoint `json:"history,omitempty"`
 	Group   bool         `json:"group"`
+	// All 是分组可选的成员名列表（仅分组；来自内核 /proxies 的 all）。
+	All []string `json:"all,omitempty"`
 }
 
 // Rule 是内核规则。

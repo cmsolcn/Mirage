@@ -155,10 +155,21 @@ func (c *Core) Proxies(context.Context) ([]core.Proxy, error) {
 	defer c.mu.Unlock()
 	now := time.Now()
 	return []core.Proxy{
+		// mihomo 内置策略/虚拟组：UI 应过滤出真实节点并隐藏 GLOBAL 内置组（与真实内核一致）。
+		{Name: "GLOBAL", Type: "select", Now: c.selected["PROXY"], Group: true,
+			All: []string{"PROXY", "自动", "DIRECT", "node-a", "node-b"}},
 		{Name: "PROXY", Type: "select", Now: c.selected["PROXY"], Group: true,
+			All:     []string{"自动", "DIRECT", "node-a", "node-b"},
 			History: []core.DelayPoint{{Time: now.Add(-time.Minute), Delay: 120}}},
 		{Name: "自动", Type: "url-test", Group: true, Now: c.selected["自动"],
+			All:     []string{"node-a", "node-b"},
 			History: []core.DelayPoint{{Time: now.Add(-time.Minute), Delay: 120}}},
+		{Name: "COMPATIBLE", Type: "compatible", Alive: true},
+		{Name: "DIRECT", Type: "direct", Alive: true},
+		{Name: "PASS", Type: "pass", Alive: true},
+		{Name: "PASS-RULE", Type: "passrule", Alive: true},
+		{Name: "REJECT", Type: "reject", Alive: true},
+		{Name: "REJECT-DROP", Type: "rejectdrop", Alive: true},
 		{Name: "node-a", Type: "vless", Alive: true, Delay: 120,
 			History: []core.DelayPoint{{Time: now.Add(-time.Minute), Delay: 120}}},
 		{Name: "node-b", Type: "vless", Alive: true, Delay: 240,

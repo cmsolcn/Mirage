@@ -204,9 +204,10 @@ func (a *Adapter) Overview(ctx context.Context) (core.Overview, error) {
 
 type proxiesResponse struct {
 	Proxies map[string]struct {
-		Type    string `json:"type"`
-		Now     string `json:"now"`
-		Alive   bool   `json:"alive"`
+		Type    string   `json:"type"`
+		Now     string   `json:"now"`
+		Alive   bool     `json:"alive"`
+		All     []string `json:"all"`
 		History []struct {
 			Time  time.Time `json:"time"`
 			Delay int       `json:"delay"`
@@ -235,6 +236,7 @@ func (a *Adapter) Proxies(ctx context.Context) ([]core.Proxy, error) {
 		if g, ok := groupTypes[kind]; ok {
 			proxy.Group = true
 			proxy.Type = g
+			proxy.All = append([]string(nil), p.All...)
 		}
 		for _, h := range p.History {
 			proxy.History = append(proxy.History, core.DelayPoint{Time: h.Time, Delay: h.Delay})

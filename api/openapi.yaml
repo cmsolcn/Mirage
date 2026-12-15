@@ -1835,6 +1835,10 @@ components:
           type: array
           items: { $ref: "#/components/schemas/DelayPoint" }
         group: { type: boolean, description: 是否为分组 }
+        all:
+          type: array
+          description: 分组可选的成员名列表（仅分组；来自内核 /proxies 的 all）
+          items: { type: string }
     ProxiesResponse:
       type: object
       required: [proxies]

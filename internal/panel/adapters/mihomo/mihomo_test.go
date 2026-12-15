@@ -64,8 +64,8 @@ func fakeController(t *testing.T, secret string) *httptest.Server {
 			return
 		}
 		writeJSON(w, map[string]any{"proxies": map[string]any{
-			"PROXY":  map[string]any{"type": "Selector", "now": "自动", "alive": true},
-			"自动":     map[string]any{"type": "URLTest", "now": "node-a", "alive": true, "history": []any{map[string]any{"time": "2026-12-14T10:00:00Z", "delay": 120}}},
+			"PROXY":  map[string]any{"type": "Selector", "now": "自动", "alive": true, "all": []string{"自动", "node-a"}},
+			"自动":     map[string]any{"type": "URLTest", "now": "node-a", "alive": true, "all": []string{"node-a"}, "history": []any{map[string]any{"time": "2026-12-14T10:00:00Z", "delay": 120}}},
 			"node-a": map[string]any{"type": "Vless", "alive": true, "history": []any{map[string]any{"time": "2026-12-14T10:00:00Z", "delay": 120}}},
 		}})
 	})
@@ -142,6 +142,11 @@ func TestAdapterReadEndpoints(t *testing.T) {
 	}
 	if groups != 2 {
 		t.Errorf("分组数 = %d，期望 2（PROXY/自动）", groups)
+	}
+	for _, p := range proxies {
+		if p.Group && p.Name == "PROXY" && (len(p.All) != 2 || p.All[0] != "自动" || p.All[1] != "node-a") {
+			t.Errorf("PROXY.all = %v，期望 [自动 node-a]", p.All)
+		}
 	}
 
 	rules, err := ad.Rules(ctx)
