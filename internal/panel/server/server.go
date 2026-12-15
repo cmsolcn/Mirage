@@ -186,8 +186,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/profiles/{id}/duplicate", s.handleProfileDuplicate)
 	mux.HandleFunc("GET /api/v1/profiles/{id}/subscription", s.handleProfileSubscription)
 	mux.HandleFunc("GET /sub/{token}", s.handlePublicSubscription)
+	// 旧 /ui 入口（历史 MetaCubeXD）：原生 HTTPS 后由 server 直接 302 到 /，不再依赖 nginx redirect。
+	// 仅精确匹配 /ui 与 /ui/；其它 /ui/... 仍走 SPA 回退，不影响前端与 API。
+	mux.HandleFunc("GET /ui", s.handleUIRedirect)
+	mux.HandleFunc("GET /ui/{$}", s.handleUIRedirect)
 	mux.Handle("/", s.web)
 	return mux
+}
+
+// handleUIRedirect 把旧的 /ui 入口 302 到面板根路径。
+func (s *Server) handleUIRedirect(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/", http.StatusFound)
 }
 
 // Start 启动上游流读取 goroutine。

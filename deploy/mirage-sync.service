@@ -1,9 +1,9 @@
-# Mirage 定时同步 unit（design §4.2/§11.2）。
+# Mirage 定时同步 unit（仅 sync-only 安装使用；面板安装改用内置 sync.auto_interval，不再安装本 timer）。
 # 安装：sudo install -m 0644 deploy/mirage-sync.service /etc/systemd/system/
 [Unit]
-Description=Mirage sync (3x-ui subscription -> mihomo config)
+Description=Mirage sync (subscription -> mihomo config)
 Wants=network-online.target
-After=network-online.target mihomo.service
+After=network-online.target mirage-kernel.service
 
 [Service]
 Type=oneshot

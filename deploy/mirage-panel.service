@@ -1,9 +1,11 @@
 [Unit]
-Description=Mirage 自研面板（mihomo/Xray 管理面板）
+Description=Mirage 自研面板（原生 HTTPS + 内置定时同步；mihomo/Xray 管理面板）
 Documentation=https://github.com/cmsolcn/Mirage/blob/main/docs/design.md
-After=network-online.target
-Wants=network-online.target
-# 面板默认监听 127.0.0.1:8081，对外暴露必须走 HTTPS 反代并启用 auth。
+Wants=network-online.target mirage-kernel.service
+After=network-online.target mirage-kernel.service
+# 部署拓扑：mirage-kernel（mihomo）+ mirage-panel（mirage serve）两个常驻服务；
+# 面板原生 HTTPS（panel.yaml tls.*）直接对外，不再需要 nginx/反代；
+# 定时同步由面板内置调度（panel.yaml sync.auto_interval）执行，不再安装/启用 mirage-sync.timer。
 # Restart=always：面板是常驻服务；mihomo 重启由面板内部上游流重连处理，无需 PartOf。
 
 [Service]
@@ -17,8 +19,8 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/etc/mihomo /var/lib/mirage
 ReadOnlyPaths=/etc/mirage
+ReadWritePaths=/etc/mihomo /var/lib/mirage
 LimitNOFILE=65536
 
 [Install]

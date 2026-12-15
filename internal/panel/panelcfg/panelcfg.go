@@ -23,6 +23,8 @@ type Config struct {
 	Listen string `yaml:"listen"`
 	// Title 是面板标题。
 	Title string `yaml:"title"`
+	// TLS 是原生 HTTPS 配置；同时配置 cert_file/key_file 时 serve 直接以 HTTPS 监听。
+	TLS TLS `yaml:"tls"`
 	// Core 描述要连接的内核。
 	Core Core `yaml:"core"`
 	// ConfigFile 是 P3 配置编辑/安全下发所需的本地 mihomo 配置信息。
@@ -44,7 +46,48 @@ type Sync struct {
 	RunCommand []string `yaml:"run_command"`
 	// Timeout 是手动同步超时（默认 120s）。
 	Timeout model.Duration `yaml:"timeout"`
+	// AutoInterval 是内置定时同步间隔；0（默认）关闭，>0 时要求 run_command 非空。
+	AutoInterval AutoInterval `yaml:"auto_interval"`
 }
+
+// AutoInterval 是内置定时同步间隔（sync.auto_interval）。
+//
+// 与 model.Duration 不同，它允许显式写 0 / 0s 表示关闭（默认即 0）；正数必须是
+// Go duration 字符串（如 30m、1h30m）。数字 0 也接受，其余数字/负数/非法字符串报错。
+type AutoInterval time.Duration
+
+// Duration 返回底层 time.Duration。
+func (a AutoInterval) Duration() time.Duration { return time.Duration(a) }
+
+// String 返回 Go duration 字符串形式。
+func (a AutoInterval) String() string { return time.Duration(a).String() }
+
+// UnmarshalYAML 实现 yaml.Unmarshaler（只接受 0 或正 duration 字符串）。
+func (a *AutoInterval) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.ScalarNode {
+		return fmt.Errorf("第 %d 行：sync.auto_interval 必须是时长字符串（示例：30m、0）", node.Line)
+	}
+	raw := strings.TrimSpace(node.Value)
+	if raw == "" {
+		return fmt.Errorf("第 %d 行：sync.auto_interval 不能为空", node.Line)
+	}
+	if node.Tag == "!!int" && raw == "0" {
+		*a = 0
+		return nil
+	}
+	v, err := time.ParseDuration(raw)
+	if err != nil {
+		return fmt.Errorf("第 %d 行：非法时长 %q（示例：30m、0；关闭请省略或写 0）: %w", node.Line, raw, err)
+	}
+	if v < 0 {
+		return fmt.Errorf("第 %d 行：sync.auto_interval 不能为负数，实际为 %q", node.Line, raw)
+	}
+	*a = AutoInterval(v)
+	return nil
+}
+
+// MarshalYAML 实现 yaml.Marshaler。
+func (a AutoInterval) MarshalYAML() (any, error) { return time.Duration(a).String(), nil }
 
 // DefaultSyncStateDir 是同步器状态目录默认值（与 sources.yaml state.dir 默认一致）。
 const DefaultSyncStateDir = "/var/lib/mirage"
@@ -71,6 +114,44 @@ func (s *Sync) Validate() error {
 				return fmt.Errorf("sync.run_command 第一个元素必须是可执行文件的绝对路径")
 			}
 		}
+	}
+	if s.AutoInterval < 0 {
+		return fmt.Errorf("sync.auto_interval 不能为负数")
+	}
+	if s.AutoInterval > 0 && len(s.RunCommand) == 0 {
+		return fmt.Errorf("sync.auto_interval > 0 时必须配置 sync.run_command（内置定时同步复用该固定命令）")
+	}
+	return nil
+}
+
+// TLS 是面板原生 HTTPS 配置（严格模式：cert_file/key_file 必须同时配置且为绝对路径）。
+type TLS struct {
+	// CertFile 是 PEM 证书链文件（绝对路径）。
+	CertFile string `yaml:"cert_file"`
+	// KeyFile 是 PEM 私钥文件（绝对路径，建议 0600）。
+	KeyFile string `yaml:"key_file"`
+}
+
+// Enabled 表示是否启用原生 HTTPS。
+func (t TLS) Enabled() bool { return t.CertFile != "" || t.KeyFile != "" }
+
+// Validate 校验并规范化 TLS 配置。
+func (t *TLS) Validate() error {
+	t.CertFile = strings.TrimSpace(t.CertFile)
+	t.KeyFile = strings.TrimSpace(t.KeyFile)
+	switch {
+	case t.CertFile == "" && t.KeyFile == "":
+		return nil
+	case t.CertFile == "":
+		return fmt.Errorf("tls.cert_file 与 tls.key_file 必须同时配置（当前缺少 tls.cert_file）")
+	case t.KeyFile == "":
+		return fmt.Errorf("tls.cert_file 与 tls.key_file 必须同时配置（当前缺少 tls.key_file）")
+	}
+	if !filepath.IsAbs(t.CertFile) {
+		return fmt.Errorf("tls.cert_file 必须是绝对路径")
+	}
+	if !filepath.IsAbs(t.KeyFile) {
+		return fmt.Errorf("tls.key_file 必须是绝对路径")
 	}
 	return nil
 }
@@ -112,7 +193,8 @@ type Auth struct {
 	File string `yaml:"file"`
 	// SessionTTL 是会话有效期，默认 12h。
 	SessionTTL model.Duration `yaml:"session_ttl"`
-	// CookieSecure 在 HTTPS 反代后应置 true。
+	// CookieSecure 在原生 HTTPS（tls.*）或 HTTPS 反代后应置 true；
+	// 启用 tls 且 auth.enabled=true 时必须为 true（否则启动报配置错误）。
 	CookieSecure bool `yaml:"cookie_secure"`
 	// TOTP 开启后，用户文件配置了 totp_secret 的账号登录需要动态码。
 	TOTP bool `yaml:"totp"`
@@ -206,8 +288,14 @@ func (c *Config) Validate() error {
 	if err := c.ConfigFile.Validate(); err != nil {
 		return err
 	}
+	if err := c.TLS.Validate(); err != nil {
+		return err
+	}
 	if err := c.Auth.Validate(); err != nil {
 		return err
+	}
+	if c.TLS.Enabled() && c.Auth.Enabled && !c.Auth.CookieSecure {
+		return fmt.Errorf("启用 tls 且 auth.enabled=true 时必须设置 auth.cookie_secure=true（原生 HTTPS 下会话 Cookie 必须带 Secure）")
 	}
 	if err := c.Profiles.Validate(); err != nil {
 		return err

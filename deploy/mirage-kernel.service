@@ -1,0 +1,36 @@
+# Mirage 内核 unit（mihomo + TUN），标准路径；替代旧 deploy/mihomo.service.example。
+# 与 mirage-panel.service 组成两个常驻服务（无 nginx、无 sync timer；同步由面板内置调度或 ExecStartPre 负责）。
+# 安装：sudo install -m 0644 deploy/mirage-kernel.service /etc/systemd/system/
+#       sudo systemctl enable --now mirage-kernel.service
+#
+# 启动前先执行一次 mirage sync --no-reload，保证 /etc/mihomo/config.yaml 存在且通过校验。
+# 本 unit 以 root 运行以支持 ExecStartPre 写 /etc/mihomo 以及 TUN；若改用 User=mihomo，
+# 请移除 ExecStartPre（改由面板内置 sync.auto_interval 或 sync timer 负责写入）。
+[Unit]
+Description=Mirage kernel (mihomo) proxy daemon with TUN
+Documentation=https://github.com/cmsolcn/Mirage/blob/main/docs/design.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+# 首次/每次开机预同步：--no-reload 下 live 已存在时的可恢复失败不会阻止启动（design §7.3）。
+ExecStartPre=/opt/mirage/mirage sync --no-reload
+ExecStart=/usr/local/bin/mihomo -d /etc/mihomo
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=1000000
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# 只读 /etc/mirage（sources/overlay/patches）；可写 live 目录与状态目录。
+ReadOnlyPaths=/etc/mirage
+ReadWritePaths=/etc/mihomo /var/lib/mirage
+# TUN 设备（mihomo tun.enable: true 需要）。
+DeviceAllow=/dev/net/tun rw
+
+[Install]
+WantedBy=multi-user.target

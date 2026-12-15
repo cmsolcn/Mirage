@@ -3,11 +3,13 @@ package panel
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/cmsolcn/mirage/internal/panel/audit"
@@ -22,6 +24,8 @@ import (
 type Options struct {
 	// Listen 是监听地址，例如 127.0.0.1:8081。
 	Listen string
+	// TLS 是启动时已加载的证书（来自 panel.yaml 的 tls）；nil 表示明文 HTTP（保持旧行为）。
+	TLS *tls.Certificate
 	// Title 是面板标题。
 	Title string
 	// Core 是内核适配器。
@@ -44,9 +48,15 @@ type Options struct {
 
 // App 是面板进程。
 type App struct {
-	listen string
-	srv    *server.Server
-	http   *http.Server
+	listen   string
+	tls      *tls.Certificate
+	srv      *server.Server
+	http     *http.Server
+	ready    chan struct{}
+	readyOne sync.Once
+
+	addrMu sync.RWMutex
+	addr   string
 }
 
 // New 创建面板。
@@ -71,25 +81,50 @@ func New(opts Options) (*App, error) {
 	if opts.Middleware != nil {
 		handler = opts.Middleware(handler)
 	}
-	return &App{
+	app := &App{
 		listen: opts.Listen,
+		tls:    opts.TLS,
 		srv:    srv,
+		ready:  make(chan struct{}),
 		http: &http.Server{
 			Addr:              opts.Listen,
 			Handler:           handler,
 			ReadHeaderTimeout: 10 * time.Second,
 			BaseContext:       func(net.Listener) context.Context { return context.Background() },
 		},
-	}, nil
+	}
+	if opts.TLS != nil {
+		// 证书已在启动时由 cli 加载；这里仅配置 TLS Server（TLS 1.2+，HTTP/2 由 ServeTLS 启用）。
+		app.http.TLSConfig = &tls.Config{
+			Certificates: []tls.Certificate{*opts.TLS},
+			MinVersion:   tls.VersionTLS12,
+		}
+	}
+	return app, nil
 }
 
 // Handler 返回 HTTP 处理器（测试用）。
 func (a *App) Handler() http.Handler { return a.http.Handler }
 
+// Ready 返回一个在监听器成功绑定后关闭的 channel（测试/启动日志可用）。
+// 若 Run 在监听前失败，该 channel 不会关闭；调用方应同时监听 Run 的返回。
+func (a *App) Ready() <-chan struct{} { return a.ready }
+
+// Scheme 返回服务使用的 URL scheme："https" 或 "http"。
+func (a *App) Scheme() string {
+	if a.tls != nil {
+		return "https"
+	}
+	return "http"
+}
+
 // Addr 返回实际监听地址（监听成功后可用）。
 func (a *App) Addr() string {
-	if a.http.Addr != "" {
-		return a.http.Addr
+	a.addrMu.RLock()
+	addr := a.addr
+	a.addrMu.RUnlock()
+	if addr != "" {
+		return addr
 	}
 	return a.listen
 }
@@ -103,10 +138,20 @@ func (a *App) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("监听 %s: %w", a.listen, err)
 	}
-	a.http.Addr = ln.Addr().String()
+	addr := ln.Addr().String()
+	a.addrMu.Lock()
+	a.addr = addr
+	a.addrMu.Unlock()
+	a.http.Addr = addr
+	a.readyOne.Do(func() { close(a.ready) })
 
 	errCh := make(chan error, 1)
 	go func() {
+		if a.tls != nil {
+			// ServeTLS 使用已加载到 TLSConfig.Certificates 的证书，启用 HTTP/2 并保持证书来源唯一。
+			errCh <- a.http.ServeTLS(ln, "", "")
+			return
+		}
 		errCh <- a.http.Serve(ln)
 	}()
 

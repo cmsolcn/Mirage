@@ -149,11 +149,66 @@ func (v *View) Status() Report {
 	return rep
 }
 
-// Run 执行一次已配置的同步命令并返回结果。
+// Run 执行一次已配置的手动同步命令并返回结果。
 //
 // 退出码语义与同步器一致（0/no-op、69、75、78 等）：非零退出码不算 error，由调用方按退出码呈现；
 // 只有未配置、并发冲突、超时与启动失败才返回 error。
 func (v *View) Run(ctx context.Context) (*LastRun, error) {
+	return v.run(ctx, "手动", true)
+}
+
+// StartScheduler 启动内置定时同步：首次在 interval 之后触发，此后每 interval 一次。
+//
+// 复用 Run 的固定 argv、超时、互斥与日志：
+//   - 与手动同步/上一轮定时同步并发时跳过（ErrBusy），不排队、不重叠；
+//   - 定时触发不写 actions 审计，也不更新 last_run（last_run 仍只表示最近一次手动触发），
+//     因此 GET /api/v1/sync 的既有状态投影语义不变；
+//   - 日志只记录退出码/耗时/错误（由 run 产生），不记录命令输出，避免输出中的凭据进入日志；
+//   - ctx 取消即停止调度；正在执行的同步随 ctx 取消而终止。返回的 channel 在调度循环退出后关闭。
+//
+// interval <= 0 或未配置 run_command 时不启动，返回已关闭的 channel。
+func (v *View) StartScheduler(ctx context.Context, interval time.Duration) <-chan struct{} {
+	done := make(chan struct{})
+	if interval <= 0 || len(v.runCommand) == 0 {
+		if interval > 0 {
+			v.logger.Warn("未配置 sync.run_command，内置定时同步未启动")
+		}
+		close(done)
+		return done
+	}
+	if ctx.Err() != nil {
+		close(done)
+		return done
+	}
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if ctx.Err() != nil {
+					return
+				}
+				_, err := v.run(ctx, "定时", false)
+				if err == nil {
+					continue
+				}
+				if errors.Is(err, ErrBusy) {
+					v.logger.Info("定时同步跳过：已有同步正在进行", "interval", interval.String())
+					continue
+				}
+				v.logger.Warn("定时同步失败", "error", err)
+			}
+		}
+	}()
+	return done
+}
+
+// run 是手动与定时同步共用的执行路径；trigger 用于日志前缀，recordLast 控制是否更新 last_run。
+func (v *View) run(ctx context.Context, trigger string, recordLast bool) (*LastRun, error) {
 	if len(v.runCommand) == 0 {
 		return nil, ErrNotConfigured
 	}
@@ -207,10 +262,12 @@ func (v *View) Run(ctx context.Context) (*LastRun, error) {
 		}
 	}
 
-	v.mu.Lock()
-	v.lastRun = res
-	v.mu.Unlock()
-	v.logger.Info("手动同步完成", "exit_code", res.ExitCode, "duration_ms", res.DurationMS, "error", res.Error)
+	if recordLast {
+		v.mu.Lock()
+		v.lastRun = res
+		v.mu.Unlock()
+	}
+	v.logger.Info(trigger+"同步完成", "exit_code", res.ExitCode, "duration_ms", res.DurationMS, "error", res.Error)
 	if failed != nil {
 		return res, failed
 	}

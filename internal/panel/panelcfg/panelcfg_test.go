@@ -259,3 +259,109 @@ func contains(s, sub string) bool {
 	}
 	return false
 }
+
+func TestTLSConfigValid(t *testing.T) {
+	dir := t.TempDir()
+	cert := filepath.Join(dir, "tls", "panel.crt")
+	key := filepath.Join(dir, "tls", "panel.key")
+	cfg, err := Load(writeConfig(t, "listen: 0.0.0.0:8443\ncore:\n  kind: mock\ntls:\n  cert_file: "+cert+"\n  key_file: "+key+"\nauth:\n  enabled: true\n  file: "+filepath.Join(dir, "panel-users.yaml")+"\n  cookie_secure: true\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.TLS.Enabled() || cfg.TLS.CertFile != cert || cfg.TLS.KeyFile != key {
+		t.Fatalf("tls 配置 = %+v", cfg.TLS)
+	}
+	if !cfg.Auth.CookieSecure {
+		t.Fatalf("cookie_secure 应为 true")
+	}
+}
+
+func TestTLSValidationErrors(t *testing.T) {
+	dir := t.TempDir()
+	abs := func(name string) string { return filepath.Join(dir, name) }
+	cases := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{"relative cert", "core:\n  kind: mock\ntls:\n  cert_file: tls/panel.crt\n  key_file: " + abs("k.pem") + "\n", "tls.cert_file 必须是绝对路径"},
+		{"relative key", "core:\n  kind: mock\ntls:\n  cert_file: " + abs("c.pem") + "\n  key_file: tls/panel.key\n", "tls.key_file 必须是绝对路径"},
+		{"only cert", "core:\n  kind: mock\ntls:\n  cert_file: " + abs("c.pem") + "\n", "必须同时配置"},
+		{"only key", "core:\n  kind: mock\ntls:\n  key_file: " + abs("k.pem") + "\n", "必须同时配置"},
+		{"unknown tls field", "core:\n  kind: mock\ntls:\n  cert_file: " + abs("c.pem") + "\n  key_file: " + abs("k.pem") + "\n  extra: 1\n", "解析面板配置"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Load(writeConfig(t, tc.yaml)); err == nil || !contains(err.Error(), tc.want) {
+				t.Fatalf("Load error = %v，期望包含 %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestTLSAuthRequiresCookieSecure(t *testing.T) {
+	dir := t.TempDir()
+	cert, key := filepath.Join(dir, "c.pem"), filepath.Join(dir, "k.pem")
+	users := filepath.Join(dir, "panel-users.yaml")
+	base := "core:\n  kind: mock\ntls:\n  cert_file: " + cert + "\n  key_file: " + key + "\nauth:\n  enabled: true\n  file: " + users + "\n"
+	if _, err := Load(writeConfig(t, base)); err == nil || !contains(err.Error(), "cookie_secure") {
+		t.Fatalf("TLS+auth+cookie_secure=false 应报错，得到 %v", err)
+	}
+	if _, err := Load(writeConfig(t, base+"  cookie_secure: true\n")); err != nil {
+		t.Fatalf("TLS+auth+cookie_secure=true 应通过: %v", err)
+	}
+	// 无 TLS 时保持旧行为：auth 开启但 cookie_secure=false 仍可加载（本机/外部反代场景）。
+	noTLS := "core:\n  kind: mock\nauth:\n  enabled: true\n  file: " + users + "\n"
+	if _, err := Load(writeConfig(t, noTLS)); err != nil {
+		t.Fatalf("无 TLS 时不应要求 cookie_secure: %v", err)
+	}
+}
+
+func TestAutoIntervalDefaultsAndCustom(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "core:\n  kind: mock\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Sync.AutoInterval.Duration() != 0 {
+		t.Fatalf("auto_interval 默认应为 0，得到 %v", cfg.Sync.AutoInterval)
+	}
+	path := writeConfig(t, "core:\n  kind: mock\nsync:\n  run_command: [\"/usr/local/bin/mirage\", \"sync\"]\n  auto_interval: 30m\n")
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatalf("Load auto_interval: %v", err)
+	}
+	if cfg.Sync.AutoInterval.Duration() != 30*time.Minute {
+		t.Fatalf("auto_interval = %v，期望 30m", cfg.Sync.AutoInterval)
+	}
+	// 显式 0 / 0s / 数字 0 都表示关闭，且不要求 run_command。
+	for _, v := range []string{"0", "0s", "\"0\""} {
+		cfg, err = Load(writeConfig(t, "core:\n  kind: mock\nsync:\n  auto_interval: "+v+"\n"))
+		if err != nil {
+			t.Fatalf("auto_interval=%s 应接受: %v", v, err)
+		}
+		if cfg.Sync.AutoInterval.Duration() != 0 {
+			t.Fatalf("auto_interval=%s 应为 0，得到 %v", v, cfg.Sync.AutoInterval)
+		}
+	}
+}
+
+func TestAutoIntervalValidationErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{"without run_command", "core:\n  kind: mock\nsync:\n  auto_interval: 30m\n", "sync.auto_interval > 0 时必须配置 sync.run_command"},
+		{"negative", "core:\n  kind: mock\nsync:\n  auto_interval: -1m\n", "不能为负数"},
+		{"bad duration", "core:\n  kind: mock\nsync:\n  auto_interval: often\n", "非法时长"},
+		{"number", "core:\n  kind: mock\nsync:\n  auto_interval: 30\n", "非法时长"},
+		{"invalid run command with interval", "core:\n  kind: mock\nsync:\n  run_command: [\"mirage\", \"sync\"]\n  auto_interval: 30m\n", "绝对路径"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Load(writeConfig(t, tc.yaml)); err == nil || !contains(err.Error(), tc.want) {
+				t.Fatalf("Load error = %v，期望包含 %q", err, tc.want)
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -87,6 +88,17 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		cfg.Core.Kind = "mock"
 	}
 
+	// 原生 HTTPS：启动时加载证书；缺失/不可读/无效属于配置类错误，启动即失败（退出码 78）。
+	var tlsCert *tls.Certificate
+	if cfg.TLS.Enabled() {
+		cert, err := tls.LoadX509KeyPair(cfg.TLS.CertFile, cfg.TLS.KeyFile)
+		if err != nil {
+			logger.Error("加载 TLS 证书失败", "cert_file", cfg.TLS.CertFile, "key_file", cfg.TLS.KeyFile, "error", err)
+			return ExitConfig
+		}
+		tlsCert = &cert
+	}
+
 	var apiCore core.Core
 	switch cfg.Core.Kind {
 	case "mock":
@@ -156,9 +168,14 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(cfg.Sync.RunCommand) > 0 {
 		logger.Info("手动同步已启用", "state_dir", cfg.Sync.StateDir)
 	}
+	autoInterval := cfg.Sync.AutoInterval.Duration()
+	if autoInterval > 0 {
+		logger.Info("内置定时同步已启用", "interval", autoInterval.String(), "state_dir", cfg.Sync.StateDir)
+	}
 
 	app, err := panel.New(panel.Options{
 		Listen:       cfg.Listen,
+		TLS:          tlsCert,
 		Title:        cfg.Title,
 		Core:         apiCore,
 		Logger:       logger,
@@ -182,12 +199,27 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	logger.Info("面板启动", "listen", cfg.Listen, "core", cfg.Core.Kind)
-	if err := app.Run(ctx); err != nil {
-		logger.Error("面板运行失败", "error", err)
+	var schedulerDone <-chan struct{}
+	if autoInterval > 0 {
+		schedulerDone = syncView.StartScheduler(ctx, autoInterval)
+	}
+	scheme := "http"
+	if tlsCert != nil {
+		scheme = "https"
+		logger.Info("原生 HTTPS 已启用", "cert_file", cfg.TLS.CertFile, "key_file", cfg.TLS.KeyFile)
+	}
+	logger.Info("面板启动", "listen", cfg.Listen, "core", cfg.Core.Kind, "scheme", scheme)
+	runErr := app.Run(ctx)
+	// 停止时先取消上下文（若由监听失败提前返回），再等待内置调度器退出，避免留下在途同步。
+	stop()
+	if schedulerDone != nil {
+		<-schedulerDone
+	}
+	if runErr != nil {
+		logger.Error("面板运行失败", "error", runErr)
 		return ExitIOErr
 	}
-	logger.Info("面板已停止")
+	logger.Info("面板已停止", "scheme", scheme)
 	return ExitOK
 }
 
