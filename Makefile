@@ -1,8 +1,8 @@
 # Mirage 构建与检查入口。所有命令在仓库根目录执行。
 BIN     := mirage
 PKG     := github.com/cmsolcn/mirage
-VERSION ?= 0.1.0-dev
-RELVER  ?= 0.2.2
+VERSION ?= 0.3.4-dev
+RELVER  ?= 0.3.0
 DIST    := dist
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)

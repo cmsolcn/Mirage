@@ -22,11 +22,13 @@ jobs:
         run: make check
       - name: xray build / vet（xray build tag）
         run: go build -tags xray ./... && go vet -tags xray ./...
+      - name: xray test（xray build tag）
+        run: go test -tags xray ./... -count=1
       - name: cross build (linux/arm64)
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o /tmp/mirage-arm64 ./cmd/mirage
 
   web:
-    name: web build / budgets
+    name: web test / build / budgets
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,5 +39,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: install
         run: cd web && npm ci --no-audit --no-fund
+      - name: frontend unit tests
+        run: cd web && npm test
       - name: build + size budgets
         run: make web-check
