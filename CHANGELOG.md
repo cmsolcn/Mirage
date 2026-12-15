@@ -2,7 +2,26 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
-## [Unreleased] — 2026-12-15 第四轮：表单/单节点/代理页修复、内核内存说明、一条命令安装与彻底卸载
+## [Unreleased] — 2026-12-15 第五轮：生产迁移自包含 `/home/Mirage`、README 精简与文档清理
+
+> **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。**代码 HEAD 与生产 = `5159466`**（第五轮：`8c9900b` install 新布局、`11e2394` panel 额外节点、`5159466` web v3.2）；生产运行 `mirage 0.3.4-dev`（commit `5159466`，built 2026-12-15T08:52:19Z = 16:52 +08，linux/amd64），2026-12-15 16:52 部署于自包含 `/home/Mirage`；`/healthz` commit=`5159466`。旧 `/home/Mirage` www/nginx 归档、`/opt/mirage` 等旧布局与 `/root` 旧备份已删除；`backup/` 含 `mirage-b543ef6.bak`、`mirage-d5a1d23.bak` 与迁移快照。发布验证构建仍在 `3c439d8`（不含第三/四/五轮），最终 tag 提交上须重建。
+
+### Added
+
+- **面板额外节点自动应用到内核（`11e2394`）**：`sources.yaml` 新增可选 `source.extra_proxies_file`（必须绝对路径；生产默认 `/home/Mirage/state/panel-extra-nodes.yaml`）；面板自动维护该文件（手动档案全部节点 + 远程档案通过节点管理导入的节点；删除节点/档案、刷新后自动回收；重名跳过；旧手动档案如 B 档案迁移后自动并入），导入/删除后自动重建并触发同步；同步器在规范化后追加（按 name 去重、空/缺失不改变 Clash 字节、仅追加时重渲染、上限 8MiB）；文件损坏/缺字段 → 同步退出 69、**不触碰 live**；凭据只写入该 0600 文件，不进日志/错误/审计。**生产 E2E**：初始同步后 **7 真实节点**（真实订阅 6 + 旧手动档案 B 的 1 个导入节点自动并入），PROXY `all`=9、自动 `all`=7、live=`last-good`（`4c9b4dae…`，4116 字节）、`last_result=ok`；合成 vless 临时手动档案创建后同步 exit 0/`proxy_count=8`、删除后回 `proxy_count=7`。**生产 E2E**：初始同步后 **7 真实节点**（真实订阅 6 + 旧手动档案 B 的 1 个导入节点自动并入），PROXY \`all\`=9、自动 \`all\`=7、live=\`last-good\`（\`4c9b4dae…\`，4116 字节）、\`last_result=ok\`；合成 vless 临时手动档案创建后同步 exit 0/\`proxy_count=8\`、删除后回 \`proxy_count=7\`。
+- **总览 v3.2（`5159466`）**：实时流量图缩小；删除内核内存趋势图与内存 SSE（不再保留 `memoryPoints`/内存 SSE 订阅；traffic/connections/logs SSE 保留）；KPI「内核内存」保留；新增快捷切换卡（代理模式 规则/全局/直连 + PROXY 节点；生产 9 个 PROXY 选项）；导入/删除节点或手动档案后自动触发同步。**生产 CDP**：登录 200、9 tab、总览无内存趋势/KPI 在、快捷切换卡、模式切换 toast/真实 runtime global→rule、节点 DIRECT→自动（均恢复 rule/自动）、console error/warning 0、横向溢出 0、页面高 1273；订阅页有导入节点/自动同步提示。**实测**：vitest 10 文件 52 passed、JS 94.3KB/CSS 14.6KB、5000 连接堆总览 2055KiB/442 DOM 等、19 张截图 v3.2 重拍。
+
+### Changed
+
+- **生产布局迁移为自包含 `/home/Mirage`（`8c9900b`）**：`bin/{mirage,mihomo}`、`config/{sources,overlay,patches,panel,panel-users}.yaml` + `config/tls/`、`mihomo/{config.yaml,Country.mmdb,cache.db}`、`state/{state.json,last-good.yaml,lock,panel-history/,panel-profiles/}`、`backup/`；`/usr/local/bin/{mirage,mihomo}` 为软链；两服务 `mirage-kernel` + `mirage-panel` 直接指向 `/home/Mirage`（`ProtectHome=no`、`ReadOnlyPaths=/home/Mirage/config`、`ReadWritePaths=/home/Mirage/mihomo /home/Mirage/state`）。不再使用 `/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`。`/code/tools/Mirage` 仅作开发目录。
+- **installer/units 新布局（`8c9900b`）**：`install.sh` 默认安装根改为 `/home/Mirage`；一条命令安装/自动构建/下载校验 mihomo v1.19.34 + geodata/自签 TLS/随机密码/启用两服务/healthz 行为保留；`--uninstall` 默认彻底清理 `/home/Mirage`、两 units 与软链；`--keep-data` 保留 `config/`、`mihomo/`、`state/` 与 `bin/mihomo`（移除 `bin/mirage`、units、软链）；旧归档已删，不再需要 `--purge-legacy`；`MIRAGE_ROOT` 隔离测试仍可用；`--sync-only` 兼容。
+- **README 重写为精简版**（约 104 行）：能力、一条命令安装/卸载、面板访问、代理/订阅/规则要点、支持格式、`/home/Mirage` 布局、开发、保留文档索引、License；移除历史发布/长篇 FAQ/旧布局/旧归档说明。
+- **文档集精简（25 → 10 个 MD）**：删除 15 篇历史/冗余文档（`plan`、`release-notes-v0.1.0/v0.2.0/v0.2.1/v0.2.2/v0.3.0`、`release-checklist` 及 v0.2.0/1/2、v0.3.0、`panel-v2-proposal`、`kumo-reference`、`optimization-roadmap`、`panel-parity`）；保留 README、AGENTS、CHANGELOG、design、ops-runbook、runtime-architecture、panel-ui、perf-report、security-totp、screenshots/README。历史发布/路线图/对照/调研追溯查 git 历史。
+- **保留文档同步新布局与最终事实**：AGENTS（当前状态/生产 `/home/Mirage`/文档地图/提交/基线/待办/红线）、design（D18/§6.1/§16.20.10 生产布局、第五轮产品/测试/生产证据与提交）、ops-runbook（布局/安装/升级/卸载/回滚/备份/排障/命令速查全部改 `/home/Mirage`；7 节点/自动应用/快捷切换/RSS/备份）、runtime-architecture（拓扑/路径/16:52 快照）、perf-report（v3.2 堆/DOM/JS 94.3/CSS 14.6/52 tests/RSS 实测）、panel-ui（v3.2 截图/堆/52 tests/94.3/14.6 已回填）、security-totp（`/home/Mirage/config` 路径与 5159466）、screenshots/README（UI 已更新为 v3.2）；全部相对链接有效。
+- **生产日常（16:52 部署 `5159466`）**：两服务 active；`/healthz` commit=`5159466`；原生 HTTPS `0.0.0.0:8443`、`127.0.0.1:7891/9091`、内置 30m、`--no-tun`；7 真实节点（订阅 6 + 旧手动档案 B 导入 1）、PROXY all=9/自动 all=7、live=`last-good` 4116 字节、`last_result=ok`；面板 RSS 15–28MB（当前约 17MB）、mihomo 内核 58.5–73MB（当前约 58.5MB，迁移后新进程；内核进程另计）；`backup/` 含 `mirage-b543ef6.bak`、`mirage-d5a1d23.bak`、`pre-home-migration-20261215-1628.tar.gz`。
+- 历史小节中指向已删除文档的链接已移除/改为普通文本；旧布局（`/opt/mirage` 等）只作为历史说明保留，不再作为当前生产。
+
+## [Unreleased] — 2026-12-15 第四轮：表单/单节点/代理页修复、内核内存说明、一条命令安装与彻底卸载（历史记录）
 
 > **未打 tag、未创建 GitHub Release**：最新正式 tag 仍为 `v0.2.2`；`v0.3.0` annotated tag 待用户确认。本小节与下方第三/二/一轮、`[0.3.0]` 共同构成发布候选。代码 HEAD **`d5a1d23`**；生产已重新部署为 **`mirage 0.3.4-dev`（commit `d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）**，标准布局两服务；`/opt/mirage` 仅当前二进制 + `mirage-b543ef6.bak` 一个回滚备份。发布验证构建仍在 `3c439d8`（不含第三/四轮），最终 tag 提交上须重建。真实数据/凭据不入库。
 
@@ -124,11 +143,11 @@
 ### Docs
 
 - 新增/更新文档见上；历史发布记录（v0.1.0、v0.2.0、v0.2.1、v0.2.2）保留为历史，不改变其当时结论。
-- 未修改任何非 git 部署文档（`/home/Mirage/*.md`、`/root/*.md` 等）；生产机初始管理员密码文件仍有效，待用户轮换/清理。
+- 旧布局归档与旧初始密码文件已在后续轮次按用户要求清理；对外说明以仓库保留文档为准。
 
 ## [0.3.0] - 2026-12-14
 
-发布候选（待用户确认后打 annotated tag `v0.3.0`）：统一项目优化 O1–O5 与面板能力补齐（P9–P14、P8.7）。发布说明见 [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md)，发布清单见 [docs/release-checklist-v0.3.0.md](docs/release-checklist-v0.3.0.md)。
+发布候选（待用户确认后打 annotated tag `v0.3.0`）：统一项目优化 O1–O5 与面板能力补齐（P9–P14、P8.7）。历史发布说明/清单已随文档精简删除，追溯见 git 历史。
 
 ### Added
 
@@ -142,7 +161,7 @@
 - 订阅用量与到期展示（P11）：解析 `Subscription-Userinfo`，订阅卡片显示已用/总量/剩余天数/到期、上传下载量，≥80%/≥95% 告警色。
 - 整包备份与恢复（P12）：`GET /api/v1/backup/export`、`POST /api/v1/backup/import?mode=merge|replace`，仅含订阅档案与 token/userinfo，不含面板密钥与用户；前端导入 Dialog 与危险操作确认。
 - 设置页与面板信息（P13）：`GET /api/v1/panel`；外观与语言、备份与恢复（自配置页迁移）、关于（版本/内核/运行时长/认证/TOTP/预算）、操作审计（O4）与高级提示。
-- DNS 查询测试与 MetaCubeXD 对照（P14）：`GET /api/v1/dns/query`（经内核 `/dns/query`，类型/RCName 白名单、Xray 501 降级）；新增 [docs/panel-parity.md](docs/panel-parity.md) 功能对照账本。
+- DNS 查询测试与 MetaCubeXD 对照（P14）：`GET /api/v1/dns/query`（经内核 `/dns/query`，类型/RCName 白名单、Xray 501 降级）；功能对照账本（历史文档，已随精简删除）。
 - 运维与发布（O5）：[docs/ops-runbook.md](docs/ops-runbook.md)（部署布局、健康检查、升级/回滚、故障处理、凭据轮换、发布后回填）；v0.3.0 发布说明/清单；升级→回滚→再升级演练记录。
 
 ### Fixed
@@ -153,7 +172,7 @@
 
 ## [0.2.2] - 2026-12-14
 
-面板详情与 Xray 配置页（annotated tag `v0.2.2`）。发布说明见 [docs/release-notes-v0.2.2.md](docs/release-notes-v0.2.2.md)。
+面板详情与 Xray 配置页（annotated tag `v0.2.2`）。历史发布说明已删除，追溯见 git 历史。
 
 ### Added
 
@@ -161,7 +180,7 @@
 
 ## [0.2.1] - 2026-12-14
 
-界面重做与页面能力增强版本（annotated tag `v0.2.1`）：Kumo 参考的 UI 规范落地、移动端与可访问性、每页可操作能力扩展。发布说明见 [docs/release-notes-v0.2.1.md](docs/release-notes-v0.2.1.md)。
+界面重做与页面能力增强版本（annotated tag `v0.2.1`）：Kumo 参考的 UI 规范落地、移动端与可访问性、每页可操作能力扩展。历史发布说明已删除，追溯见 git 历史。
 
 ### Added
 
@@ -177,7 +196,7 @@
 
 ## [0.2.0] - 2026-12-14
 
-首个正式发布版本（annotated tag `v0.2.0`，2026-12-14）：同步器（原 v0.1 范围）+ 自研面板（阶段二 P0–P8）。发布说明见 [docs/release-notes-v0.2.0.md](docs/release-notes-v0.2.0.md)，发布清单见 [docs/release-checklist-v0.2.0.md](docs/release-checklist-v0.2.0.md)。
+首个正式发布版本（annotated tag `v0.2.0`，2026-12-14）：同步器（原 v0.1 范围）+ 自研面板（阶段二 P0–P8）。历史发布说明/清单已删除，追溯见 git 历史。
 
 ### Added
 

@@ -1,14 +1,14 @@
 # Mirage 设计方案（同步器 + 面板 v0.3）
 
-> 状态：**2026-12-15 第四轮收口** · 同步器（v0.1 规范冻结）+ 面板 v0.3（P0–P14、O1–O5 全部完成）+ 第一/二轮（D17 通用订阅格式、D18 简化部署、Kumo 图表、本机真机验收）+ 第三轮 UI v3 + **第四轮**（表单失焦/单节点导入修复、代理分组/内核内存说明、一条命令安装/彻底卸载）· 最新正式 tag **v0.2.2**；**v0.3.0 候选 tag 待用户确认** · **代码 HEAD 与生产运行 `d5a1d23`（`mirage 0.3.4-dev`，built 2026-12-15T07:56:53Z = 15:56 +08）** · 文档提交由 lead 随后收口（docs-only）· 最后更新 2026-12-15
+> 状态：**2026-12-15 第五轮收口** · 同步器（v0.1 规范冻结）+ 面板 v0.3（P0–P14、O1–O5 全部完成）+ 第一/二轮（D17 通用订阅格式、D18 简化部署、Kumo 图表、本机真机验收）+ 第三轮 UI v3 + 第四轮（表单/单节点/代理页、内核内存说明、一条命令安装/彻底卸载）+ **第五轮**（生产迁移自包含 `/home/Mirage`、README 精简/文档清理、installer 新布局、面板额外节点自动应用、总览 v3.2 精简与快捷切换）· 最新正式 tag **v0.2.2**；**v0.3.0 候选 tag 待用户确认** · **代码 HEAD 与生产 = `5159466`（`mirage 0.3.4-dev`，built 2026-12-15T08:52:19Z = 16:52 +08，2026-12-15 16:52 部署于 `/home/Mirage`）** · 文档提交由 lead 随后收口（docs-only）· 最后更新 2026-12-15
 >
 > 阶段二决策与架构见 **§16**（决策 D12–D18；D17 通用格式、D18 简化部署与安装/卸载）；v0.1 行为规范（§1–§15）继续有效，冲突处以 §16 与 D12–D18 为准。
-> **2026-12-15 第四轮记录见 §16.20.9（当前）**；§16.20.8 为第三轮、§16.20.1–§16.20.7 为第二轮（历史）；**§16.19 为第一轮收尾（历史：旧 `/home/Mirage` 布局、`ec5e061`/`c022916`、上游证书事件）**；TLS 证书分类见 **§7.2**（由提交 `cb4bc6c` 落地）。
+> **2026-12-15 第五轮记录见 §16.20.10（当前）**；§16.20.9 为第四轮、§16.20.8 为第三轮、§16.20.1–§16.20.7 为第二轮（历史）；**§16.19 为第一轮收尾（历史：旧 `/home/Mirage` www/nginx 布局、`ec5e061`/`c022916`、上游证书事件；该旧布局及归档已清理）**；TLS 证书分类见 **§7.2**（由提交 `cb4bc6c` 落地）。
 >
 > 本文档是本项目的**架构与行为事实来源（source of truth）**。代码与本文冲突时，先改本文、再改代码；
-> 任何对 CLI、退出码、配置模型、同步顺序的改动都必须同步更新本文与 [开发计划](plan.md)。
+> 任何对 CLI、退出码、配置模型、同步顺序的改动都必须同步更新本文与 [CHANGELOG](../CHANGELOG.md)。
 >
-> 相关文档：[开发计划](plan.md) · [面板 UI 规范](panel-ui.md) · [Kumo 参考记录](kumo-reference.md) · [截图索引](screenshots/README.md) · [运维手册](ops-runbook.md) · [运行时架构](runtime-architecture.md) · [性能报告](perf-report.md) · [AGENTS.md](../AGENTS.md) · [项目 README](../README.md)
+> 相关文档：[面板 UI 规范](panel-ui.md) · [截图索引](screenshots/README.md) · [运维手册](ops-runbook.md) · [运行时架构](runtime-architecture.md) · [性能报告](perf-report.md) · [安全/TOTP](security-totp.md) · [AGENTS.md](../AGENTS.md) · [项目 README](../README.md) · [CHANGELOG](../CHANGELOG.md)
 
 ---
 
@@ -41,7 +41,9 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 
 **2026-12-15 第三轮（历史）**：完成 UI v3（Cloudflare 风格左侧分组导航/顶栏面包屑/⌘K 命令面板/移动抽屉、代理/订阅/规则增强）、浏览器 JS 堆减负（5000 连接总览 4137→2154KiB 等）与面板 RSS 修复（登录后 `debug.FreeOSMemory`，15–17MB）；生产 14:51 重部署 `b543ef6`；19 张截图重拍（§16.20.8）。
 
-**2026-12-15 第四轮（当前）**：修复 Dialog 逐字输入失焦与单节点/节点 URI 添加；代理页按内核分组 `all` 重构（隐藏内置伪节点/GLOBAL、当前分组/节点切换/自动组只读解析）；澄清 mihomo 内核内存（62–73MB 属内核正常量级）并把总览改为「内核内存」；`install.sh` 支持一条命令安装（自动构建/发现/下载校验 mihomo v1.19.34 + geodata）与一条命令彻底卸载（`--keep-data`/`--purge-legacy`）；生产 15:56 重部署 `d5a1d23` 并完成 CDP/安装卸载隔离复核（§16.20.9）。v0.3.0 为发布候选（`v0.2.2` 仍是最新正式 tag，`v0.3.0` tag 待用户确认）；Debian 12 arm64 VPS/TUN 真机、24h soak 与浏览器 JS 堆@5000 目标机复测仍待用户环境回填（§14、§16.20.9）。
+**2026-12-15 第四轮（历史）**：修复 Dialog 逐字输入失焦与单节点/节点 URI 添加；代理页按内核分组 `all` 重构（隐藏内置伪节点/GLOBAL、当前分组/节点切换/自动组只读解析）；澄清 mihomo 内核内存并把总览改为「内核内存」；`install.sh` 支持一条命令安装与彻底卸载；生产 15:56 重部署 `d5a1d23` 并完成 CDP/安装卸载隔离复核（§16.20.9）。
+
+**2026-12-15 第五轮（当前）**：生产迁移为自包含 `/home/Mirage`（旧 `/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`、旧 www/nginx 归档与 `/root` 旧备份清理）；`8c9900b` installer/units 新布局；`11e2394` 面板额外节点自动应用到内核（`source.extra_proxies_file`）；`5159466` 总览 v3.2（流量图缩小、移除内核内存趋势图/内存 SSE、新增快捷切换卡、订阅变更自动同步）；README 精简与文档 25→10 MD；16:52 部署 `5159466` 并完成生产 E2E/CDP 复核（7 真实节点、PROXY all=9/自动 all=7、模式/节点快捷切换、console 0/溢出 0；§16.20.10）。v0.3.0 为发布候选（`v0.2.2` 仍是最新正式 tag，`v0.3.0` tag 待用户确认）；Debian 12 arm64 VPS/TUN、24h soak 与浏览器 JS 堆@5000 目标机复测仍待用户环境回填（§14、§16.20.10）。
 
 ### 1.3 能力边界（哪些不做）
 
@@ -64,14 +66,14 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 
 | ID | 目标 | 验收口径 |
 |---|---|---|
-| G1 | 一条命令完成同步 | `mirage sync` 从订阅生成 live 配置（默认 `/etc/mihomo/config.yaml`）并热重载，退出码语义见 §13 |
+| G1 | 一条命令完成同步 | `mirage sync` 从订阅生成 live 配置（默认 `/home/Mirage/mihomo/config.yaml`）并热重载，退出码语义见 §13 |
 | G2 | 失败不炸线 | 任一步失败时线上配置保持原样或回滚到 `last-good`；未经校验的配置绝不落到 live 路径 |
 | G3 | Reality 适配 | patch 规则引擎可按名称/协议/端口等匹配节点并注入字段（至少覆盖 MLKEM、servername、flow、udp 四类，POC-2 已回填） |
 | G4 | sync 路径零常驻 | `mirage sync/init/status/rollback` 仍为 oneshot，不监听端口、不建数据库；常驻仅由阶段二 `mirage serve` 承担（D12） |
 | G5 | 开箱交付 | `init` 模板 + systemd unit + `install.sh`，按文档安装后 timer 自动工作 |
 | G6 | 可诊断 | `mirage status` / 状态文件 / journald 日志能定位"上次为什么失败、当前用的哪份配置、是否待重载" |
 
-**阶段二（统一面板）目标**（P 系列里程碑，验收见 §16.7 / [plan.md](plan.md)）：
+**阶段二（统一面板）目标**（P 系列里程碑，验收见 §16.7 与 [CHANGELOG](../CHANGELOG.md)）：
 
 | ID | 目标 | 验收口径 |
 |---|---|---|
@@ -117,7 +119,7 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 | **overlay（覆盖层）** | 用户手写的 Mihomo 配置片段（TUN/DNS/控制器/分组/规则等），由 Mirage 深合并到 base |
 | **patch（补丁）** | 对**已合并配置中的每个 proxy** 按规则注入/修改/删除字段，用于协议级修正 |
 | **candidate** | 拉取+合并+补丁+规范化之后、尚未落盘的候选配置（字节序列） |
-| **live config** | mihomo 实际加载的配置路径（标准布局默认 `/etc/mihomo/config.yaml`；生产布局为 `/home/Mirage/mihomo/config.yaml`，见 §6.1） |
+| **live config** | mihomo 实际加载的配置路径（标准布局默认 `/home/Mirage/mihomo/config.yaml`；生产布局为 `/home/Mirage/mihomo/config.yaml`，见 §6.1） |
 | **last-good** | 最近一次**通过内核校验且热重载成功**的配置备份，回滚依据 |
 | **reload** | 通过 controller API 让运行中的 mihomo 换配置；不是重启进程 |
 | **probe** | 重载后的验证：controller 健康检查 +（可选）经代理的连通性探测 |
@@ -148,21 +150,21 @@ v0.1 的 Mirage 是「3x-ui 订阅 → mihomo 本地配置」的安全编排器�
 ┌───────────────────────▼───────────────────────────┐
 │  mihomo（systemd 常驻，TUN）                       │
 │  ├─ 127.0.0.1:9090 external-controller（示例）     │
-│  ├─ /etc/mihomo/ui → 可选第三方静态页（非必需）     │
-│  └─ /etc/mihomo/config.yaml（live config）         │
+│  ├─ /home/Mirage/mihomo/ui → 可选第三方静态页（非必需）     │
+│  └─ /home/Mirage/mihomo/config.yaml（live config）         │
 └───────────────────────────────────────────────────┘
 ```
 
-> **当前部署（D18，2026-12-15 第二轮）**：标准布局只有两个常驻服务——`mirage-kernel.service`（mihomo，带 `ExecStartPre` 预同步）与 `mirage-panel.service`（`mirage serve`，原生 HTTPS 直接对外，默认 `0.0.0.0:8443`）；定时同步由面板内置调度 `sync.auto_interval`（默认 30m）负责，不再需要 nginx 反代或 `mirage-sync.timer`。**同步流水线不依赖面板**；sync-only 安装仍使用 `mirage-sync.service/.timer`。旧 `/home/Mirage` + nginx + timer 布局已停用并归档（§6.1）；`mirage serve` 单独使用时默认仍仅监听 `127.0.0.1:8081`。
+> **当前部署（D18；第五轮迁移后生产 = `/home/Mirage` 自包含布局）**：只有两个常驻服务——`mirage-kernel.service`（mihomo，带 `ExecStartPre` 预同步）与 `mirage-panel.service`（`mirage serve --panel-config /home/Mirage/config/panel.yaml`，原生 HTTPS 直接对外，默认 `0.0.0.0:8443`）；定时同步由面板内置调度 `sync.auto_interval`（默认 30m）负责，不再需要 nginx 反代或 `mirage-sync.timer`。**同步流水线不依赖面板**；sync-only 安装仍使用 `mirage-sync.service/.timer`。旧 `/home/Mirage` www/nginx/timer 归档与 `/opt/mirage` 等标准布局目录均已清理（§6.1）；`mirage serve` 单独使用时默认仍仅监听 `127.0.0.1:8081`。
 
 ### 4.2 进程模型与启动时序
 
 | 单元 | 类型 | 职责 |
 |---|---|---|
-| `mirage-kernel.service`（D18 标准模板，替代已删除的 `deploy/mihomo.service.example`） | `Type=simple`，常驻 | `ExecStartPre=/opt/mirage/mirage sync --no-reload` → `/usr/local/bin/mihomo -d /etc/mihomo`；root + `CAP_NET_ADMIN/RAW/BIND`，`DeviceAllow=/dev/net/tun`；`ProtectSystem=strict` + 只读 `/etc/mirage` + 可写 `/etc/mihomo`/`/var/lib/mirage` |
-| `mirage-panel.service` | `Type=simple`，常驻 | `/opt/mirage/mirage serve`（读取 `/etc/mirage/panel.yaml`，0600）；`After/Wants=mirage-kernel.service`；原生 HTTPS 直接对外（默认 `0.0.0.0:8443`）或仅 loopback；内置定时同步由 `sync.auto_interval` 启动；不直接写 live（面板配置下发走 D15） |
+| `mirage-kernel.service`（D18 标准模板，替代已删除的 `deploy/mihomo.service.example`） | `Type=simple`，常驻 | `ExecStartPre=/home/Mirage/bin/mirage sync --no-reload` → `/home/Mirage/bin/mihomo -d /home/Mirage/mihomo`；root + `CAP_NET_ADMIN/RAW/BIND`，`DeviceAllow=/dev/net/tun`；`ProtectSystem=strict` + 只读 `/home/Mirage/config` + 可写 `/home/Mirage/mihomo`/`/home/Mirage/state` |
+| `mirage-panel.service` | `Type=simple`，常驻 | `/home/Mirage/bin/mirage serve`（读取 `/home/Mirage/config/panel.yaml`，0600）；`After/Wants=mirage-kernel.service`；原生 HTTPS 直接对外（默认 `0.0.0.0:8443`）或仅 loopback；内置定时同步由 `sync.auto_interval` 启动；不直接写 live（面板配置下发走 D15） |
 | `mirage-sync.service` + `mirage-sync.timer` | oneshot + timer | **仅 sync-only 安装使用**（`install.sh` 不带 `--panel`）：`SuccessExitStatus=0 75`；`OnBootSec=45s`、`OnUnitActiveSec=30min`、`Persistent=true`。面板部署模式不安装/启用，安装脚本会停用并移除旧 timer |
-| 旧 TLS 反代（`mirage-dashboard.service`，nginx） | 历史 | **已随 D18 退役**：原生 HTTPS 替代；安装脚本会停用并移除该 unit，旧 nginx 配置与证书文件保留不删 |
+| 旧 TLS 反代（`mirage-dashboard.service`，nginx） | 历史 | **已随 D18 退役并清理**：原生 HTTPS 替代；旧 unit/nginx 配置/证书已随旧归档删除（迁移快照在 `/home/Mirage/backup/`） |
 
 时序（面板部署，D18）：
 
@@ -269,7 +271,7 @@ patches.yaml ─┘        │
 - **2026-12-15 第二轮补充（D18）**：面板部署模式下定时同步改由 `mirage serve` 内置调度（`sync.auto_interval`）负责，不再安装 `mirage-sync.timer`；sync-only 安装继续使用 systemd timer。
 
 ### D6｜凭证与最小暴露
-- **决策**：视 sub-id 为密码。`/etc/mirage` 目录 0700、`sources.yaml` 0600；live config 含节点凭证，属主 `root:mihomo`、0640；controller 只绑 `127.0.0.1` 并设置随机 `secret`；日志与状态文件对 sub-id/secret 脱敏。
+- **决策**：视 sub-id 为密码。`/home/Mirage/config` 目录 0700、`sources.yaml` 0600；live config 含节点凭证，属主 `root:mihomo`、0640；controller 只绑 `127.0.0.1` 并设置随机 `secret`；日志与状态文件对 sub-id/secret 脱敏。
 - **理由**：订阅默认裸 HTTP 明文、sub-id 即凭据；配置泄露等于节点泄露。
 - **被否**：把订阅地址写进 systemd 命令行（`ps` 可见）；把配置设成 0644。
 - **验证**：M6 的脱敏单测 + 发布前 `ps`/`journalctl`/`state.json` 人工检查；2026-12-15 生产检查未发现凭据进入日志/命令行。
@@ -371,17 +373,22 @@ patches.yaml ─┘        │
 - **决策**：把“面板对外 + 定时同步”从“nginx 反代 + systemd timer + 面板 loopback HTTP”收敛为单二进制内的原生能力，标准部署只需 **两个常驻服务**：
   1. **原生 HTTPS**：`panel.yaml` 新增 `tls: {cert_file, key_file}`（严格模式：必须成对、绝对路径）；`mirage serve` 启动时加载证书，缺失/不可读/无效 → 配置类错误退出 **78**（不降级为 HTTP）；启用后 `listen` 可直接为 `0.0.0.0:8443`，TLS 1.2+、`ServeTLS` 启用 HTTP/2；启动/停止日志记录 `scheme`；`/ui` 与 `/ui/` 由 server 302 到 `/`（替代 nginx redirect）；`tls.*` 且 `auth.enabled=true` 时**强制** `auth.cookie_secure=true`，否则启动失败。
   2. **内置定时同步**：`panel.yaml` 新增 `sync.auto_interval`（duration；默认 0 关闭；>0 时要求 `sync.run_command` 非空）；`syncview.StartScheduler` 首次在 interval 之后触发、此后每 interval 一次；复用既有固定 argv（绝对路径、不经 shell）、`sync.timeout` 与互斥锁；与手动触发/上一轮定时并发时跳过（`ErrBusy`）、不排队；随 `serve` 的 ctx 取消停止并等待在途同步结束；**定时触发不写 actions 审计、不更新 `last_run`**（`GET /api/v1/sync` 仍只投影最近一次手动触发，语义不变）；日志只记退出码/耗时/错误，不记命令输出。标准安装写入 `auto_interval: 30m`。
-  3. **两服务模板**：`deploy/mirage-kernel.service`（替代已删除的 `deploy/mihomo.service.example`；root + `CAP_CHOWN`+`CAP_NET_ADMIN/RAW/BIND`、`DeviceAllow=/dev/net/tun`、`ExecStartPre=/opt/mirage/mirage sync --no-reload`、`ExecStart=/usr/local/bin/mihomo -d /etc/mihomo`、只读 `/etc/mirage`、可写 `/etc/mihomo`/`/var/lib/mirage`；`CAP_CHOWN` 用于 `ExecStartPre` 把 live 属组设为 `mihomo`，见 `3c439d8`）与 `deploy/mirage-panel.service`（`After/Wants=mirage-kernel`、`ExecStart=/opt/mirage/mirage serve`、`Restart=always`）。面板模式不再安装 nginx、`mirage-dashboard.service` 或 `mirage-sync.timer`；`mirage-sync.service/.timer` 仅保留给 sync-only 安装。
+  3. **两服务模板**：`deploy/mirage-kernel.service`（替代已删除的 `deploy/mihomo.service.example`；root + `CAP_CHOWN`+`CAP_NET_ADMIN/RAW/BIND`、`DeviceAllow=/dev/net/tun`、`ExecStartPre=/home/Mirage/bin/mirage sync --no-reload`、`ExecStart=/home/Mirage/bin/mihomo -d /home/Mirage/mihomo`、只读 `/home/Mirage/config`、可写 `/home/Mirage/mihomo`/`/home/Mirage/state`；`CAP_CHOWN` 用于 `ExecStartPre` 把 live 属组设为 `mihomo`，见 `3c439d8`）与 `deploy/mirage-panel.service`（`After/Wants=mirage-kernel`、`ExecStart=/home/Mirage/bin/mirage serve`、`Restart=always`）。面板模式不再安装 nginx、`mirage-dashboard.service` 或 `mirage-sync.timer`；`mirage-sync.service/.timer` 仅保留给 sync-only 安装。
   4. **一条命令安装**：`scripts/install.sh` 支持 `--panel --enable --init --url <订阅URL或节点URI> --mihomo-bin <mihomo> --geodata <Country.mmdb> --listen <addr> --tls|--tls-cert/--tls-key --admin-password <pw> --auto-interval 30m --no-tun`：安装二进制/内核/geodata/unit、初始化输入配置、按 overlay 生成 `panel.yaml`（0600）、写用户文件（argon2id 哈希经 stdin，不进入 argv/日志）、启用两个服务并输出面板 URL/用户名/健康检查/同步状态。幂等：不覆盖已有 sources/overlay/patches 与 panel-users（显式 `--admin-password` 可重写，旧文件先备份）；变更 panel.yaml/users 前自动备份；检测到旧 active 实例时显式 restart；`--tls` 自签 10 年（SAN 含主机名、本机 IPv4、`127.0.0.1`、`localhost`，可加 `--tls-san`）或复用/复制已有证书；`--no-auth` 仅允许 loopback，非 loopback 必须 HTTPS；`--uninstall` 删除 units 与二进制软链、保留配置/状态/内核。面板模式会停用并移除旧 `mirage-sync.*` 与 `mirage-dashboard.service`（旧 nginx 配置/证书不删），不触碰 `/home/Mirage`。
-  5. **标准布局为唯一运行基线**：`/opt/mirage/mirage`、`/usr/local/bin/{mirage,mihomo}`、`/etc/mirage/{sources,overlay,patches,panel,panel-users}.yaml` + `tls/panel.{crt,key}`、`/etc/mihomo/{config.yaml,Country.mmdb}`、`/var/lib/mirage/{state.json,last-good.yaml,panel-history/,panel-profiles/}`；服务仅 `mirage-kernel` + `mirage-panel`；端口 8443（原生 HTTPS）、7891（mixed）、9091（controller）、日志走 journald。旧生产 `/home/Mirage`（www + nginx + timer）在迁移后停用并保留为**归档/回滚**（不删旧文件与非 git 文档）。
+  5. **标准布局为唯一运行基线**：`/home/Mirage/bin/mirage`、`/usr/local/bin/{mirage,mihomo}`、`/home/Mirage/config/{sources,overlay,patches,panel,panel-users}.yaml` + `tls/panel.{crt,key}`、`/home/Mirage/mihomo/{config.yaml,Country.mmdb}`、`/home/Mirage/state/{state.json,last-good.yaml,panel-history/,panel-profiles/}`；服务仅 `mirage-kernel` + `mirage-panel`；端口 8443（原生 HTTPS）、7891（mixed）、9091（controller）、日志走 journald。旧生产 `/home/Mirage`（www + nginx + timer）已在第五轮清理（迁移快照/回滚备份在 `/home/Mirage/backup/`）。
 - **理由**：用户要求部署机制更简单；原生 TLS 与内置调度把 nginx、timer 两个附加组件收敛进已交付的单二进制，减少证书、反代、端口、SSE/Origin、CSRF 配置面与升级步骤；同时保留 sync-only timer 兼容纯同步/旧部署。
 - **被否**：继续强制 nginx/Caddy 反代（多组件、SSE 缓冲与 Origin 透传易错）；默认同时安装内置调度与 timer（重复触发、互抢文件锁）；证书生成/续期与调度放外部脚本（运维面更大）。
-- **安全边界**：原生 TLS 只负责传输加密与 `Secure` Cookie；认证、CSRF、Origin、限流、TOTP 不因 TLS 而减弱；明文 HTTP 仅允许 loopback 且 `--no-auth` 仅 loopback；生产 TUN 默认关闭（`--no-tun`，见 D4 补充）；订阅拉取仍始终校验证书（与节点自身 `allowInsecure` 分层，见 D17）；管理员口令仅由部署者设置（`--admin-password` 或随机生成），不写入仓库/文档/日志，安装输出仅在随机生成时显示一次；旧 `/home/Mirage` 归档不作为运行基线，仅回滚/追溯参考。
+- **安全边界**：原生 TLS 只负责传输加密与 `Secure` Cookie；认证、CSRF、Origin、限流、TOTP 不因 TLS 而减弱；明文 HTTP 仅允许 loopback 且 `--no-auth` 仅 loopback；生产 TUN 默认关闭（`--no-tun`，见 D4 补充）；订阅拉取仍始终校验证书（与节点自身 `allowInsecure` 分层，见 D17）；管理员口令仅由部署者设置（`--admin-password` 或随机生成），不写入仓库/文档/日志，安装输出仅在随机生成时显示一次；旧 www/nginx/timer 归档与旧标准布局目录已在第五轮清理，不再作为运行/回滚基线（迁移快照在 `/home/Mirage/backup/`）。
 - **验证**：`panelcfg` TLS/`auto_interval` 单测；`internal/cli/serve_tls_test.go`（HTTPS 启动、证书失败退出 78、`cookie_secure` 强制、`/ui` 重定向）；`internal/panel/panel_test.go`、`syncview/scheduler_test.go`（定时触发/互斥跳过/取消/不更新 last_run）、`ui_redirect_test.go`；`bash -n scripts/install.sh` 与 `--help`；本机真实迁移验收与回滚见 §12.5、§16.20、[ops-runbook.md](ops-runbook.md)。
 - **2026-12-15 第四轮补充（一条命令安装/彻底卸载，`95e5469`）**：
-  - **一条命令安装**：`sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<pw>']` 在“给了 `--url` 且未显式 `--panel/--init/--sync-only`”时触发，等价默认 `--panel --enable --init --tls` 自签、`0.0.0.0:8443`、内置 30m、`--no-tun`；自动定位/构建 `mirage`（`--no-build` 可禁）；自动发现 `mihomo`（`--mihomo-bin` > `/usr/local/bin/mihomo` > 旧归档）否则下载官方 **v1.19.34** linux-amd64/arm64 资产并校验 **SHA256（内嵌）+ gzip -t + `mihomo -v`**；自动发现/下载 geodata（`--geodata` > 标准路径 > 旧归档；否则 MetaCubeX/meta-rules-dat 最新 country.mmdb，校验大小/MMDB/sidecar SHA256，失败仅警告）；密码未传且无用户文件时随机生成仅打印一次；已有 sources/overlay/patches/users/证书不覆盖（`panel.yaml` 变化前备份）；启用两服务并等待 healthz/state。新增 `--with-tun`/`--no-tls`/`--no-download`/`--no-build`/`--sync-only` 与 `MIRAGE_MIHOMO_URL/SHA256`、`MIRAGE_GEODATA_URL/SHA256/SHA256SUM_URL` 覆盖；显式 `--panel`/`--init`（旧 sync-only）保持旧行为。
-  - **一条命令卸载**：`sudo ./scripts/install.sh --uninstall` 默认彻底清理：停用/禁用/reset-failed 并删除 `mirage-kernel/panel/sync/dashboard` units 与 enable 软链、`daemon-reload`、删除 `/opt/mirage`（含备份二进制）、`/etc/mirage`、`/var/lib/mirage`、`/etc/mihomo`、`/usr/local/bin/mihomo`、`/usr/local/bin/mirage` 软链；幂等。`--keep-data` 保留配置/状态/mihomo；`--purge-legacy` 额外删除旧 `/home/Mirage`（默认不碰旧归档、`/root` 备份、nginx 系统配置）。**注意**：默认会删除 `/usr/local/bin/mihomo`（即使安装前已存在）；旧归档清理需显式 `--purge-legacy` 或手动 `rm -rf /home/Mirage`。
+  - **一条命令安装**：`sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<pw>']` 在“给了 `--url` 且未显式 `--panel/--init/--sync-only`”时触发，等价默认 `--panel --enable --init --tls` 自签、`0.0.0.0:8443`、内置 30m、`--no-tun`；自动定位/构建 `mirage`（`--no-build` 可禁）；自动发现 `mihomo`（`--mihomo-bin` > `/home/Mirage/bin/mihomo` > 旧归档）否则下载官方 **v1.19.34** linux-amd64/arm64 资产并校验 **SHA256（内嵌）+ gzip -t + `mihomo -v`**；自动发现/下载 geodata（`--geodata` > 标准路径 > 旧归档；否则 MetaCubeX/meta-rules-dat 最新 country.mmdb，校验大小/MMDB/sidecar SHA256，失败仅警告）；密码未传且无用户文件时随机生成仅打印一次；已有 sources/overlay/patches/users/证书不覆盖（`panel.yaml` 变化前备份）；启用两服务并等待 healthz/state。新增 `--with-tun`/`--no-tls`/`--no-download`/`--no-build`/`--sync-only` 与 `MIRAGE_MIHOMO_URL/SHA256`、`MIRAGE_GEODATA_URL/SHA256/SHA256SUM_URL` 覆盖；显式 `--panel`/`--init`（旧 sync-only）保持旧行为。
+  - **一条命令卸载**：`sudo ./scripts/install.sh --uninstall` 默认彻底清理：停用/禁用/reset-failed 并删除 `mirage-kernel/panel/sync/dashboard` units 与 enable 软链、`daemon-reload`、删除 `/home/Mirage`（含备份二进制）、`/home/Mirage/config`、`/home/Mirage/state`、`/home/Mirage/mihomo`、`/home/Mirage/bin/mihomo`、`/home/Mirage/bin/mirage` 软链；幂等。`--keep-data` 保留配置/状态/mihomo；`--purge-legacy` 额外删除旧 `/home/Mirage`（默认不碰旧归档、`/root` 备份、nginx 系统配置）。**注意**：默认会删除 `/home/Mirage/bin/mihomo`（即使安装前已存在）；旧归档清理需显式 `--purge-legacy` 或手动 `rm -rf /home/Mirage`。
   - **验证**：`bash -n`/`--help`；隔离场景 S1–S16（一条命令安装、幂等、自动下载/校验、clean uninstall、keep-data、purge-legacy、sync-only、旧显式 `--panel`、非法参数、非 root、生产路径快照、真实 amd64 资产 SHA256/`mihomo -v`、真实 MMDB sidecar、真实 `make build`）通过；lead 复核一条命令安装/卸载隔离 smoke（exit 0；清理 root 内资产、保留 `/home/Mirage` 与 `/root` 备份、幂等）。生产未执行安装/卸载（保留现状），旧 `/home/Mirage` 未动。
+- **2026-12-15 第五轮补充（自包含 `/home/Mirage` 布局，取代旧 `/opt/mirage` 等标准布局）**：
+  - **默认根 `/home/Mirage`**：`bin/{mirage,mihomo}`、`config/{sources,overlay,patches,panel,panel-users}.yaml` + `config/tls/`、`mihomo/{config.yaml,Country.mmdb,cache.db}`、`state/{state.json,last-good.yaml,lock,panel-history/,panel-profiles/,panel-extra-nodes.yaml,panel-extra-manifest.json}`、`backup/`；`/usr/local/bin/{mirage,mihomo}` 软链；两服务直接指向 `/home/Mirage`（`ProtectHome=no`、`ReadOnlyPaths=/home/Mirage/config`、`ReadWritePaths=/home/Mirage/mihomo /home/Mirage/state`）；`panel.yaml` 与 `sources.yaml` 全部使用 `/home/Mirage/...` 路径。
+  - **安装/卸载**：一条命令安装行为保留（自动构建/下载校验 mihomo v1.19.34 + geodata、自签 TLS、随机密码、healthz）；自动发现 mihomo 顺序为 `--mihomo-bin` > 已有 `/home/Mirage/bin/mihomo` > 旧 `/usr/local/bin/mihomo`（只读复制）；`--uninstall` 默认删除 `/home/Mirage` 全部（含 `backup/`）、两 units/enable 软链与 `/usr/local/bin/{mirage,mihomo}` 软链；`--keep-data` 保留 `config/`、`mihomo/`、`state/` 与 `bin/mihomo`（移除 `bin/mirage`、`backup/`、units、软链）；`--purge-legacy` 已废弃（仅兼容，无额外效果）；覆盖旧 `mirage` 前自动备份到 `backup/mirage-<时间>.bak`。
+  - **生产迁移（2026-12-15 16:28 迁移；16:52 部署 `5159466`）**：旧 `/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`、旧 `/home/Mirage` www/nginx/timer 归档与 `/root` 旧备份清理；`/code/tools/Mirage` 仅开发仓库；两服务 active、`/healthz` commit `5159466`；7 真实节点（订阅 6 + 旧手动档案 B 导入 1）、PROXY all=9/自动 all=7、live=`last-good`（4116 字节）、`last_result=ok`；`backup/` 含 `mirage-b543ef6.bak`、`mirage-d5a1d23.bak`、迁移快照。生产安装/卸载脚本本身未在迁移中执行（迁移由 lead 按备份/替换步骤完成）；隔离测试继续用 `MIRAGE_ROOT`。
+  - **验证**：`install.sh --help` / `bash -n`、隔离安装/卸载 smoke（新布局：默认清理、`--keep-data` 保留项、单元/软链/备份）由 deploy/lead 复核；生产只读复核（两服务/端口/healthz/7 节点/CDP/额外节点自动应用/快捷切换）已完成（§16.20.10）；发布构建仍须在最终 tag 提交重建。
 
 ---
 
@@ -393,61 +400,51 @@ patches.yaml ─┘        │
 
 | 路径 | 属主/权限 | 用途 |
 |---|---|---|
-| `/opt/mirage/mirage` | root:root 0755 | 单静态二进制（sync + serve，含内嵌前端） |
-| `/usr/local/bin/mirage` | symlink → `/opt/mirage/mirage` | 命令入口（install.sh 创建，uninstall 删除） |
-| `/usr/local/bin/mihomo` | root:root 0755 | 内核二进制（`--mihomo-bin` 安装；`mirage-kernel.service` 直接执行） |
-| `/etc/mirage/` | root:root 0700 | 输入配置目录（含密钥） |
-| `/etc/mirage/{sources,overlay,patches}.yaml` | root:root 0600 | 同步输入（订阅/节点源、覆盖层、节点补丁） |
-| `/etc/mirage/panel.yaml` | root:root 0600 | 面板配置（tls/auth/config/profiles/sync；含 controller secret） |
-| `/etc/mirage/panel-users.yaml` | root:root 0600 | 面板用户/argon2id 哈希（`auth.enabled=true` 时必需；可含 TOTP 密钥） |
-| `/etc/mirage/tls/` | root:root 0700 | 原生 HTTPS 证书目录（`--tls` 自签或 `--tls-cert/--tls-key` 复制） |
-| `/etc/mirage/tls/panel.crt` / `panel.key` | 0644 / **0600** root:root | 面板证书链 / 私钥（PEM） |
-| `/etc/mihomo/` | root:mihomo 0750 | 内核工作目录；mirage 以 root 写入/替换 |
-| `/etc/mihomo/config.yaml` | **root:mihomo 0640** | live config（mihomo 读取） |
-| `/etc/mihomo/Country.mmdb`（或 `geoip.metadb`） | root:root 0644 | geodata（`--geodata` 安装；GEOIP 规则需要时） |
-| `/etc/mihomo/.config.yaml.tmp-*` | root:mihomo 0640 | 候选临时文件（必须与 live 同目录，保证 `rename` 原子） |
-| `/etc/mihomo/ui/`、`cache.db` | mihomo:mihomo | 内核工作目录（`-d /etc/mihomo`） |
-| `/var/lib/mirage/` | root:root 0700 | 状态目录 |
-| `/var/lib/mirage/state.json` | root:root 0600 | 最近同步状态（不含密钥） |
-| `/var/lib/mirage/last-good.yaml` | root:root 0600 | 最近一次校验+重载成功的配置备份 |
-| `/var/lib/mirage/lock` | root:root 0600 | `flock` 排它锁（防并发 sync，含内置定时调度与手动触发） |
-| `/var/lib/mirage/panel-history/` | root:root 0700 | 配置备份、`audit.jsonl`、`actions.jsonl` |
-| `/var/lib/mirage/panel-profiles/` | root:root 0700 | 订阅档案 JSON（0600） |
+| `/home/Mirage/bin/mirage` | root:root 0755 | 单静态二进制（sync + serve，含内嵌前端） |
+| `/usr/local/bin/mirage` | symlink → `/home/Mirage/bin/mirage` | 命令入口（install.sh 创建，uninstall 删除） |
+| `/home/Mirage/bin/mihomo` | root:root 0755 | 内核二进制（`--mihomo-bin` 安装或自动下载；`mirage-kernel.service` 直接执行） |
+| `/usr/local/bin/mihomo` | symlink → `/home/Mirage/bin/mihomo` | 内核命令入口（install.sh 创建，uninstall 删除） |
+| `/home/Mirage/config/` | root:root 0700 | 输入配置目录（含密钥） |
+| `/home/Mirage/config/{sources,overlay,patches}.yaml` | root:root 0600 | 同步输入（订阅/节点源、覆盖层、节点补丁） |
+| `/home/Mirage/config/panel.yaml` | root:root 0600 | 面板配置（tls/auth/config/profiles/sync；含 controller secret） |
+| `/home/Mirage/config/panel-users.yaml` | root:root 0600 | 面板用户/argon2id 哈希（`auth.enabled=true` 时必需；可含 TOTP 密钥） |
+| `/home/Mirage/config/tls/` | root:root 0700 | 原生 HTTPS 证书目录（`--tls` 自签或 `--tls-cert/--tls-key` 复制） |
+| `/home/Mirage/config/tls/panel.crt` / `panel.key` | 0644 / **0600** root:root | 面板证书链 / 私钥（PEM） |
+| `/home/Mirage/mihomo/` | root:mihomo 0750 | 内核工作目录；mirage 以 root 写入/替换 |
+| `/home/Mirage/mihomo/config.yaml` | **root:mihomo 0640** | live config（mihomo 读取） |
+| `/home/Mirage/mihomo/Country.mmdb`（或 `geoip.metadb`） | root:root 0644 | geodata（`--geodata` 安装；GEOIP 规则需要时） |
+| `/home/Mirage/mihomo/.config.yaml.tmp-*` | root:mihomo 0640 | 候选临时文件（必须与 live 同目录，保证 `rename` 原子） |
+| `/home/Mirage/mihomo/ui/`、`cache.db` | mihomo:mihomo | 内核工作目录（`-d /home/Mirage/mihomo`） |
+| `/home/Mirage/state/` | root:root 0700 | 状态目录 |
+| `/home/Mirage/state/state.json` | root:root 0600 | 最近同步状态（不含密钥） |
+| `/home/Mirage/state/last-good.yaml` | root:root 0600 | 最近一次校验+重载成功的配置备份 |
+| `/home/Mirage/state/lock` | root:root 0600 | `flock` 排它锁（防并发 sync，含内置定时调度与手动触发） |
+| `/home/Mirage/state/panel-history/` | root:root 0700 | 配置备份、`audit.jsonl`、`actions.jsonl` |
+| `/home/Mirage/state/panel-profiles/` | root:root 0700 | 订阅档案 JSON（0600） |
+| `/home/Mirage/state/panel-extra-nodes.yaml` + `panel-extra-manifest.json` | root:root 0600 | 面板自动维护的额外节点（手动档案全部节点 + 远程档案导入节点）与远程导入清单；同步器经 `source.extra_proxies_file` 合并 |
+| `/home/Mirage/backup/` | root:root 0700 | 回滚备份/迁移快照（旧二进制、`pre-home-migration-*.tar.gz` 等）；升级前自动备份旧 mirage |
 | systemd units | root:root 0644 | **面板模式**：`mirage-kernel.service` + `mirage-panel.service`（无 nginx、无 sync timer）；**sync-only**：`mirage-sync.service` + `mirage-sync.timer`（内核 unit 可另装 `deploy/mirage-kernel.service` 或由外部管理） |
 | 日志 | journald | `journalctl -u mirage-kernel`、`journalctl -u mirage-panel`（sync-only 另看 `-u mirage-sync.service`）；无独立日志文件与 nginx 日志 |
 
-> 为什么 mirage 以 root 运行：需要写 `/etc/mihomo`（所在目录需可写以完成原子 rename）、执行内核校验、调用 localhost controller；内核还需 TUN 所需 capabilities。标准 unit 使用 `ProtectSystem=strict` + `ReadOnlyPaths=/etc/mirage` + 最小 `ReadWritePaths` 收敛权限（面板 unit 同样只写 `/etc/mihomo`、`/var/lib/mirage`）；rootless 模式列入后续候选。
+> 为什么 mirage 以 root 运行：需要写 `/home/Mirage/mihomo`（所在目录需可写以完成原子 rename）、执行内核校验、调用 localhost controller；内核还需 TUN 所需 capabilities。标准 unit 使用 `ProtectSystem=strict` + `ReadOnlyPaths=/home/Mirage/config` + 最小 `ReadWritePaths` 收敛权限（面板 unit 同样只写 `/home/Mirage/mihomo`、`/home/Mirage/state`）；rootless 模式列入后续候选。
 > 二进制本身监听端口：面板模式监听 `0.0.0.0:8443`（原生 HTTPS，默认）或 `127.0.0.1:8081`（仅本机）；配置目录 0700、文件 0600/0640。
 > **生产与文档默认一致**：2026-12-15 第二轮迁移后，生产实例即采用本表标准布局（见下）；旧 `/home/Mirage` 布局已停用归档。
 
-**当前生产（2026-12-15 第二轮迁移后）**：
+**当前生产（2026-12-15 第五轮迁移后：自包含 `/home/Mirage` 布局）**：
 
 | 项 | 值 |
 |---|---|
-| 布局 | 标准布局：`/opt/mirage/mirage`、`/usr/local/bin/mihomo`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`；`mihomo` 系统组 |
-| 服务 | 仅 `mirage-kernel.service` + `mirage-panel.service`（无 nginx、无 `mirage-dashboard`、无 `mirage-sync.timer`）；日志走 journald |
+| 布局 | 自包含 `/home/Mirage`：`bin/{mirage,mihomo}`、`config/{sources,overlay,patches,panel,panel-users}.yaml` + `config/tls/`、`mihomo/{config.yaml,Country.mmdb,cache.db}`、`state/{state.json,last-good.yaml,lock,panel-history/,panel-profiles/,panel-extra-nodes.yaml,panel-extra-manifest.json}`、`backup/`；`/usr/local/bin/{mirage,mihomo}` 为软链；`mihomo` 系统组 |
+| 服务 | 仅 `mirage-kernel.service` + `mirage-panel.service`（`ProtectHome=no`、只读 `/home/Mirage/config`、可写 `/home/Mirage/mihomo`/`/home/Mirage/state`）；无 nginx、无 `mirage-dashboard`、无 `mirage-sync.timer`；日志 journald |
 | 端口 | `0.0.0.0:8443`（面板原生 HTTPS）、`127.0.0.1:7891`（mihomo mixed）、`127.0.0.1:9091`（controller）；**无 8081、无 6060、无 nginx** |
-| TLS | `/etc/mirage/tls/panel.crt|key`（迁移时复用旧自签证书；SAN 含主机名/本机 IP/127.0.0.1/localhost）；证书轮换见 [ops-runbook.md](ops-runbook.md) |
+| TLS | `/home/Mirage/config/tls/panel.crt|key`（复用/自签；SAN 含主机名/本机 IP/127.0.0.1/localhost）；证书轮换见 [ops-runbook.md](ops-runbook.md) |
 | 调度 | 面板内置 `sync.auto_interval: 30m`（首次触发在 30m 后；可手动触发）；生产 `--no-tun`（TUN 关闭） |
-| 版本 | `mirage 0.3.4-dev`（commit `3c439d8`，built 2026-12-15T05:05:28Z，linux/amd64）；内核 mihomo v1.19.34 |
-| 归档 | 旧 `/home/Mirage` 已停用，目录/配置/旧 unit/非 git 文档保留为**归档与回滚参考**；迁移前备份 `/root/mirage-prod-backup-20261215.tar.gz`（仓库外，仅本机） |
+| 版本 | `mirage 0.3.4-dev`（commit `5159466`，built 2026-12-15T08:52:19Z = 16:52 +08，linux/amd64，2026-12-15 16:52 部署）；内核 mihomo v1.19.34；7 真实节点（订阅 6 + 旧手动档案 B 导入 1），PROXY all=9/自动 all=7，live=`last-good` 4116 字节，`last_result=ok` |
+| 备份 | `/home/Mirage/backup/`：`mirage-b543ef6.bak`、`mirage-d5a1d23.bak` 回滚备份 + `pre-home-migration-20261215-1628.tar.gz` 迁移快照；升级覆盖旧二进制前自动备份 `mirage-<时间>.bak` |
+| 旧布局 | `/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`、旧 `/home/Mirage` www/nginx/timer 归档与 `/root` 旧备份均已清理；不再作为运行/回滚基线 |
 
 > 生产地址、订阅 URL、controller secret、面板口令/哈希、TLS 私钥等凭据不入库；上述路径与端口为通用描述。完整拓扑、启停、验收与回滚见 [runtime-architecture.md](runtime-architecture.md) 与 [ops-runbook.md](ops-runbook.md)。
-
-**旧生产布局（`/home/Mirage`，2026-12-15 第二轮迁移后归档；仅用于追溯/回滚）**：
-
-| 用途 | 旧生产位置（已归档，不运行） |
-|---|---|
-| 二进制/内核 | `/home/Mirage/bin/mirage`（`www:www`）、`/home/Mirage/bin/mihomo`；旧回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`（`0.3.3-dev`） |
-| 输入配置 | `/home/Mirage/config/{sources,overlay,patches,panel,panel-users}.yaml`（`www:www` 0600） |
-| live / 内核工作目录 | `/home/Mirage/mihomo/config.yaml`、`-d /home/Mirage/mihomo`（旧 live 与 last-good 保留；迁移后可对比新 live） |
-| 状态、历史、档案 | `/home/Mirage/state/`、`/home/Mirage/panel-history/`、`/home/Mirage/panel-profiles/` |
-| 旧 systemd units | `mirage-kernel.service`、`mirage-sync.service/.timer`、`mirage-panel.service`、`mirage-dashboard.service`（nginx）——均已被新标准 unit 覆盖或停用移除；旧 `/home/Mirage` 文件本身未删 |
-| 旧对外入口 | nginx TLS :8443 → `127.0.0.1:8081`（已由面板原生 HTTPS 取代） |
-| 非 git 文档 | `/home/Mirage/*.md`、`/root/*.md` 等保持原样，不在仓库维护范围；以仓库文档为准 |
-| 迁移前备份 | `/root/mirage-prod-backup-20261215.tar.gz`（仓库外，仅本机保留；回滚思路见 [ops-runbook.md](ops-runbook.md)） |
-
-> 旧布局与旧 unit 仅作归档/回滚参考：**不要**在新布局下继续用 `/home/Mirage` 路径或 nginx 反代；迁移/回滚步骤见 [ops-runbook.md](ops-runbook.md)。
+> 迁移记录：第二轮先迁到 `/opt/mirage` 等标准布局（历史）；第五轮按要求改为自包含 `/home/Mirage`，旧目录/归档已删除，迁移前快照仅保存在 `/home/Mirage/backup/`。
 
 ### 6.2 `sources.yaml`
 
@@ -474,8 +471,8 @@ source:
   allow_insecure_http: false    # http:// 且非 loopback 时必须显式 true，否则拒绝（防误配）
 
 mihomo:
-  binary: "mihomo"              # PATH 查找或绝对路径；标准安装为 /usr/local/bin/mihomo
-  config_path: "/etc/mihomo/config.yaml"
+  binary: "mihomo"              # PATH 查找或绝对路径；标准安装为 /home/Mirage/bin/mihomo
+  config_path: "/home/Mirage/mihomo/config.yaml"
   group: "mihomo"               # live config 属组（存在则 chown root:<group>）
 
 validate:
@@ -492,7 +489,7 @@ reload:
       timeout: 8s
 
 state:
-  dir: "/var/lib/mirage"
+  dir: "/home/Mirage/state"
 ```
 
 - `source.url` 与 `source.nodes` 合计上限 5000 节点；输入上限 8MiB。`source.url` 为节点 URI 时错误只报协议/字段名，不回显 URI；`source.nodes[i]` 错误只报索引/协议/字段名。
@@ -684,7 +681,7 @@ for rule in patches (按顺序):
 | 11 | 探测 | `GET /version` 200；可选经 mixed-port 请求 `probe.url` 期望 2xx | 回滚（§8.2） |
 | 12 | 提交 | 更新 state；`last-good.yaml` ← 新配置 | — |
 
-> POC-3 实测：`PUT /configs` 的 `path` 必须位于 mihomo `-d` 工作目录内（否则 400 `path is not subpath of home directory or SAFE_PATHS`）。因此 live config 必须放在 `-d` 目录下；默认 `/etc/mihomo` 满足。
+> POC-3 实测：`PUT /configs` 的 `path` 必须位于 mihomo `-d` 工作目录内（否则 400 `path is not subpath of home directory or SAFE_PATHS`）。因此 live config 必须放在 `-d` 目录下；默认 `/home/Mirage/mihomo` 满足。
 >
 > 步骤 1.5 的输入识别、协议支持、命名/去重、错误脱敏与 `allowInsecure` 语义见 §7.5（D17）。Clash YAML 透传路径与旧行为字节级一致；只有 base64/明文 URI 输入会生成 `proxies`/默认分组/默认规则。
 
@@ -734,9 +731,9 @@ for rule in patches (按顺序):
 | `mirage status` | 查看最近同步状态与 controller 健康 | `--json` + 路径类参数同上 |
 | `mirage rollback` | 恢复 `last-good` 并重载 | 路径类参数同上 |
 | `mirage version` | 版本 / commit / 构建时间 | — |
-| `mirage serve`（阶段二，D12/D18） | 启动常驻面板（HTTP/HTTPS + SSE + 内嵌前端 + 可选内置定时同步） | `--listen`（默认取 `panel.yaml`，缺省 `127.0.0.1:8081`）/ `--panel-config`（默认 `/etc/mirage/panel.yaml`）/ `--mock-core`（开发/演示）/ `--mock-connections`（默认 2）/ `--hash-password`（stdin 读密码，输出 argon2id PHC 哈希后退出）/ `--pprof`（可选，仅 `127.0.0.1:6060`，默认关闭；生产不启用）/ `--verbose`。原生 HTTPS 由 `panel.yaml` 的 `tls.*` 启用（无 `--tls` 命令参数） |
+| `mirage serve`（阶段二，D12/D18） | 启动常驻面板（HTTP/HTTPS + SSE + 内嵌前端 + 可选内置定时同步） | `--listen`（默认取 `panel.yaml`，缺省 `127.0.0.1:8081`）/ `--panel-config`（默认 `/home/Mirage/config/panel.yaml`）/ `--mock-core`（开发/演示）/ `--mock-connections`（默认 2）/ `--hash-password`（stdin 读密码，输出 argon2id PHC 哈希后退出）/ `--pprof`（可选，仅 `127.0.0.1:6060`，默认关闭；生产不启用）/ `--verbose`。原生 HTTPS 由 `panel.yaml` 的 `tls.*` 启用（无 `--tls` 命令参数） |
 
-- 默认值：`--dir=/etc/mirage`、`--config=/etc/mihomo/config.yaml`、`--state-dir=/var/lib/mirage`；`--mihomo` 缺省时按 `sources.yaml` → `PATH` 解析。
+- 默认值：`--dir=/home/Mirage/config`、`--config=/home/Mirage/mihomo/config.yaml`、`--state-dir=/home/Mirage/state`；`--mihomo` 缺省时按 `sources.yaml` → `PATH` 解析。
 - `serve` 的鉴权由 `panel.yaml` 的 `auth` 段配置（`auth.enabled`/`auth.file`/`session_ttl`/`cookie_secure`/`totp`），**没有** `--auth-file` 参数；`--hash-password` 仅用于生成用户口令哈希。
 - `--dry-run`：执行到渲染 + 内核校验（二进制可用时），候选 YAML 输出到 stdout（或 `--output` 指定文件），**不写 live、不重载**；二进制不可用时降级为仅 L1 检查并给出警告。
 - `--json` 仅用于 `status`（稳定 schema 供脚本消费）；`sync` 的人类摘要与日志写 stderr。
@@ -813,7 +810,7 @@ for rule in patches (按顺序):
 
 ### 8.4 启动安全
 
-`mihomo.service` 的 `ExecStartPre=/opt/mirage/mirage sync --no-reload`：
+`mihomo.service` 的 `ExecStartPre=/home/Mirage/bin/mirage sync --no-reload`：
 首次安装时若面板不可达，没有可用配置 → 退出 78 → mihomo 不启动（问题暴露，而不是带着空配置跑）。
 已运行时面板故障 → 保留旧配置退出 0 → mihomo 正常启动。
 
@@ -907,14 +904,14 @@ Mirage status
 
 | 资产 | 风险 | 缓解 |
 |---|---|---|
-| sub-id（即密码）与节点 URI 凭据（UUID/密码/公钥） | 泄露 → 节点被白嫖/被墙 | `/etc/mirage` 0700、`sources.yaml` 0600、日志/状态脱敏、不写入 unit 命令行；`source.url` 为节点 URI 或 `source.nodes` 时错误/日志**不回显** URI 内容（D17） |
-| 节点凭据（UUID/密码） | live config 泄露 | 0640 `root:mihomo`；`/etc/mihomo` 0750（mihomo:mihomo），仅 root 与 mihomo 用户可访问 |
+| sub-id（即密码）与节点 URI 凭据（UUID/密码/公钥） | 泄露 → 节点被白嫖/被墙 | `/home/Mirage/config` 0700、`sources.yaml` 0600、日志/状态脱敏、不写入 unit 命令行；`source.url` 为节点 URI 或 `source.nodes` 时错误/日志**不回显** URI 内容（D17） |
+| 节点凭据（UUID/密码） | live config 泄露 | 0640 `root:mihomo`；`/home/Mirage/mihomo` 0750（mihomo:mihomo），仅 root 与 mihomo 用户可访问 |
 | controller API | 本地任意进程可改配置 | 只绑 `127.0.0.1`；随机 `secret`（32 hex，init 生成）；systemd 用户隔离 |
 | 订阅传输 | 明文 HTTP 被旁路/篡改 | 默认要求 HTTPS；`http` 非 loopback 必须显式 `allow_insecure_http: true`（init 警告）；订阅拉取始终校验证书、失败不重试不跳过（§7.2）；节点自身 `allowInsecure` 仅影响 mihomo 对该节点的 TLS 校验并产生警告（D17），与订阅拉取分层 |
 | 内核/二进制的供应链 | 恶意替换 | 源码构建；发布提供 SHA-256 校验和；systemd 限制写路径 |
 | 面板会话/口令 | 弱口令/未授权访问/CSRF | 默认仅 `127.0.0.1`；argon2id + 内存 session + CSRF/Origin + 限流 + 可选 TOTP；原生 HTTPS（D18）或 TLS 反代；TLS 启用时强制 `cookie_secure=true`；见 §11.4/§16.10 |
 | 订阅档案/备份 | 节点凭据落盘/导出泄露 | 档案与备份目录 0700/文件 0600；导出需鉴权；备份提示含节点凭据、不入库；审计/日志不写凭据；面板写路径规范化错误不回显凭据 |
-| 面板 TLS 私钥 | 私钥泄露 → 中间人/会话劫持 | `/etc/mirage/tls/panel.key` 0600、目录 0700；证书轮换流程见 [ops-runbook.md](ops-runbook.md)；旧自签证书仅归档，不因迁移复制到仓库 |
+| 面板 TLS 私钥 | 私钥泄露 → 中间人/会话劫持 | `/home/Mirage/config/tls/panel.key` 0600、目录 0700；证书轮换流程见 [ops-runbook.md](ops-runbook.md)；旧自签证书仅归档，不因迁移复制到仓库 |
 
 ### 11.2 systemd 加固（模板）
 
@@ -923,18 +920,18 @@ Mirage status
 ```ini
 [Service]
 Type=oneshot
-ExecStart=/opt/mirage/mirage sync
+ExecStart=/home/Mirage/bin/mirage sync
 SuccessExitStatus=0 75
 PrivateTmp=yes
 ProtectSystem=strict
-ProtectHome=yes
-ReadWritePaths=/etc/mihomo /var/lib/mirage
-ReadOnlyPaths=/etc/mirage
+ProtectHome=no
+ReadWritePaths=/home/Mirage/mihomo /home/Mirage/state
+ReadOnlyPaths=/home/Mirage/config
 NoNewPrivileges=yes
 ```
 
-`mirage-kernel.service`（D18 模板，替代旧 `mihomo.service.example`）：`ExecStartPre=/opt/mirage/mirage sync --no-reload`、`ExecStart=/usr/local/bin/mihomo -d /etc/mihomo`；`AmbientCapabilities/CapabilityBoundingSet=CAP_CHOWN CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE`（`CAP_CHOWN` 用于 `ExecStartPre` 把 live 属组设为 `mihomo`，见 `3c439d8`）、`DeviceAllow=/dev/net/tun rw`、`LimitNOFILE=1000000`、`NoNewPrivileges=yes`、`ProtectSystem=strict`、`ProtectHome=yes`、`ReadOnlyPaths=/etc/mirage`、`ReadWritePaths=/etc/mihomo /var/lib/mirage`、日志走 journald。
-`mirage-panel.service`：`After/Wants=mirage-kernel.service`、`ExecStart=/opt/mirage/mirage serve`、`Restart=always`、`NoNewPrivileges=yes`、`ProtectSystem=strict`、`ProtectHome=yes`、`ReadOnlyPaths=/etc/mirage`、`ReadWritePaths=/etc/mihomo /var/lib/mirage`；`ExecStartPre` 检查 `/etc/mirage/panel.yaml` 存在。
+`mirage-kernel.service`（D18 模板，替代旧 `mihomo.service.example`）：`ExecStartPre=/home/Mirage/bin/mirage sync --no-reload`、`ExecStart=/home/Mirage/bin/mihomo -d /home/Mirage/mihomo`；`AmbientCapabilities/CapabilityBoundingSet=CAP_CHOWN CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE`（`CAP_CHOWN` 用于 `ExecStartPre` 把 live 属组设为 `mihomo`，见 `3c439d8`）、`DeviceAllow=/dev/net/tun rw`、`LimitNOFILE=1000000`、`NoNewPrivileges=yes`、`ProtectSystem=strict`、`ProtectHome=no`、`ReadOnlyPaths=/home/Mirage/config`、`ReadWritePaths=/home/Mirage/mihomo /home/Mirage/state`、日志走 journald。
+`mirage-panel.service`：`After/Wants=mirage-kernel.service`、`ExecStart=/home/Mirage/bin/mirage serve`、`Restart=always`、`NoNewPrivileges=yes`、`ProtectSystem=strict`、`ProtectHome=no`、`ReadOnlyPaths=/home/Mirage/config`、`ReadWritePaths=/home/Mirage/mihomo /home/Mirage/state`；`ExecStartPre` 检查 `/home/Mirage/config/panel.yaml` 存在。
 `mirage-sync.service`（仅 sync-only）：见上；`mirage-sync.timer` 仍为 `OnBootSec=45s`/`OnUnitActiveSec=30min`/`Persistent=true`。生产（标准布局）直接使用这些模板；旧 `/home/Mirage` 的 unit 已归档（§6.1）。
 
 ### 11.3 3x-ui 侧注意事项（运维文档必须写）
@@ -1027,7 +1024,7 @@ curl -sS -X PUT -H 'Authorization: Bearer <secret>' -H 'Content-Type: applicatio
 
 ### 12.5 真机验收（本地参考 + 目标 VPS）
 
-**POC-4 TUN 冒烟**（历史 gate）：在目标 VPS（或同发行版虚拟机）验证 mihomo 以非 root + `CAP_NET_ADMIN` 能创建 TUN、`auto-route` 生效、DNS 劫持生效、经 `mixed-port` 与直连两条路径的连通性。目标 VPS 确认为 **Debian 12 arm64**，仍待用户执行 `scripts/e2e-real.sh --with-tun` 后回填 §12.7 与 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)（**⏳，TUN 未验证**）。
+**POC-4 TUN 冒烟**（历史 gate）：在目标 VPS（或同发行版虚拟机）验证 mihomo 以非 root + `CAP_NET_ADMIN` 能创建 TUN、`auto-route` 生效、DNS 劫持生效、经 `mixed-port` 与直连两条路径的连通性。目标 VPS 确认为 **Debian 12 arm64**，仍待用户执行 `scripts/e2e-real.sh --with-tun` 后回填 §12.7 与 [CHANGELOG](../CHANGELOG.md)（**⏳，TUN 未验证**）。
 
 **2026-12-15 第二轮：本机真机验收（参考，不替代 VPS/TUN）**：用户要求以本机环境作为真机验收参考——Debian 13 amd64 + 真实 mihomo v1.19.34 + 真实订阅（base64 URI，1 个旧式 SS + 5 个 VLESS Reality，共 6 节点；真实凭据仅写入生产 0600 配置）+ 标准布局生产部署；**TUN 关闭**（`--no-tun`，符合生产默认）。验收覆盖：`scripts/e2e-real.sh`（真实订阅 + 真实 mihomo，临时沙箱）、真实同步（exit 0、`proxy_count=6`、live/last-good 更新、controller 6 节点）、节点延迟探测、经 mixed-port 的代理连通性、面板原生 HTTPS 登录/9 tab/API、旧 `/home/Mirage` 归档与回滚保留。完整结果见 §16.20；**TUN 路径与 Debian 12 arm64 VPS 安装/重启/timer 仍为 ⏳**，不得用本机参考验收替代。
 
@@ -1039,7 +1036,7 @@ curl -sS -X PUT -H 'Authorization: Bearer <secret>' -H 'Content-Type: applicatio
 - 重载时把 controller 指向错误端口 → 触发回滚，退出 75。
 - 日志/`state.json`/`ps` 检查无 sub-id 泄露。
 
-交付物：`scripts/e2e-real.sh`（默认关闭 TUN、只在临时目录操作、含首项故障演练与 `--no-reload` 语义检查；`--url` 接受订阅 URL 或节点 URI）。2026-12-15 第一轮在开发机（Debian 13）以**合成订阅 + 真实 mihomo v1.19.34** 沙箱重跑 **PASS=13 / FAIL=0**（未触碰生产，TUN 未启用）。2026-12-15 第二轮在本机以**真实订阅（6 节点 base64 URI，1 SS + 5 VLESS Reality）+ 真实 mihomo v1.19.34** 再次执行（TUN 未启用；真实凭据不入库）；PASS/FAIL 与覆盖项见 §16.20。Debian 12 arm64 VPS 安装/重启/timer 的真机执行仍待用户（⏳，见 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)）。
+交付物：`scripts/e2e-real.sh`（默认关闭 TUN、只在临时目录操作、含首项故障演练与 `--no-reload` 语义检查；`--url` 接受订阅 URL 或节点 URI）。2026-12-15 第一轮在开发机（Debian 13）以**合成订阅 + 真实 mihomo v1.19.34** 沙箱重跑 **PASS=13 / FAIL=0**（未触碰生产，TUN 未启用）。2026-12-15 第二轮在本机以**真实订阅（6 节点 base64 URI，1 SS + 5 VLESS Reality）+ 真实 mihomo v1.19.34** 再次执行（TUN 未启用；真实凭据不入库）；PASS/FAIL 与覆盖项见 §16.20。Debian 12 arm64 VPS 安装/重启/timer 的真机执行仍待用户（⏳，见 [AGENTS.md](../AGENTS.md) §11）。
 
 ### 12.7 兼容性矩阵（POC 已回填）
 
@@ -1104,7 +1101,7 @@ curl -sS -X PUT -H 'Authorization: Bearer <secret>' -H 'Content-Type: applicatio
 9. **3x-ui 版本**：未回显；如需精确兼容性记录，待面板确认。
 10. **其它部署目标**：路由器/NAS/OpenWrt、容器镜像与 rootless 模式未实现；列为后续候选（标准 unit 以 root 运行并用 systemd 沙箱收敛写路径；旧 `www` 布局已归档）。
 11. **面板 live 配置结构化表单**：未实现（当前为运行时设置表单 + 原文编辑；见 D15 实现现状与 §16.5）。
-12. **旧 `/home/Mirage` 归档与非 git 文档处置**：归档目录、旧 unit、旧 nginx 配置/证书、非 git 部署文档保留未删（按用户要求）；是否清理或更新由用户决定。旧初始管理员密码文件若仍存在，建议轮换并删除（仓库外，未修改）。
+12. **旧归档/旧布局处置**：旧 www/nginx 归档、旧标准布局目录（`/opt/mirage` 等）、旧 unit/nginx 配置/证书与非 git 文档已在第五轮清理；迁移快照/回滚备份存于 `/home/Mirage/backup/`；旧初始管理员密码文件已删除。
 13. **TUN 真机**：生产与本次本机验收均 `--no-tun`；TUN 能力保留但真机路径仍待目标 VPS 验证（§12.5）。
 
 ---
@@ -1150,7 +1147,7 @@ Route A 的缺口：**provider 不支持逐节点打补丁**（Reality 字段缺
 ### 16.1 结论与范围（2026-12-14 用户确认；2026-12-15 收尾）
 
 - 面板**并入 Mirage 仓库**，Mirage 重构为「面板 + 同步器」统一项目。
-- 沿用 [panel-v2-proposal.md](panel-v2-proposal.md) 的调研结论与架构；**本章为阶段二唯一事实来源**（与提案冲突以本章为准）。
+- 沿用历史调研（panel-v2-proposal，已删除，查 git 历史）的结论与架构；**本章为阶段二唯一事实来源**。
 - 后端采用 Go 单二进制：`mirage serve` 常驻面板；`sync/init/status/rollback/version` 保持 oneshot（D12）。
 - 前端 SolidJS + Vite + uPlot + 虚拟表格（D13）；通道/内存策略见 D14；配置安全下发见 D15；Xray 直连见 D16。
 - **范围**：mihomo 面板（P1–P3）+ Xray 面板（P4）+ 体验/安全/性能（P5–P7）+ 订阅档案/用量/备份/设置/DNS（P9–P14）+ 同步联动与交互/功能补齐（O1–O5）+ **2026-12-15 第二轮**：通用订阅/节点格式（D17）、简化部署（D18）、UI 布局与 Kumo 风格图表优化、本机真机验收参考；不做多租户/计费/订阅转换器（N9/N10）。
@@ -1204,13 +1201,13 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 | 指标 | 上限 | 测量方式 | 2026-12-15 状态 |
 |---|---|---|---|
-| 首屏 JS gzip / CSS gzip | 120KB / 15KB | Vite 构建报告脚本（`make web-check`） | ✅ **93.0KB / 14.5KB**（2026-12-15 第四轮 v3.1；第三轮 89.4/14.3KB、第二轮 80.3/13.9KB、第一轮 75.0/12.6KB；CSS 余量约 0.5KB） |
-| 浏览器 JS 堆 @500 连接 | 25MB | Chrome CDP `HeapProfiler.collectGarbage` 后 `Runtime.getHeapUsage` | ✅ 2026-12-15 第四轮（mock 5000 连接）：各页 **2.13–4.11MiB**（总览 2126KiB、连接 4108KiB 因需完整列表、代理 2200、订阅 2218、规则 2281、日志 2263、流量 2349、离开连接页回总览 2613KiB）；500 连接 2.09–2.61MiB；24 连接 3.7–4.8MiB；@5000 目标机复测仍 ⏳ |
-| 面板后端 RSS @5k 连接 | 80MB | 压测 + `ps`/pprof | ✅ 5k 压测负载 23.6MB（第一轮数据，未重跑）；**生产面板 RSS 15–28MB（当前 ≈24MB）**；mihomo 内核 RSS 62–73MB（当前 ≈73MB；RssAnon≈33MB、RssFile≈37.6MB 映射；最小合成配置≈45.9MB、加 GEOIP≈46.9MB）属内核进程、不计入 |
+| 首屏 JS gzip / CSS gzip | 120KB / 15KB | Vite 构建报告脚本（`make web-check`） | ✅ **94.3KB / 14.6KB**（2026-12-15 第五轮 v3.2；第四轮 93.0/14.5KB、第三轮 89.4/14.3KB、第二轮 80.3/13.9KB；CSS 余量约 0.4KB） |
+| 浏览器 JS 堆 @500 连接 | 25MB | Chrome CDP `HeapProfiler.collectGarbage` 后 `Runtime.getHeapUsage` | ✅ 2026-12-15 第五轮 v3.2（mock 5000 连接）：各页 **2.0–4.3MiB**（总览 2055KiB/442 DOM、连接 4220KiB/469、代理 2156/349、订阅 2171/257、规则 2218/307、日志 2180/218、流量 2310/213、离开连接页回总览 2543KiB/442）；24 连接采集 3.3–4.8MiB；@5000 目标机复测仍 ⏳ |
+| 面板后端 RSS @5k 连接 | 80MB | 压测 + `ps`/pprof | ✅ 5k 压测负载 23.6MB（第一轮数据，未重跑）；**生产面板 RSS 15–28MB（当前 ≈17MB）**；mihomo 内核 RSS 58.5–73MB（当前 ≈58.5MB，迁移后新进程；RssAnon≈33MB、RssFile≈37.6MB 映射；最小合成配置≈45.9MB、加 GEOIP≈46.9MB）属内核进程、不计入 |
 | 空闲 CPU | 1% | 24h soak | ⏳ 待 24h soak |
 | 24h 内存漂移 | +5% 内 | soak 报告 | ⏳ 待 24h soak（120–300s 采样无泄漏迹象） |
 
-> 预算口径：面板后端 RSS 不含 mihomo 内核自身内存（生产 mihomo 62–73MB 属内核进程，第四轮当前 73MB；RssAnon≈33MB、RssFile≈37.6MB 含二进制/geodata 映射；同机最小合成配置 1 节点无 GEOIP≈45.9MB、加 GEOIP+Country.mmdb≈46.9MB；旧归档 mihomo 曾≈109MB）；生产面板 RSS 15–28MB（第四轮当前≈24MB；第三轮登录修复前曾≈98MB、旧面板≈20.5MB）。任何一项超预算：先优化，不得直接放宽阈值；不建议随意调 `GOGC/GOMEMLIMIT`（`GOMEMLIMIT` 可限制但增加 GC/CPU，当前未改动）。浏览器 JS 堆第三/四轮对比（同一 mock 5000 连接、CDP GC 后）见 §16.20.8/§16.20.9/[perf-report.md](perf-report.md)。
+> 预算口径：面板后端 RSS 不含 mihomo 内核自身内存（生产 mihomo 58.5–73MB 属内核进程，第五轮当前 ≈58.5MB；RssAnon≈33MB、RssFile≈37.6MB 含二进制/geodata 映射；同机最小合成配置 1 节点无 GEOIP≈45.9MB、加 GEOIP+Country.mmdb≈46.9MB；旧归档 mihomo 曾≈109MB）；生产面板 RSS 15–28MB（第五轮当前≈17MB；第三轮登录修复前曾≈98MB、旧面板≈20.5MB）。任何一项超预算：先优化，不得直接放宽阈值；不建议随意调 `GOGC/GOMEMLIMIT`（`GOMEMLIMIT` 可限制但增加 GC/CPU，当前未改动）。浏览器 JS 堆第三/四/五轮对比（同一 mock 5000 连接、CDP GC 后）见 §16.20.8/§16.20.9/§16.20.10/[perf-report.md](perf-report.md)。
 
 ### 16.5 配置下发与安全（P3，2026-12-14 落地；2026-12-15 核对行为差异）
 
@@ -1221,7 +1218,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 **P3 落地与当前行为**：
 
-- 目标文件：`mirage serve` 面板编辑**当前 mihomo live 配置**（`config.live_path`，默认 `/etc/mihomo/config.yaml`），不是订阅输入层；面板 apply 后若下次 `mirage sync` 运行会按输入重新渲染覆盖——P3 明确此边界，输入层编辑留待后续。
+- 目标文件：`mirage serve` 面板编辑**当前 mihomo live 配置**（`config.live_path`，默认 `/home/Mirage/mihomo/config.yaml`），不是订阅输入层；面板 apply 后若下次 `mirage sync` 运行会按输入重新渲染覆盖——P3 明确此边界，输入层编辑留待后续。
 - 端点（`/api/v1/config/*`）：`GET edit`（live 原文 + sha256 + 路径）、`POST validate`（L1 + `mihomo -t`，错误返回可读 stderr 摘要）、`POST diff`（行级近似 diff：公共前后缀 + 变更块，返回 unified 文本与 added/removed 计数）、`POST apply`（校验→备份→原子写→重载→探测，失败自动回滚）、`GET apply/progress`（应用阶段）、`GET history`（最近审计，默认 20 条，最大 200）。
 - **状态码与回滚语义（按 2026-12-15 代码实测）**：
   - 内容与当前 live 相同 → 200 `applied=false`（no-op，不重载）；
@@ -1231,10 +1228,10 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
   - 其它 apply 失败（读 live/备份/写临时文件/原子写/无 controller 等）→ 500，`rolled_back=false`；
   - 未配置 `config.live_path` 时配置写接口返回 **501**。
 - **应用进度**：`GET /api/v1/config/apply/progress` 返回 `{stage, finished, started_at?, error?}`，阶段为 `idle/validating/writing/reloading/probing/done/failed`。mihomo `FileStore` 通过 `SetOnStage` 报告真实阶段；`MockStore` 仅报告 `validating/writing`；**`XrayStore` 未实现 `SetOnStage`，Xray apply 期间进度可能停留在 `validating` 直到 `done/failed`**（已知差异，前端轮询失败不阻塞应用）。
-- apply 写入前把当前 live 备份到 `config.history_dir`（默认 `/var/lib/mirage/panel-history`，0600）；原子写（0640、属组 `config.group`）；随后 `PUT /configs?force=true` 重载并探测 `GET /version`；失败用备份回滚并再次重载（复用 `internal/deploy`）。
+- apply 写入前把当前 live 备份到 `config.history_dir`（默认 `/home/Mirage/state/panel-history`，0600）；原子写（0640、属组 `config.group`）；随后 `PUT /configs?force=true` 重载并探测 `GET /version`；失败用备份回滚并再次重载（复用 `internal/deploy`）。
 - 审计：`history_dir/audit.jsonl`（0600，每次 append 一行 JSON：time、actor（P6 前固定 `local`）、action、result（applied|rolled-back|rollback-failed|no-op|invalid）、sha256 前后、diff hash、message），日志/审计不写入配置内容。
 - 开发模式：`--mock-core` 使用内存 Store（走校验但不调用 mihomo，便于 UI 开发）；真实模式未配置 `config.live_path` 时写接口返回 501。
-- 校验工作目录：`config.workdir` 必须是 mihomo 实际工作目录（含 `geoip.dat`/`geosite.dat`/`country.mmdb` 等），标准布局为 `/etc/mihomo`（实际布局见 §6.1）；若指向空目录，`mihomo -t` 可能尝试联网下载 geo 文件而超时（P3 实测）。
+- 校验工作目录：`config.workdir` 必须是 mihomo 实际工作目录（含 `geoip.dat`/`geosite.dat`/`country.mmdb` 等），标准布局为 `/home/Mirage/mihomo`（实际布局见 §6.1）；若指向空目录，`mihomo -t` 可能尝试联网下载 geo 文件而超时（P3 实测）。
 - **配置编辑形态**：当前为「运行时设置表单（`PATCH /api/v1/configs/runtime`，只改运行态、不落盘、不写 live、不进 last-good/审计；Xray 模式隐藏）+ live 原文编辑器（走 D15）」。live 的结构化表单编辑未实现；D15 的“表单+原文”在现版本体现为这两条路径，若后续新增结构化表单须接入完整安全流水线。
 - 安全边界：P3 起「面板不得直接写 live」由 `configstore` 单测覆盖（坏配置 live 不变、重载失败回滚）；P6 加鉴权/CSRF 后开放远程监听。
 
@@ -1252,7 +1249,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 - 验证：configstore 单测（注入 Runner/Restart/Probe）覆盖 no-op、成功、校验失败、重启失败回滚、探测失败回滚、回滚失败；Xray-core v26.11.9 沙盒实测 validate 200/400、真实 apply 触发重启并通过探测、相同内容 no-op、注入重启失败后 500 `rolled_back=true` 且 live 字节不变、xray 存活、审计完整。
 - P8.7 交互：provider 详情 `GET /api/v1/providers/{name}`、连接详情只读 Dialog；Xray 模式开放「配置」tab（复用 `XrayStore` 安全下发，隐藏 mihomo 专属运行时设置/缓存清理）。
 
-### 16.7 里程碑 P0–P14 / O1–O5（全部完成；验收证据见 [plan.md](plan.md)）
+### 16.7 里程碑 P0–P14 / O1–O5（全部完成；验收证据见 §16 与 CHANGELOG）
 
 | 里程碑 | 交付摘要 | 状态 | 关键验收/证据 |
 |---|---|---|---|
@@ -1278,17 +1275,17 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 | O2 | 4 强调色、i18n 残留清理、死代码、加载骨架 | ✅ 2026-12-14 | 17 vitest；JS 71.7KB；§16.16 |
 | O3 | hash 路由、持久化、未保存守卫、diff 预览、快捷键、CSV | ✅ 2026-12-14 | 28 vitest；CDP e2e；§16.17 |
 | O4 | 订阅复制、全局节点导出、写操作审计、错误文案 | ✅ 2026-12-14 | audit/profiles/server 测试；§16.18 |
-| O5 | 运维手册、v0.3.0 发布说明/清单、升级→回滚→再升级演练 | ✅ 2026-12-14 | [ops-runbook.md](ops-runbook.md)、[release-notes-v0.3.0.md](release-notes-v0.3.0.md)、[release-checklist-v0.3.0.md](release-checklist-v0.3.0.md) |
+| O5 | 运维手册、v0.3.0 发布说明/清单、升级→回滚→再升级演练 | ✅ 2026-12-14 | [ops-runbook.md](ops-runbook.md)、[CHANGELOG](../CHANGELOG.md)（历史发布说明/清单已删除） |
 
-> 注：P8.5–P8.7 为 v0.2.1/v0.2.2 内容；P9–P14、O1–O5 为 v0.3.0 候选内容。各里程碑原始输出摘要与部署记录见 [plan.md](plan.md)；关键命令与数值在 §16.11/§16.19 保留当前复测结果。
+> 注：P8.5–P8.7 为 v0.2.1/v0.2.2 内容；P9–P14、O1–O5 为 v0.3.0 候选内容。各里程碑原始输出摘要与部署记录查 git 历史与 [CHANGELOG](../CHANGELOG.md)；关键命令与数值在 §16.11/§16.19 保留复测结果。
 
 ### 16.8 与 v0.1 的关系与版本线
 
-- v0.1 的 sync 能力与发布流程不变；**`v0.1.0` 未单独打 tag**，其同步器内容并入 **`v0.2.0`**（2026-12-14 annotated tag 并推送）；真机验收/24h soak 仍为发布后回填项（§14、[release-checklist.md](release-checklist.md)）。
+- v0.1 的 sync 能力与发布流程不变；**`v0.1.0` 未单独打 tag**，其同步器内容并入 **`v0.2.0`**（2026-12-14 annotated tag 并推送）；真机验收/24h soak 仍为发布后回填项（§14、[AGENTS.md](../AGENTS.md) §11）。
 - 版本线：`v0.2.0`（统一项目首版）→ `v0.2.1`（Kumo 参考 UI、运行时设置、规则命中/Provider、分组测速、日志运维）→ `v0.2.2`（P8.7 Provider/连接详情、Xray 配置下发页）→ **`v0.3.0` 候选**（P9–P14 + O1–O5；tag 待用户确认）。
 - 阶段二开发期间 `main` 保持可发布；`web/` 构建产物只进二进制、不进仓库（`.gitignore`）。
-- 生产版本记录：2026-12-14 的 0.2.x/0.3.x-dev 部署属历史（见 [plan.md](plan.md) §3/§11）；**当前生产运行 `0.3.4-dev`（commit `ec5e061`），回滚点为 `/home/Mirage/bin/mirage-0.3.3.bak`（0.3.3-dev，commit `c5fe4bb`）**；收尾 HEAD 为 `c022916`（仅依赖整理，不改变生产二进制）。
-- 文档：本章 + [plan.md](plan.md) 为阶段二事实来源；[panel-ui.md](panel-ui.md) 为当前 UI 规范；提案文件保留为调研记录；历史发布说明/清单保留为历史记录。
+- 生产版本记录：2026-12-14 的 0.2.x/0.3.x-dev 部署属历史（查 git 历史与 CHANGELOG）；**当时（第一轮收尾）生产运行 `0.3.4-dev`（commit `ec5e061`）**；收尾 HEAD 为 `c022916`（仅依赖整理，不改变生产二进制）。该旧布局与回滚点已随第五轮清理。
+- 文档：本章为阶段二事实来源；[panel-ui.md](panel-ui.md) 为当前 UI 规范；历史发布说明/清单/调研已删除（查 git 历史）。
 
 ### 16.9 体验与可访问性（P5；O2 补充）
 
@@ -1304,13 +1301,13 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 > 2026-12-15 真实浏览器回归发现并修复了登录页与 Icon 渲染问题（§16.19）；当前 UI 截图见 `panel-overview.png`、`panel-settings.png` 等，索引见 [screenshots/README.md](screenshots/README.md)。
 
-**2026-12-15 第二轮 UI/图表优化（§16.20）**：在 Kumo 语义 token 基础上重做图表与页面布局——Kumo Charts 语义色/分类色、渐变面积、平滑线、淡网格、无重轴边框、hover 十字线与 tooltip、可交互图例（当前值/点击隐藏）、阈值参考线（内存上限）、连接趋势柱状、Donut 重做、加载骨架/空态；9 页 + 登录 + 顶栏的图标/文案/内容对齐与间距统一，清理历史冗余 CSS（`style.css` 缩减 + `styles/polish.css`）。不引入 ECharts/新依赖/CDN，继续 uPlot+SVG；保留 i18n/主题/4 强调色/移动端/性能预算。规范见 [panel-ui.md](panel-ui.md)，取证与差异见 [kumo-reference.md](kumo-reference.md)。
+**2026-12-15 第二轮 UI/图表优化（§16.20）**：在 Kumo 语义 token 基础上重做图表与页面布局——Kumo Charts 语义色/分类色、渐变面积、平滑线、淡网格、无重轴边框、hover 十字线与 tooltip、可交互图例（当前值/点击隐藏）、阈值参考线（内存上限）、连接趋势柱状、Donut 重做、加载骨架/空态；9 页 + 登录 + 顶栏的图标/文案/内容对齐与间距统一，清理历史冗余 CSS（`style.css` 缩减 + `styles/polish.css`）。不引入 ECharts/新依赖/CDN，继续 uPlot+SVG；保留 i18n/主题/4 强调色/移动端/性能预算。规范见 [panel-ui.md](panel-ui.md)，取证与差异记录见 git 历史（kumo-reference 已删除）。
 
 ### 16.9.1 UI 参考落地（Kumo 参考）
 
-> 按 `@cloudflare/kumo@2.20.0`（MIT）取证，重做语义 token（canvas/base/elevated/recessed/tint、line/hairline、focus、阴影档位、圆角 4/6/8/10/12）与组件配方（按钮/输入/徽章/表格/segmented tabs/dialog/switch/tooltip/toast/empty），登记差异（保留 Mirage 橙品牌、SolidJS+CSS 变量替代 Tailwind/React、内联 SVG 图标）。取证记录见 [kumo-reference.md](kumo-reference.md)；当前 UI 规范与组件清单见 [panel-ui.md](panel-ui.md)；页面在 `web/src/styles/{tokens,ui}.css` 与 `web/src/components/ui/`。
+> 按 `@cloudflare/kumo@2.20.0`（MIT）取证，重做语义 token（canvas/base/elevated/recessed/tint、line/hairline、focus、阴影档位、圆角 4/6/8/10/12）与组件配方（按钮/输入/徽章/表格/segmented tabs/dialog/switch/tooltip/toast/empty），登记差异（保留 Mirage 橙品牌、SolidJS+CSS 变量替代 Tailwind/React、内联 SVG 图标）。取证记录查 git 历史（kumo-reference 已删除）；当前 UI 规范与组件清单见 [panel-ui.md](panel-ui.md)；页面在 `web/src/styles/{tokens,ui}.css` 与 `web/src/components/ui/`。
 >
-> **2026-12-15 第二轮**：新增 [Kumo Charts](https://kumo-ui.com/charts/) 参考（语义色 Attention/Warning/Success/Neutral/Disabled/Skeleton、分类调色板、面积渐变/平滑/网格/tooltip/图例/阈值/柱状/骨架），落地于 `web/src/components/charts.tsx`、`Donut.tsx`、`Overview/Traffic`；仅参考公开视觉规范，不引入依赖；差异登记（品牌橙保留、uPlot+SVG 自研替代图表库）已写入 [kumo-reference.md](kumo-reference.md)。
+> **2026-12-15 第二轮**：新增 [Kumo Charts](https://kumo-ui.com/charts/) 参考（语义色 Attention/Warning/Success/Neutral/Disabled/Skeleton、分类调色板、面积渐变/平滑/网格/tooltip/图例/阈值/柱状/骨架），落地于 `web/src/components/charts.tsx`、`Donut.tsx`、`Overview/Traffic`；仅参考公开视觉规范，不引入依赖；差异登记（品牌橙保留、uPlot+SVG 自研替代图表库）记录在 git 历史（kumo-reference 已删除）。
 
 ### 16.9.2 P8.6 页面能力增强（2026-12-14）
 
@@ -1342,7 +1339,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
   ```yaml
   auth:
     enabled: true
-    file: /etc/mirage/panel-users.yaml   # 0600，仅存 argon2id 哈希
+    file: /home/Mirage/config/panel-users.yaml   # 0600，仅存 argon2id 哈希
     session_ttl: 12h                    # 可选，默认 12h
     cookie_secure: true                 # 原生 HTTPS（tls.*）或 HTTPS 反代时必须 true；tls.* + auth 启用时强制为 true
     totp: false                         # 可选；用户文件含 totp_secret 时启用
@@ -1355,7 +1352,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 - **限流与锁定**：登录接口按来源 IP 令牌桶（默认 10 次/分钟）；连续失败 5 次锁定 5 分钟（内存计数，重启复位）。所有 API 统一 JSON 错误，401 不泄漏"用户是否存在"。
 - **审计**：登录成功/失败、登出、配置 apply（`audit.jsonl`）与 17 类写操作（`actions.jsonl`，O4）结构化记录；不含密码/token/配置内容。
 - **端点与挂载**：`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/auth/session`（返回 `authenticated/user/csrf_token`，未登录 401）；**仅当 `auth.enabled=true` 时挂载 `/api/v1/auth/*` 并保护全部 `/api/v1/*`**（login/session 除外），未认证返回 401 JSON；静态资源不保护（登录页需要加载）；`/healthz` 与 `/sub/{token}` 免鉴权。
-- **systemd 与安装（D18 更新）**：`deploy/mirage-panel.service`（`Type=simple`、`Restart=always`、`After/Wants=mirage-kernel.service`、`ProtectSystem=strict`、读写 `/etc/mihomo /var/lib/mirage`、`ReadOnlyPaths=/etc/mirage`）与 `deploy/mirage-kernel.service` 组成两服务部署；`scripts/install.sh --panel --enable --init ...` 一条命令完成安装/配置/启用：`--admin-password` 经 stdin 生成 argon2id 哈希写入 `panel-users.yaml`（0600；不传时生成随机密码仅打印一次；不写仓库/文档），`--tls` 自签或 `--tls-cert/--tls-key` 复用证书，`--auto-interval` 写入内置调度，`--no-tun` 关闭 TUN，`--no-auth` 仅 loopback。旧 `--panel-user` 占位流程已被一条命令安装取代。`systemd-analyze verify` 纳入验收（若环境提供）。
+- **systemd 与安装（D18 更新）**：`deploy/mirage-panel.service`（`Type=simple`、`Restart=always`、`After/Wants=mirage-kernel.service`、`ProtectSystem=strict`、读写 `/home/Mirage/mihomo /home/Mirage/state`、`ReadOnlyPaths=/home/Mirage/config`）与 `deploy/mirage-kernel.service` 组成两服务部署；`scripts/install.sh --panel --enable --init ...` 一条命令完成安装/配置/启用：`--admin-password` 经 stdin 生成 argon2id 哈希写入 `panel-users.yaml`（0600；不传时生成随机密码仅打印一次；不写仓库/文档），`--tls` 自签或 `--tls-cert/--tls-key` 复用证书，`--auto-interval` 写入内置调度，`--no-tun` 关闭 TUN，`--no-auth` 仅 loopback。旧 `--panel-user` 占位流程已被一条命令安装取代。`systemd-analyze verify` 纳入验收（若环境提供）。
 - **安全清单（P6 验收 + D18）**：默认仅 127.0.0.1 监听；开启 auth 后未登录 API 全部 401；CSRF 缺失的非 GET 请求 403；登录暴力尝试触发限流/锁定；日志不含密码/token/secret；TLS 启用时 Cookie `Secure` 且强制 `cookie_secure=true`；非 loopback 禁止明文 HTTP（installer 强制）；`--no-auth` 仅 loopback；面板配置下发仍走 D15；`mirage-panel.service` 沙盒下可启动。2026-12-15 第二轮生产复核：原生 HTTPS `:8443` 登录成功、9 tab、未登录 API 401、会话 Cookie `HttpOnly; Secure`；详见 §16.20。
 
 ### 16.11 性能验证（P7 落地；2026-12-15 复测）
@@ -1394,7 +1391,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 目标：面板内完成「订阅 URL / 手动节点 → 节点快照 → 内置订阅链接 / 导入导出」闭环，作为 MetaCubeXD Profiles 能力的对等实现；**不改变 sync 的安全边界**：节点快照只是数据文件，写 live 仍必须走 sync 流水线（D3/D5）或面板配置安全下发（D15）。
 
 - **数据模型**：`Profile{id,name,type,url,user_agent,interval_hours,updated_at,created_at,last_error,node_count,sub_path,nodes[]}`；`type=remote|manual`。快照内容为完整 YAML（含 proxies/proxy-groups/rules 等），节点导入/导出只操作 `proxies` 列表。
-- **存储**：`profiles.dir`（默认 `/var/lib/mirage/panel-profiles`，0700；单档案 JSON 0600，原子写）。`profiles.disabled=true` 关闭能力（接口 501）。
+- **存储**：`profiles.dir`（默认 `/home/Mirage/state/panel-profiles`，0700；单档案 JSON 0600，原子写）。`profiles.disabled=true` 关闭能力（接口 501）。
 - **校验与规范化（D17 更新）**：写路径（远程拉取、手动粘贴、节点导入、备份导入）先经 `subconv.Normalize` 规范化为 Clash YAML：Clash YAML 原字节保留；base64 URI/明文 URI/单 URI 转为含 proxies/默认分组/规则的 YAML。之后仍校验：内容 ≤5 MiB、`proxies` 非空、每个节点有 `name`+`type`、节点名唯一、节点数 ≤5000、URL 仅 http(s)；节点导入接受 `proxies: [...]`、裸节点数组、YAML/JSON 字符串数组形式的 URI 列表或明文/base64 URI 列表；重名节点默认拒绝（409），可选 `replace=true` 覆盖。规范化错误统一为 `ErrInvalid`（400），只含行号/协议/字段名，不回显 URI/凭据；`source` 类内容失败不影响已有档案。
 - **API**（除 `/sub/{token}` 外均需鉴权）：
   - `GET/POST /api/v1/profiles`、`GET/PATCH/DELETE /api/v1/profiles/{id}`
@@ -1462,7 +1459,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 ### 16.15 同步器状态与手动触发（O1，2026-12-14）
 
 - **定位**：统一项目里 sync 与面板是两个进程（D12），面板此前不感知同步器状态。O1 让面板只读 `state.json` 并在总览展示同步状态；配置 `sync.run_command` 后可在面板手动触发一次 `mirage sync`（仍是独立进程，不由面板 daemon 内嵌执行）。
-- **配置**（`panel.yaml`，0600）：`sync.state_dir`（默认 `/var/lib/mirage`，必须绝对路径）、`sync.run_command`（可选，固定 argv 数组、首元素绝对路径、不经 shell）、`sync.timeout`（默认 120s）、`sync.auto_interval`（D18；默认 0 关闭；>0 需 `run_command`；标准安装 30m，由 `syncview.StartScheduler` 复用同一固定 argv/超时/互斥执行；首次在 interval 后触发；定时触发不写 actions 审计、不更新 `last_run`）。`state_dir` 不存在时 `GET /api/v1/sync` 返回 `available=false` 且不报错。
+- **配置**（`panel.yaml`，0600）：`sync.state_dir`（默认 `/home/Mirage/state`，必须绝对路径）、`sync.run_command`（可选，固定 argv 数组、首元素绝对路径、不经 shell）、`sync.timeout`（默认 120s）、`sync.auto_interval`（D18；默认 0 关闭；>0 需 `run_command`；标准安装 30m，由 `syncview.StartScheduler` 复用同一固定 argv/超时/互斥执行；首次在 interval 后触发；定时触发不写 actions 审计、不更新 `last_run`）。`state_dir` 不存在时 `GET /api/v1/sync` 返回 `available=false` 且不报错。
 - **状态快照**：`internal/panel/syncview` 读取 state.json 并投影为安全子集：`last_attempt_at/last_success_at/last_result/last_error/last_config_sha256/last_good_sha256/reload_pending/proxy_count/http_status/profile_update_interval_hours/controller_address/controller_version/mihomo_binary/validate_ok`；**不返回** `subscription_userinfo_raw` 等原文；state 缺失/损坏/格式不符时降级为 `available=false` 或空 `state`。
 - **API**：
   - `GET /healthz`（**免鉴权**）：`{status:"ok",version,commit,time}`，供原生 HTTPS/监控探活；不含路径、节点、凭据。内置调度启动/停止日志见 §7.6。
@@ -1475,7 +1472,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 ### 16.16 O2：UI 一致性、强调色主题与加载态（2026-12-14）
 
-- **范围**：U1 i18n 残留、U2 死代码、U3 强调色主题、U4 加载/空态（排期见 [optimization-roadmap.md](optimization-roadmap.md)）。
+- **范围**：U1 i18n 残留、U2 死代码、U3 强调色主题、U4 加载/空态（后续优化项，历史路线图已删除）。
 - **强调色主题**：`web/src/theme.ts` 增加 `Accent = orange|blue|green|violet`（`ACCENT_OPTIONS`、`normalizeAccent`、`accent` 信号、`setAccent`、`initTheme` 应用 `data-accent`）；`tokens.css` 为 blue/green/violet 提供亮/暗两套 `--brand/--brand-hover/--brand-fg/--brand-soft` 覆盖；默认 `orange` 保持 Mirage 品牌橙。持久化 `localStorage["mirage.accent"]`；设置页「外观与语言」新增强调色单选卡（色点 + `aria-pressed`），即时生效。不改动图表/状态色（up/down/memory）与预算。
 - **i18n 补全**：`charts.tsx` 系列 label 改用 `chart.up/down/memory`；`Donut.tsx` aria-label 改 `chart.share`；`Dialog` 默认文案改 `dialog.close/cancel/confirm`；`i18n-extra` 新增 `common.loading`、`accent.*`、`settings.accent*`、`chart.*`（zh/en）。英文界面不再出现硬编码中文。
 - **死代码清理**：删除无引用的 `web/src/components/Card.tsx` 与 `web/src/components/UPlotChart.tsx`（统一使用 Kumo 组件与 `charts.tsx`）。
@@ -1486,7 +1483,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 ### 16.17 O3：交互体验（2026-12-14；保留规范）
 
-- **范围**：I1 hash 路由与筛选/排序持久化、I2 未保存守卫与应用前 diff 预览、I3 快捷键、I4 连接/日志导出（排期见 [optimization-roadmap.md](optimization-roadmap.md)）。
+- **范围**：I1 hash 路由与筛选/排序持久化、I2 未保存守卫与应用前 diff 预览、I3 快捷键、I4 连接/日志导出（后续优化项，历史路线图已删除）。
 - **hash 路由**：`web/src/persist.ts` 的 `readHashTab` 解析 `#/<tab>`；`App` 初始化从 `location.hash` 读取 tab；点击/键盘切换通过 `history.replaceState` 同步 hash，浏览器前进/后退由 `hashchange` 处理；非法或 Xray 不可用 tab 回退 `overview`；`skip-link` 的 `#main` 不参与路由。
 - **持久化**：`persistedChoice(key, fallback, allowed)` 带白名单校验写 `localStorage`（存储不可用/非法值静默回退）：连接排序 `mirage.connections.sort`、规则过滤/排序 `mirage.rules.filter` / `mirage.rules.sort`、代理排序 `mirage.proxies.sort`、日志级别 `mirage.logs.level`。
 - **未保存守卫**：`web/src/guard.ts` 模块级 `unsaved` 信号；配置页 `dirty = content() !== original()` 同步到守卫；切 tab（点击、键盘、hashchange）时若有未保存修改，弹出确认 Dialog（留在本页 / 放弃并离开）；`beforeunload` 同时拦截刷新/关闭；放弃离开后重置 dirty 与原文。
@@ -1500,7 +1497,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 ### 16.18 O4：功能补齐（2026-12-14；保留规范并修正行为差异）
 
-- **范围**：F4 订阅复制与全局节点导出、F5 写操作审计、F6 错误文案补漏（排期见 [optimization-roadmap.md](optimization-roadmap.md)）。
+- **范围**：F4 订阅复制与全局节点导出、F5 写操作审计、F6 错误文案补漏（后续优化项，历史路线图已删除）。
 - **订阅复制**：`POST /api/v1/profiles/{id}/duplicate` → 201 返回新 Detail（新 ID `p-<8hex>`、新内置订阅 token、名称追加 ` (副本)`；复制内容/类型/URL/UA/更新间隔/userinfo，创建与更新时间取当前，`last_error` 清空；副本与原件互不影响）。`profiles.Store` 增加 `Duplicate(id)`。
 - **全局节点导出**：`GET /api/v1/profiles/export?format=yaml|json`（默认 yaml）→ attachment `profiles-nodes.yaml|json`、no-store；结构 `NodesExport{Schema:1, Kind:"mirage-profiles-nodes", ExportedAt, Profiles:[{name,type,proxies}]}`；**只含节点 proxies**，不含订阅 URL、内置 token、用量与其它配置；空库返回空 `profiles: []`；非法格式 400。
 - **写操作审计**：新包 `internal/panel/audit`（`Entry{Time,Actor,Action,Target,Result,Detail}`；环形缓冲 200 条；`history_dir` 可用时追加 `actions.jsonl`（0600，重启后读尾部回显）；`Detail` ≤200、`Target` ≤120 rune，去换行；不记录请求体、凭据、配置内容）。
@@ -1520,7 +1517,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 ### 16.19 2026-12-15 收尾（第一轮）：文档 / 清理 / 修复 / 验证
 
-> 本节记录 v0.3.0 发布候选收尾的最终事实。生产地址、上游 URL、controller secret、面板口令/哈希等不入库。历史过程细节与旧生产版本保留在 [plan.md](plan.md) 的历史段；当前状态以本节为准。
+> 本节记录 v0.3.0 发布候选收尾的最终事实。生产地址、上游 URL、controller secret、面板口令/哈希等不入库。历史过程细节与旧生产版本查 git 历史与 CHANGELOG；当前状态以本节为准。
 
 #### 16.19.1 收尾提交（6 个：5 个代码/契约 + 1 个依赖整理，至 `c022916`）
 
@@ -1575,14 +1572,14 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 1. **v0.3.0 tag / GitHub Release**：待用户确认后打 annotated tag 并推送；tag 确认后在最终 tag 提交上重新执行 `make release RELVER=0.3.0`，上传 4 二进制 + SHA256SUMS 与发布说明。
 2. **24h soak**：目标机执行 `scripts/perf.sh --connections 5000 --soak 86400`，回填 [perf-report.md](perf-report.md)。
-3. **Debian 12 arm64 真机验收**：安装/重启/timer/POC-4 TUN/POC-5 故障演练，回填 §12.5/§12.7 与 [release-checklist.md](release-checklist.md)。
+3. **Debian 12 arm64 真机验收**：安装/重启/timer/POC-4 TUN/POC-5 故障演练，回填 §12.5/§12.7 与 [AGENTS.md](../AGENTS.md) §11。
 4. **浏览器堆@5000 复测**：目标机 Chrome CDP `Runtime.getHeapUsage`；历史 5.2MiB@5000（2026-12-14）待复核。
 5. **上游证书续期**：恢复生产同步（自动恢复，无需改配置）；可选检查上游 ACME/反代证书续期机制。
 6. **其它已列候选**：自适应同步周期、节点自动分组、只读账号/多用户、live 配置结构化表单、3x-ui 版本确认（§14）。
 
 ### 16.20 2026-12-15 第二轮：通用订阅格式 / 简化部署 / UI 与图表优化 / 真机验收（本机参考）
 
-> 本节记录 2026-12-15 第二轮用户需求收口（D17/D18 + Kumo Charts + 本机真机验收参考），并包含 **第三轮 UI v3（§16.20.8）** 与 **第四轮（§16.20.9：表单/单节点/代理页、内核内存说明、一条命令安装/卸载）**。生产地址、真实订阅/节点信息、controller secret、面板口令/哈希、证书私钥均不入库；旧 `/home/Mirage` 归档与非 git 文档保留未改。第一轮收尾记录保留在 §16.19。**当前生产运行 `0.3.4-dev`（commit `d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）；第三轮生产曾为 `b543ef6`、第二轮 `3c439d8`（历史）。**
+> 本节记录 2026-12-15 第二轮用户需求收口（D17/D18 + Kumo Charts + 本机真机验收参考），并包含 **第三轮 UI v3（§16.20.8）**、**第四轮（§16.20.9）** 与 **第五轮（§16.20.10：生产迁移自包含 `/home/Mirage`、文档精简、额外节点自动应用、总览 v3.2）**。生产地址、真实订阅/节点信息、controller secret、面板口令/哈希、证书私钥均不入库。第一轮收尾记录保留在 §16.19（其旧 www/nginx 布局与归档已清理）。**当前生产运行 `0.3.4-dev`（commit `5159466`，built 2026-12-15T08:52:19Z = 16:52 +08，2026-12-15 16:52 部署于自包含 `/home/Mirage`；7 真实节点、PROXY all=9/自动 all=7）；第三轮生产曾为 `b543ef6`、第二轮 `3c439d8`（历史）。**
 
 #### 16.20.1 提交与版本
 
@@ -1591,16 +1588,20 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 | `7bd6ed4` | `feat(subconv)`：通用订阅与节点 URI 输入（D17）；fetch/HTML body-first 判定；openapi 描述与 `sources.example.yaml`；subconv/config/app/profiles/server 测试 |
 | `d76b661` | `feat(panel)`：原生 HTTPS、内置定时同步、两服务模板与一条命令安装（D18）；`mirage-kernel.service` 新增、`mihomo.service.example` 删除 |
 | `52c0fe5` | `test(e2e)`：真实订阅适配——geodata 小写 `country.mmdb` 规范为 `Country.mmdb`、步骤 1 `mihomo -t` 使用 `-d HOME_DIR`（与 sync 校验一致）；真实订阅 E2E PASS=13 |
-| `03cffdb` | `feat(web)`：Kumo 风格图表、面板布局对齐优化、19 张新截图、`kumo-reference.md`/`screenshots/README.md` 更新 |
+| `03cffdb` | `feat(web)`：Kumo 风格图表、面板布局对齐优化、19 张新截图、`screenshots/README.md` 更新（历史 kumo-reference 已删除） |
 | `3c439d8` | `fix(deploy)`：内核 unit 增加 `CAP_CHOWN`（生产迁移实测 `ExecStartPre` 同步无法 chown live 属组 mihomo → 退出 74；补能力后 sync 成功、mihomo 正常启动） |
-| `b3ff71f` | `feat(web)`：**第三轮 UI v3**——Cloudflare 风格左侧分组导航/顶栏面包屑/⌘K 命令面板/移动抽屉；代理/订阅/规则增强；浏览器内存优化（Overview 聚合摘要、连接/日志按 tab 持有、长列表虚拟化）；19 张截图重拍 + `kumo-reference.md` §8/`screenshots/README.md`；JS 89.4KB/CSS 14.3KB；vitest 8 文件 37 passed |
+| `b3ff71f` | `feat(web)`：**第三轮 UI v3**——Cloudflare 风格左侧分组导航/顶栏面包屑/⌘K 命令面板/移动抽屉；代理/订阅/规则增强；浏览器内存优化（Overview 聚合摘要、连接/日志按 tab 持有、长列表虚拟化）；19 张截图重拍 + `screenshots/README.md`（历史 kumo-reference 已删除）；JS 89.4KB/CSS 14.3KB；vitest 8 文件 37 passed |
 | `b543ef6` | `fix(panel)`：登录后调用 `debug.FreeOSMemory()` 归还 argon2id 临时内存（约 64MiB），面板 RSS 登录后 15–17MB；不改变认证语义 |
 | `e5f1ca5` | `feat(panel)`：**第四轮**代理分组暴露可选成员 `all`（mihomo adapter + core + mock + OpenAPI），mock 对齐内置策略/GLOBAL |
 | `95e5469` | `feat(install)`：**第四轮**一条命令安装/彻底卸载（自动构建/发现/下载并校验 mihomo v1.19.34 + geodata；`--keep-data`/`--purge-legacy`） |
 | `d5a1d23` | `fix(web)`：**第四轮**表单失焦与单节点/节点 URI 导入修复、代理页分组/切换/测速重构、内核内存说明、19 张截图 v3.1 重拍 |
+| `8c9900b` | **第五轮** `feat(install)`：生产布局迁移自包含 `/home/Mirage`（installer/units 新默认、卸载/keep-data 新语义、备份目录） |
+| `11e2394` | **第五轮** `feat(panel)`：`source.extra_proxies_file` 面板额外节点自动应用到内核（手动档案全部节点 + 远程导入节点；删除/刷新回收；重名跳过；旧手动档案迁移并入；失败 69 不动 live） |
+| `5159466` | **第五轮** `feat(web)`：总览 v3.2（流量图缩小、移除内核内存趋势图/内存 SSE、快捷切换：代理模式/节点；订阅变更自动同步） |
+| （lead docs 提交） | 第五轮文档精简（25→10 MD）与最终事实回填 |
 | （lead 收尾 docs 提交） | 本轮文档与验收回填（README/AGENTS/CHANGELOG/design/plan/ops/runtime/panel-ui/perf/…；docs-only） |
 
-- 生产运行：标准布局，`mirage 0.3.4-dev`（commit **`d5a1d23`**，built 2026-12-15T07:56:53Z = 15:56 +08，linux/amd64；`/healthz` 返回 version=`0.3.4-dev`、commit=`d5a1d23`）；第四轮重部署在 15:56 完成；`/opt/mirage` 仅当前二进制 + `mirage-b543ef6.bak` 一个回滚备份。文档收尾提交仅 docs、不改代码/二进制。最终 `v0.3.0` tag 仍待用户确认，最新正式 tag 仍为 `v0.2.2`（本轮不创建 tag/Release）；最终 tag 确认后在其提交上重新执行 `make release RELVER=0.3.0`（**注意：现有发布验证构建在 `3c439d8` 上，早于第三/四轮；最终构建须包含 `b3ff71f`/`b543ef6`/`e5f1ca5`/`95e5469`/`d5a1d23` 并在最终 tag 提交上重新验证**）。
+- 生产运行（第五轮）：自包含 `/home/Mirage`，**`mirage 0.3.4-dev`（commit `5159466`，built 2026-12-15T08:52:19Z = 16:52 +08）**，2026-12-15 16:28 迁移、**16:52 部署 `5159466`**；`/healthz` 返回 version=`0.3.4-dev`、commit=`5159466`；两服务 active；7 真实节点、PROXY all=9/自动 all=7、live=`last-good`（`4c9b4dae…`，4116 字节）、`last_result=ok`；`/home/Mirage/backup/` 含 `mirage-b543ef6.bak`、`mirage-d5a1d23.bak` 与 `pre-home-migration-20261215-1628.tar.gz`。旧布局、旧归档与 `/root` 旧备份已清理。文档收尾提交仅 docs、不改代码/二进制。最终 `v0.3.0` tag 仍待用户确认，最新正式 tag 仍为 `v0.2.2`（本轮不创建 tag/Release）；最终 tag 确认后在其提交上重新执行 `make release RELVER=0.3.0`（**注意：现有发布验证构建在 `3c439d8` 上，早于第三/四/五轮；最终构建须包含 `b3ff71f`/`b543ef6`/`e5f1ca5`/`95e5469`/`d5a1d23`/`8c9900b`/`11e2394`/`5159466` 并在最终 tag 提交上重新验证**）。
 - 历史基线：第二轮代码 HEAD `3c439d8`（生产曾运行，built 2026-12-15T05:05:28Z）；第一轮旧 `/home/Mirage` 曾运行 `0.3.4-dev`（`ec5e061`；归档时二进制保留），旧回滚备份 `/home/Mirage/bin/mirage-0.3.3.bak`（`0.3.3-dev`，`c5fe4bb`）；上一基线 HEAD 为 `c13aaff`。
 
 #### 16.20.2 通用订阅/节点格式（D17）
@@ -1621,14 +1622,14 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 - **两服务与模板**：`deploy/mirage-kernel.service`（新增；替代删除的 `deploy/mihomo.service.example`）与 `deploy/mirage-panel.service`（原生 HTTPS + 内置调度）；`deploy/mirage-sync.service/.timer` 仅 sync-only；`deploy/panel.example.yaml` 增 `tls`/`auto_interval` 注释。
 - **一条命令安装**：`scripts/install.sh --panel --enable --init --url '<订阅URL或节点URI>' --mihomo-bin <mihomo> --geodata <Country.mmdb> --mixed-port 7891 --controller-port 9091 --listen 0.0.0.0:8443 --tls-cert/--tls-key 或 --tls --admin-password '<pw>' --auto-interval 30m --no-tun`；幂等、备份、复用/自签证书、密码经 stdin 哈希、输出面板 URL/用户名/健康检查/同步状态；面板模式停用并移除旧 sync timer 与 `mirage-dashboard.service`（旧 nginx 配置/证书不删），不触碰 `/home/Mirage`；`--uninstall` 保留配置/状态/内核。
 - **安装脚本验证**：`MIRAGE_ROOT` + stubs 下场景 A/B/B2/B3/D/E/F/G/G2/H 全绿（幂等、证书复用/自签/复制、用户保留/重写、旧 unit 清理、端口/TUN/调度改写、卸载等）；`bash -n scripts/install.sh` 与 `--help` 通过；生产真实 systemd 迁移已完成，且幂等重跑 install.sh（exit 0，保留 users/配置、重启 active 服务）确认运行 `3c439d8`（见 §16.20.5）。
-- **生产迁移（2026-12-15 第二轮，已完成）**：从旧 `/home/Mirage`（www + nginx + timer）迁移到标准布局（`/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`）；系统组 `mihomo`；复用旧自签证书到 `/etc/mirage/tls/panel.{crt,key}`（SAN 含主机名/本机 IP/127.0.0.1/localhost）；保留端口 7891（mixed）/9091（controller）；`--no-tun`；`--auto-interval 30m`；管理员 `admin`（口令由部署者设置，不写入仓库/文档）。服务仅 `mirage-kernel` + `mirage-panel`，面板原生 HTTPS `:8443`，无 nginx、无 timer、无 8081/6060。旧 `/home/Mirage` 停用归档（非 git 文档、旧配置/证书/回滚备份二进制保留；旧 unit 文件已从 `/etc/systemd/system` 移除，备份 tar 可恢复）；旧初始管理员密码文件 `/root/.mirage-panel-initial-password` 已在确认新口令可登录后删除。迁移前备份 `/root/mirage-prod-backup-20261215.tar.gz`（仓库外，0600；含旧 unit、旧配置、TLS、nginx 配置与旧 live）。迁移实测发现内核 unit 缺 `CAP_CHOWN` 导致 `ExecStartPre` 同步 chown 失败（退出 74），已由 `3c439d8` 修复并重新部署；生产构建 `mirage 0.3.4-dev`（commit `3c439d8`，built 2026-12-15T05:05:28Z）。
+- **生产迁移（2026-12-15 第二轮，已完成）**：从旧 `/home/Mirage`（www + nginx + timer）迁移到标准布局（`/home/Mirage`、`/home/Mirage/config`、`/home/Mirage/mihomo`、`/home/Mirage/state`）；系统组 `mihomo`；复用旧自签证书到 `/home/Mirage/config/tls/panel.{crt,key}`（SAN 含主机名/本机 IP/127.0.0.1/localhost）；保留端口 7891（mixed）/9091（controller）；`--no-tun`；`--auto-interval 30m`；管理员 `admin`（口令由部署者设置，不写入仓库/文档）。服务仅 `mirage-kernel` + `mirage-panel`，面板原生 HTTPS `:8443`，无 nginx、无 timer、无 8081/6060。旧 `/home/Mirage`（www + nginx + timer）随后在第五轮清理（迁移快照 `/home/Mirage/backup/pre-home-migration-20261215-1628.tar.gz` 保留旧布局内容）；旧初始管理员密码文件已删除。迁移实测发现内核 unit 缺 `CAP_CHOWN` 导致 `ExecStartPre` 同步 chown 失败（退出 74），已由 `3c439d8` 修复并重新部署；生产构建 `mirage 0.3.4-dev`（commit `3c439d8`，built 2026-12-15T05:05:28Z）。
 - **回滚/归档**：旧 `/home/Mirage` 与备份 tar 作为回滚参考；标准布局回滚备份/证书轮换/旧布局回滚步骤见 [ops-runbook.md](ops-runbook.md)。回滚思路：停新两服务 → 恢复旧 unit/配置/二进制或解包迁移前备份 → 启动旧服务；具体见 ops-runbook §4。
 
 #### 16.20.4 UI 布局与 Kumo 风格图表
 
 - 参考 [Kumo Charts](https://kumo-ui.com/charts/)：语义色 Attention #FC574A、Warning #F8A054、Success #00A63E、Neutral #B9D6FF、Disabled #CBCBCB、Skeleton #DDDDDD（暗色适配）+ 分类调色板；渐变面积、平滑线、极淡水平网格、无重轴边框、muted 轴标签；hover 十字线 + HTML tooltip（时间+各系列值）；图例当前值与点击隐藏/隔离；内存阈值参考线；连接趋势柱状；Donut 重做；加载骨架/空态。
 - 实现：`web/src/components/charts.tsx`（TimeChart：Traffic/Memory/ConnTrend 支持面积渐变、平滑、阈值、柱状、tooltip、图例交互、响应式、空/加载）、`Donut.tsx`、`Overview/Traffic` 接入、sparkline 对齐；**未引入 ECharts/新依赖/CDN**，继续 uPlot+SVG；保留 i18n/主题/4 强调色/移动端/预算。
-- 布局：9 页 + 登录 + 顶栏的页头/卡片头/工具栏/stat 卡片/同步卡片（移动端换行）/表格数字对齐/间距节奏统一；清理历史冗余 CSS（`style.css` 缩减 + `styles/polish.css`）；深浅/4 强调色/移动端/英文保持；Kumo 参考与差异见 [kumo-reference.md](kumo-reference.md)，UI 规范见 [panel-ui.md](panel-ui.md)。
+- 布局：9 页 + 登录 + 顶栏的页头/卡片头/工具栏/stat 卡片/同步卡片（移动端换行）/表格数字对齐/间距节奏统一；清理历史冗余 CSS（`style.css` 缩减 + `styles/polish.css`）；深浅/4 强调色/移动端/英文保持；Kumo 参考与差异查 git 历史（kumo-reference 已删除），UI 规范见 [panel-ui.md](panel-ui.md)。
 - 截图与验收（第二轮）：19 张截图用 mock 内核 + 合成数据重拍（2026-12-15 12:50–12:55 CST；总览 1440×1420、登录 1440×1000、其余桌面 1440×1100、移动端 390×844；参见 [screenshots/README.md](screenshots/README.md)）；采集时 console 错误/警告 0、横向溢出 0；24 连接演示数据 JS 堆 **3.4–4.4 MiB**，500 连接 CDP 实测 **总览 ≈4.7 MiB / 连接页 ≈4.3 MiB**（虚拟列表仅渲染 19 行）；JS gzip **80.3KB** / CSS gzip **13.9KB**（`make web-check`）；@5000 复测仍 ⏳。
 - **第三轮 UI v3（§16.20.8）**：Cloudflare 风格壳层、代理/订阅/规则增强、浏览器内存减负（5000 连接总览 4137→2154KiB 等）与面板 RSS 修复；19 张截图再次重拍（2026-12-15 14:34–14:47 CST；总览 1440×1450）；JS 89.4KB / CSS 14.3KB。
 
@@ -1636,7 +1637,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 
 - **环境**：本机 Debian 13 amd64 + 真实 mihomo v1.19.34 + 真实订阅（base64 URI，1 SS + 5 VLESS Reality，6 节点；无 `Subscription-Userinfo`）+ 标准布局生产（原生 HTTPS 8443 + 内置 30m 调度 + 两服务）；TUN 关闭（`--no-tun`）。真实凭据仅写入生产 0600 配置，不入库/不进文档/不进截图。
 - **真实内核 E2E**：`scripts/e2e-real.sh --url '<真实订阅>' --mihomo /home/Mirage/bin/mihomo --geodata <有效 Country.mmdb>`（临时沙箱、真实 mihomo v1.19.34、TUN 未启用、不进 CI）：**PASS=13 / FAIL=0**。覆盖：真实订阅（`text/html` + base64 URI 6 行：1 SS + 5 VLESS Reality）规范化 6 节点、`mihomo -t` 成功、`--no-reload` 首次写入、controller 就绪、完整同步 reloaded、state ok、幂等 no-op、面板不可达 69/75 且 live 不变、`--no-reload` 失败保留旧 live、恢复后 live 与候选一致、日志无 secret 泄露。
-- **真实同步（生产）**：`/var/lib/mirage/state.json`：首次完整同步 `last_result=reloaded`，其后为 `no-op`；`source.proxy_count=6`、`source.http_status=200`、`controller.version=v1.19.34`、`mihomo.validate_ok=true`、`reload_pending=false`、`last_error` 为空；live 与 `last-good` sha 均为 `22079a39292ca5e627ba0e2e8e88e4ec92f292880c4558da97caebc14e4265f1`（live 字节 3612）；`last_success_at=2026-12-15T13:06:22+08:00`；无凭据进入日志。内核：`/etc/mihomo/config.yaml` 6 proxies、`mihomo -t` 通过、controller `/proxies` 含 6 个节点 + 分组 `PROXY`/`自动`。
+- **真实同步（生产）**：`/home/Mirage/state/state.json`：首次完整同步 `last_result=reloaded`，其后为 `no-op`；`source.proxy_count=6`、`source.http_status=200`、`controller.version=v1.19.34`、`mihomo.validate_ok=true`、`reload_pending=false`、`last_error` 为空；live 与 `last-good` sha 均为 `22079a39292ca5e627ba0e2e8e88e4ec92f292880c4558da97caebc14e4265f1`（live 字节 3612）；`last_success_at=2026-12-15T13:06:22+08:00`；无凭据进入日志。内核：`/home/Mirage/mihomo/config.yaml` 6 proxies、`mihomo -t` 通过、controller `/proxies` 含 6 个节点 + 分组 `PROXY`/`自动`。
 - **节点延迟与代理**：生产 6/6 节点 delay 测试通过，**102–192ms**（临时沙箱早期为 346–1735ms，以生产复测为准）；经 mixed-port `127.0.0.1:7891` 访问 `http://www.gstatic.com/generate_204` 返回 **204，约 48ms**。
 - **面板与认证**：原生 HTTPS `https://<host>:8443/`（自签证书）；`/healthz` 200（`version=0.3.4-dev`、`commit=3c439d8`）；`/` 200；`/ui` 302 → `/`；未登录 `/api/v1/meta` 401；`POST /api/v1/auth/login`（admin）200；`GET /api/v1/auth/session` 200；无 CSRF 的 `POST /api/v1/sync/run` → **403**，带 CSRF → **200**（`result.exit_code=0`、no-op、`duration_ms≈901`）；真实 Chromium（CDP，生产 HTTPS）登录页出现 → 登录成功 → 9 个 tab（overview/connections/traffic/proxies/subscriptions/rules/logs/config/settings）全部可切换；无 console error/exception（仅登录前预期 401 `/auth/session`）；无横向溢出；overview 2 个 uPlot canvas 渲染；页面内存约 52MB（浏览器进程侧，非后端 RSS）。
 - **服务/端口（实测）**：`mirage-kernel`、`mirage-panel` 均 active；监听 `*:8443`（mirage 原生 HTTPS）、`127.0.0.1:7891`（mihomo mixed）、`127.0.0.1:9091`（controller）；无 8081、无 6060、无 nginx；旧 `mirage-sync.timer`/`mirage-dashboard` 已停用移除；日志走 journald；旧 `/home/Mirage` 目录/二进制/配置/证书保留归档。
@@ -1713,7 +1714,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 - 前端：vitest **8 文件 37 passed**（新增 `summary.test.ts` 4 例）；`make web-check`：JS gzip **89.4KB**（≤120）、CSS gzip **14.3KB**（≤15）；`tsc --noEmit` 与 Vite 构建通过；交互抽样：`Ctrl/Cmd+K` 命令面板打开/过滤/↑↓/Enter 跳转、移动端抽屉打开/导航后关闭/Esc/遮罩、图表沿用 hover/tooltip/图例。
 - 截图：19 张全部重拍（2026-12-15 14:34–14:47 CST；浅色中文 10 含 login、深色 4、移动 3、英文 2；桌面 1440×1100、总览 1440×1450、登录 1440×1000、移动 390×844）；`SHOT_STRICT=1` 下 console 错误/警告 0、横向溢出 0；mock 24 连接 JS 堆 3.5–4.7MiB；`screenshots/README.md` 与 `kumo-reference.md` §8 已由 UI agent 更新。
 - 后端：仅 `b543ef6` 4 行（`runtime/debug`）；Go 测试函数基线仍为 425（默认 412 / xray 423；第三轮未新增 Go 测试，最终树已由 lead 复核通过）；API 路由/OpenAPI/部署脚本/配置无变更。
-- 生产已复核：重部署 `b543ef6`（`/healthz` commit=`b543ef6`）、登录 200（journal `login ok`）；真实 Chromium CDP：登录 200、9 个 tab 全部存在且可切换（overview/traffic/connections/proxies/subscriptions/rules/logs/config/settings）、总览/代理/订阅/规则正常渲染、console error/warning 0、横向溢出 0；面板 RSS 约 17.8MB；两服务 active、端口/同步状态不变（`no-op`/live 与 `last-good`=`22079a39…`）；`⌘K` 命令面板在 mock 浏览器验证筛选/Enter 跳转。详见 [release-checklist-v0.3.0.md](release-checklist-v0.3.0.md) 与 [perf-report.md](perf-report.md)。
+- 生产已复核：重部署 `b543ef6`（`/healthz` commit=`b543ef6`）、登录 200（journal `login ok`）；真实 Chromium CDP：登录 200、9 个 tab 全部存在且可切换（overview/traffic/connections/proxies/subscriptions/rules/logs/config/settings）、总览/代理/订阅/规则正常渲染、console error/warning 0、横向溢出 0；面板 RSS 约 17.8MB；两服务 active、端口/同步状态不变（`no-op`/live 与 `last-good`=`22079a39…`）；`⌘K` 命令面板在 mock 浏览器验证筛选/Enter 跳转。详见 [CHANGELOG](../CHANGELOG.md) 与 [perf-report.md](perf-report.md)。
 - 未完成项与第二轮相同（tag/Release、24h soak、Debian 12 arm64 VPS/TUN、JS 堆@5000 目标机、Xray 真机、回滚演练），保持 ⏳。
 
 #### 16.20.7 未完成项（保持 ⏳，不得写成已完成）
@@ -1724,7 +1725,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 4. 浏览器 JS 堆@5000 复测（Chrome CDP `Runtime.getHeapUsage`；预算 25MB@500）。
 5. TUN 真机路径（生产与本机验收均 `--no-tun`）。
 6. Xray 真机/生产启用（本机与生产未安装 xray-core；仅沙盒验证）。
-7. 旧 `/home/Mirage` 归档/非 git 文档处置（按用户要求保留未改，待用户决定；旧初始密码文件已在确认新口令登录后删除）。新布局自身未保留旧二进制回滚备份（旧布局回滚可用 `/home/Mirage` 归档 + 迁移前备份；升级前建议按 ops-runbook 自留二进制副本）。
+7. 旧归档/旧布局/旧备份已按第五轮要求清理（不再作为回滚依赖）；新布局回滚备份在 `/home/Mirage/backup/`（当前 `mirage-b543ef6.bak` + 迁移快照），回滚演练待用户确认。
 8. 自适应同步周期、节点自动分组、只读账号/多用户、live 配置结构表单、审计轮转等既有候选（§14）。
 
 ---
@@ -1742,7 +1743,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 | `d5a1d23` | `fix(web)`：Dialog 失焦修复、单节点/节点 URI 导入、代理页重构、总览「内核内存」文案、19 张截图 v3.1、`kumo-reference.md`/`screenshots/README.md` |
 | （lead docs 提交） | 第四轮文档回填 |
 
-- 生产：`mirage 0.3.4-dev`（`d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）已重部署；`/healthz` commit=`d5a1d23`；两服务 active；`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`；面板 RSS ≈24MB、mihomo ≈73MB；`/opt/mirage` 仅当前 + `mirage-b543ef6.bak`；旧 `/home/Mirage` 归档保留未动。
+- 生产：`mirage 0.3.4-dev`（`d5a1d23`，built 2026-12-15T07:56:53Z = 15:56 +08）已重部署；`/healthz` commit=`d5a1d23`；两服务 active；`last_result=no-op`、6 节点、live=`last-good`=`22079a39…`；面板 RSS ≈24MB、mihomo ≈73MB；`/home/Mirage` 仅当前 + `mirage-b543ef6.bak`；旧 `/home/Mirage` 归档保留未动。
 
 **① Dialog 逐字失焦**
 
@@ -1770,7 +1771,7 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 **⑤ 一条命令安装/彻底卸载（`95e5469`）**
 
 - 一条命令安装：`sudo ./scripts/install.sh --url '<订阅URL或节点URI>' [--admin-password '<pw>']` → 默认 `--panel --enable --init --tls` 自签（自动 SAN）、`0.0.0.0:8443`、内置 30m、`--no-tun`；自动定位/构建 mirage；自动发现/下载 mihomo v1.19.34（SHA256 内嵌 + gzip + 版本校验）；自动发现/下载 geodata（大小/MMDB/sidecar SHA256；失败仅警告）；密码未传随机生成仅打印一次；已有配置/证书/users 不覆盖；兼容旧完整旗标与 `--sync-only`；新增 `--with-tun/--no-tls/--no-download/--no-build` 与下载 URL/SHA 覆盖。
-- 一条命令卸载：`--uninstall` 默认彻底清理（units/软链/`/opt/mirage`/`/etc/mirage`/`/var/lib/mirage`/`/etc/mihomo`/`/usr/local/bin/mihomo`）；`--keep-data` 保留配置/状态/mihomo；`--purge-legacy` 额外删除旧 `/home/Mirage`（默认不碰旧归档/`/root` 备份/nginx 系统配置）；幂等。**注意**：默认会删 `/usr/local/bin/mihomo`（即使安装前已存在）。
+- 一条命令卸载：`--uninstall` 默认彻底清理（units/软链/`/home/Mirage`/`/home/Mirage/config`/`/home/Mirage/state`/`/home/Mirage/mihomo`/`/home/Mirage/bin/mihomo`）；`--keep-data` 保留配置/状态/mihomo；`--purge-legacy` 额外删除旧 `/home/Mirage`（默认不碰旧归档/`/root` 备份/nginx 系统配置）；幂等。**注意**：默认会删 `/home/Mirage/bin/mihomo`（即使安装前已存在）。
 - 验证：隔离场景 S1–S16 全过（一条命令安装/幂等/自动下载校验/clean uninstall/keep-data/purge-legacy/sync-only/旧显式 `--panel`/非法参数/非 root/生产路径快照/真实 amd64 资产 SHA256 与 `mihomo -v`/真实 MMDB sidecar/真实 `make build`）；lead 复核 `bash -n`/`--help` 与安装/卸载隔离 smoke（exit 0；清理 root 内资产、保留 `/home/Mirage` 与 `/root` 备份、幂等）。生产未执行安装/卸载（保留现状），旧 `/home/Mirage` 未动。
 
 **验证与预算（第四轮）**
@@ -1783,10 +1784,57 @@ api/openapi.yaml        HTTP/SSE 契约（v0.3.0 全量：56 ops / 50 paths / 69
 - **发布构建**：`make release RELVER=0.3.0` 旧验证在 `3c439d8`（第二轮），不含第三/四轮 `b3ff71f`/`b543ef6`/`e5f1ca5`/`95e5469`/`d5a1d23`；最终 tag 提交上重建并验证。
 - 未完成项：v0.3.0 tag/Release、24h soak、Debian 12 arm64 VPS/TUN、浏览器 JS 堆@5000 目标机复测、Xray 真机、新布局回滚演练/备份（当前仅一个 `mirage-b543ef6.bak` 回滚备份）、旧 `/home/Mirage` 归档与非 git 文档处置，保持 ⏳。
 
+#### 16.20.10 第五轮：生产迁移自包含 `/home/Mirage`、文档精简、面板额外节点自动应用、总览 v3.2（2026-12-15 16:00–16:50）
+
+> 用户要求：① README 简单化、去掉没有用的文档并提交；② 生产从标准布局迁移到自包含 `/home/Mirage`（旧 `/home/Mirage` 归档与 `/root` 旧备份删除；`/code/tools/Mirage` 仅开发目录）；③ 导入节点/手动档案自动应用到内核；④ 总览精简（流量图缩小、删除内核内存趋势图/内存 SSE、新增快捷切换）；⑤ 文档最终集为 10 个 MD。生产迁移/部署由 lead 执行，UI 由 UI agent 实现；文档由 docs 维护、lead 复核提交。真实数据/凭据不入库；`/code/tools/Mirage` 仅开发仓库。
+
+**生产迁移（2026-12-15 16:28，lead 执行）**
+
+- 自包含 `/home/Mirage`：`bin/{mirage,mihomo}`、`config/{sources,overlay,patches,panel,panel-users}.yaml` + `config/tls/panel.{crt,key}`、`mihomo/{config.yaml,Country.mmdb,cache.db}`、`state/{state.json,last-good.yaml,lock,panel-history/,panel-profiles/,panel-extra-nodes.yaml,panel-extra-manifest.json}`、`backup/`；`/usr/local/bin/{mirage,mihomo}` → `/home/Mirage/bin/` 软链；两服务 `mirage-kernel` + `mirage-panel` 直接指向 `/home/Mirage`（`ProtectHome=no`、只读 `/home/Mirage/config`、可写 `/home/Mirage/mihomo`/`/home/Mirage/state`）。
+- 旧 `/opt/mirage`、`/etc/mirage`、`/etc/mihomo`、`/var/lib/mirage`、旧 `/home/Mirage` www/nginx/timer 归档与 `/root` 旧备份清理；`backup/` 含 `pre-home-migration-20261215-1628.tar.gz`、`mirage-b543ef6.bak`、`mirage-d5a1d23.bak`；`/code/tools/Mirage` 仅开发。
+- **16:52 部署 `5159466` 后最终事实（lead 复核）**：两服务 active；原生 HTTPS `0.0.0.0:8443`、`127.0.0.1:7891/9091`、内置 30m、`--no-tun`；`/healthz` commit `5159466`；**7 真实节点**（真实订阅 6 + 旧手动档案 B 的 1 个导入节点自动并入），**PROXY `all`=9、自动 `all`=7**，live=`last-good`（`4c9b4dae…`，4116 字节）、`last_result=ok`；面板 RSS 15–28MB（当前约 17MB）、mihomo 内核 58.5–73MB（当前约 58.5MB，迁移后新进程；内核进程另计）。
+- **生产 E2E（lead）**：初始同步后 7 真实节点；合成 vless 临时手动档案创建 → sync exit 0/`proxy_count=8`，删除 → sync 回 `proxy_count=7`；模式 API global→rule、节点 DIRECT→自动均通过并已恢复 rule/自动；生产 CDP：登录 200、9 tab、总览无内核内存趋势/KPI 在、快捷切换卡（规则/全局/直连 + 9 个 PROXY 选项）、模式切换 toast/真实 runtime global→rule、节点 DIRECT→自动、console error/warning 0、横向溢出 0、页面高 1273；订阅页有导入节点/自动同步提示。
+
+**installer / units 新布局**
+
+- `scripts/install.sh` 默认根 `/home/Mirage`（不再使用 `/opt/mirage` 等）；一条命令安装/自动构建/下载校验 mihomo v1.19.34 + geodata/自签 TLS/随机密码/healthz/幂等行为保留；`panel.yaml`、`sources.yaml` 路径全部规范化到 `/home/Mirage/...`；自动发现 mihomo：`--mihomo-bin` > 已有 `/home/Mirage/bin/mihomo` > 旧 `/usr/local/bin/mihomo`（只读复制）；geodata：`--geodata` > 已有 `/home/Mirage/mihomo/Country.mmdb`；离线 `--mihomo-bin/--geodata --no-download`；`--sync-only` 同根。
+- 卸载：`--uninstall` 默认删除 `/home/Mirage` 全部（含 `backup/`）、两 units/enable 软链与 `/usr/local/bin/{mirage,mihomo}` 软链；`--keep-data` 保留 `config/`、`mihomo/`、`state/` 与 `bin/mihomo`（移除 `bin/mirage`、`backup/`、units、软链）；`--purge-legacy` 废弃（兼容保留、无额外效果）；覆盖旧 `mirage` 前自动备份到 `backup/mirage-<时间>.bak`；不触碰 `/code/tools/Mirage`、`/root` 备份（如仍存在）与已不存在的旧布局目录。**注意默认卸载会删 `backup/` 与全部数据/凭据。**
+- units：`deploy/mirage-kernel.service` / `mirage-panel.service` 使用 `/home/Mirage` 路径与 `ProtectHome=no`；kernel `ExecStartPre` 显式 `--dir/--config/--state-dir/--mihomo`；panel `ExecStart=mirage serve --panel-config /home/Mirage/config/panel.yaml`。
+- 验证：`bash -n`/`--help`、`MIRAGE_ROOT` 隔离安装/卸载（默认清理、`--keep-data` 保留项、软链/units/备份）由 deploy/lead 复核；生产未在迁移中执行安装/卸载脚本；生产迁移后复核见上（7 节点/E2E/CDP）。
+
+**面板额外节点自动应用到内核（`source.extra_proxies_file`）**
+
+- 配置：`sources.yaml` 的 `source.extra_proxies_file`（可选，**必须绝对路径**；默认生产 `/home/Mirage/state/panel-extra-nodes.yaml`，由 `serve` 在未显式配置时按 `sync.state_dir` 推导并传入面板）。
+- 面板维护（`internal/panel/server/extra_nodes.go`）：`rebuildExtraNodes` 遍历订阅档案——**手动档案（manual）全部节点纳入**；**远程档案（remote）仅纳入经节点管理导入且仍存在的节点**（`panel-extra-manifest.json` 记录远程导入清单，含节点名不含凭据）；节点按 name 去重（重名只保留一次）；删除节点/档案或远程刷新后自动回收；空结果写 `proxies: []`（同步器视为不追加）；旧手动档案（如旧 B 档案）迁移后自动并入；原子写 0600，凭据只进该文件，不进日志/错误/审计。
+- 触发：导入节点、新建/编辑手动档案、删除节点/档案、远程刷新后重建额外节点文件并**触发一次同步**（面板与内核配置随之更新）；若正在同步/失败，状态与错误记入 state/日志，可在总览手动重试；**失败不炸线**（live 不变）。
+- 同步器（`internal/app/source.go` `applyExtraProxies`）：在订阅规范化之后、overlay 合并之前读取并追加；文件未配置/不存在/为空 → 原样返回（Clash 输入字节不变）；按 name 去重（基础配置已存在则跳过；额外文件内同名也跳过）；仅确有追加时重渲染；上限 8MiB；文件损坏/缺 `name`/`type`/基础配置缺 `proxies` → `ErrUpstream`（同步退出 **69**，不触碰 live）；节点名/凭据/URI 不进错误与警告。
+- 验证（lead 已复核）：`internal/config` `extra_proxies_file` 绝对路径校验（相对路径拒绝）；`internal/app/extra_proxies_test.go`（合并/去重/空/缺失/损坏/8MiB/失败 69 不动 live）；面板 `extra_nodes.go` 单测/集成（手动全量、远程 manifest、删除回收、重名、原子写/权限）；**本轮新增 8 个 Go 测试函数（app 4、config 1、server 3），Go 测试函数总数 433**；生产同步/自动应用验证见上（7→8→7）。
+
+**总览 v3.2（UI agent 实现；lead 复核）**
+
+- 实时流量图表**缩小**（占位高度/视觉权重降低）；**删除内核内存趋势图**——不再保留 `memoryPoints` 信号与内存 SSE 订阅（traffic/connections/logs SSE 保留）；KPI **「内核内存」保留**（mihomo 内核 RSS，注明不含面板）。
+- 新增**快捷切换卡**：代理模式（规则 / 全局 / 直连，经运行时模式切换接口）+ PROXY 节点切换（选择 PROXY 分组当前节点，经分组 now 接口）；与代理页共享状态/错误提示；操作记审计（服务端既有写操作）。
+- 导入节点/手动档案创建/删除后由面板自动重建额外节点并触发同步（见上），无需手工再点同步。
+- 验证（已完成）：`cd web && npm test` **10 文件 52 passed**；`make web-check` **JS 94.3KB / CSS 14.6KB**（≤120/15，CSS 余量约 0.4KB）；19 张截图 v3.2 重拍（2026-12-15 16:44–16:48；总览浅 1440×1231、深 1440×1267、英 1440×1289；桌面 1440×1100、登录 1440×1000、移动 390×844；`SHOT_STRICT` console 0/溢出 0）；浏览器 5000 连接堆：总览 2055KiB/442 DOM、连接 4220/469、代理 2156/349、订阅 2171/257、规则 2218/307、日志 2180/218、流量 2310/213、离开连接页回总览 2543/442；24 连接采集 3.3–4.8MiB；生产 CDP 见上。
+
+**文档精简**
+
+- 删除 15 篇历史/冗余文档：`plan.md`、`release-notes-v0.1.0/v0.2.0/v0.2.1/v0.2.2/v0.3.0.md`、`release-checklist.md` 与 v0.2.0/0.2.1/0.2.2/0.3.0、`panel-v2-proposal.md`、`kumo-reference.md`、`optimization-roadmap.md`、`panel-parity.md`；历史发布/路线图/对照/调研追溯改查 git 历史。
+- 保留 10 个 MD：`README.md`（重写，约 104 行）、`AGENTS.md`、`CHANGELOG.md`、`docs/{design,ops-runbook,runtime-architecture,panel-ui,perf-report,security-totp}.md`、`docs/screenshots/README.md`；所有保留文档生产路径/链接改为 `/home/Mirage` 与保留文档；旧 `/opt/mirage` 等仅作历史说明；文档链接/围栏/敏感自检通过。
+
+**待办（保持 ⏳）**
+
+- **已完成**：第五轮代码/UI/installer 提交（`8c9900b`/`11e2394`/`5159466`）；全量 Go 检查（`make check`、`go test -tags xray`、`go test -race`、`go vet -tags xray`）全绿、`gofmt -l` 空、Go 测试函数 433；vitest 10 文件 52 passed；JS 94.3KB/CSS 14.6KB；19 张截图 v3.2；安装/卸载隔离 smoke；生产迁移 + 7 节点/自动应用 E2E + CDP 复核。
+- **仍待 ⏳**：`v0.3.0` tag/Release 待用户确认，最终 tag 提交重建产物（当前发布验证构建仍 `3c439d8`，不含第三/四/五轮）；24h soak、Debian 12 arm64 VPS/TUN、@5000 目标机堆、Xray 真机、新布局回滚演练。
+- 24h soak、Debian 12 arm64 VPS/TUN、@5000 目标机堆、Xray 真机、新布局回滚演练、多用户/自适应周期等既有候选。
+
 ## 17. 文档与截图索引
 
-- 当前 UI 规范（v3.1 Cloudflare 风格壳层 + 表单/单节点/代理页 + 内存策略）：[panel-ui.md](panel-ui.md)；Kumo/Cloudflare 参考与 Charts/UI v3 取证：[kumo-reference.md](kumo-reference.md)（§8 为 v3，v3.1 增补）；MetaCubeXD 对照：[panel-parity.md](panel-parity.md)。
-- 当前截图（19 张）：[screenshots/README.md](screenshots/README.md)；`panel-overview.png`、`panel-connections.png`、`panel-traffic.png`、`panel-proxies.png`、`panel-subscriptions.png`、`panel-rules.png`、`panel-logs.png`、`panel-config.png`、`panel-settings.png`、`panel-login.png`、`panel-dark-{overview,connections,config,settings}.png`、`panel-mobile-{overview,connections,settings}.png`、`panel-en-{overview,settings}.png`。旧的分阶段截图（sprint/p8–p14/o1–o4/xray）已清理，不再引用。
-- 运行态/运维：[runtime-architecture.md](runtime-architecture.md)、[ops-runbook.md](ops-runbook.md)、[security-totp.md](security-totp.md)。
-- 计划与验收：[plan.md](plan.md)、[optimization-roadmap.md](optimization-roadmap.md)、[perf-report.md](perf-report.md)、[release-notes-v0.3.0.md](release-notes-v0.3.0.md)、[release-checklist-v0.3.0.md](release-checklist-v0.3.0.md)；历史版本发布说明/清单与 [release-checklist.md](release-checklist.md) 保留为历史记录。
-- 用户入口与协作：[README.md](../README.md)、[AGENTS.md](../AGENTS.md)、[CHANGELOG.md](../CHANGELOG.md)、[api/openapi.yaml](../api/openapi.yaml)。
+**保留文档（10 个 MD；历史发布/路线图/对照/调研已删除，查 git 历史）**：
+
+- 用户入口：[README.md](../README.md)｜协作：[AGENTS.md](../AGENTS.md)｜变更：[CHANGELOG.md](../CHANGELOG.md)
+- 设计事实来源：本文档（D1–D18、§6 布局、§7.2/§7.5/§7.6、§11 安全、§13 退出码、§16 面板与历轮）
+- 运维/运行态：[ops-runbook.md](ops-runbook.md)、[runtime-architecture.md](runtime-architecture.md)、[security-totp.md](security-totp.md)、[perf-report.md](perf-report.md)
+- UI：[panel-ui.md](panel-ui.md)（v3.2 规范）、[screenshots/README.md](screenshots/README.md)（19 张当前截图索引；v3.2 于 2026-12-15 16:44–16:48 重拍，总览浅 1440×1231/深 1440×1267/英 1440×1289，UI 已更新）
+- 契约：[api/openapi.yaml](../api/openapi.yaml)
+- 截图集：`panel-overview.png`、`panel-connections.png`、`panel-traffic.png`、`panel-proxies.png`、`panel-subscriptions.png`、`panel-rules.png`、`panel-logs.png`、`panel-config.png`、`panel-settings.png`、`panel-login.png`、`panel-dark-{overview,connections,config,settings}.png`、`panel-mobile-{overview,connections,settings}.png`、`panel-en-{overview,settings}.png`；旧分阶段截图已清理，不再引用。
