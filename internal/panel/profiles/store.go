@@ -76,7 +76,11 @@ func (b *base) Create(in Input) (Detail, error) {
 			return Detail{}, err
 		}
 	}
-	if _, _, err := parseContent(in.Content); err != nil {
+	content, err := normalizeContent(in.Content)
+	if err != nil {
+		return Detail{}, err
+	}
+	if _, _, err := parseClashContent(content); err != nil {
 		return Detail{}, err
 	}
 	id, err := newID()
@@ -91,7 +95,7 @@ func (b *base) Create(in Input) (Detail, error) {
 	rec := &record{
 		ID: id, Name: name, Type: kind, URL: strings.TrimSpace(in.URL),
 		UserAgent: strings.TrimSpace(in.UserAgent), IntervalHours: in.IntervalHours,
-		CreatedAt: now, UpdatedAt: now, SubToken: token, Content: in.Content,
+		CreatedAt: now, UpdatedAt: now, SubToken: token, Content: content,
 		Userinfo: strings.TrimSpace(in.Userinfo),
 	}
 	b.mu.Lock()
@@ -163,9 +167,14 @@ func (b *base) Delete(id string) error {
 
 // ReplaceContent 用新内容替换快照（订阅刷新）；intervalHours>0 时同步 Profile-Update-Interval。
 func (b *base) ReplaceContent(id string, content []byte, userinfo string, intervalHours int) (Detail, error) {
-	if _, _, err := parseContent(content); err != nil {
+	normalized, err := normalizeContent(content)
+	if err != nil {
 		return Detail{}, err
 	}
+	if _, _, err := parseClashContent(normalized); err != nil {
+		return Detail{}, err
+	}
+	content = normalized
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	rec, ok := b.records[id]

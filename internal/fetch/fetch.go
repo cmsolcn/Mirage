@@ -2,7 +2,7 @@
 // 不解析业务模型（解析与合并分别属于 internal/app 与 internal/merge）。
 //
 // 失败分类遵循 docs/design.md §7.2：
-//   - 永久失败（Permanent）：401/403/404、内容非 YAML/HTML、响应体超限、TLS 证书校验失败等，映射退出码 69；
+//   - 永久失败（Permanent）：401/403/404、响应为 HTML 错误页、响应体超限、TLS 证书校验失败等，映射退出码 69；
 //   - 临时失败（Temporary）：连接超时/DNS/网络错误/5xx，已按 retries 重试仍失败，映射退出码 75。
 //
 // 错误信息中的 URL 一律经 log.RedactURL 脱敏，绝不携带 sub-id/token。
@@ -182,7 +182,6 @@ func fetchOnce(ctx context.Context, client Doer, rawURL, userAgent string, timeo
 	if isHTML(contentType, body) {
 		return nil, &Error{Kind: Permanent, Message: "上游返回 HTML 页面（订阅路径可能错误，或面板要求登录）"}
 	}
-
 	md := Metadata{
 		StatusCode:           resp.StatusCode,
 		ContentType:          contentType,
@@ -211,13 +210,11 @@ func statusError(code int) *Error {
 	return &Error{Kind: Permanent, Message: fmt.Sprintf("HTTP %d", code)}
 }
 
-// isHTML 判断响应是否为 HTML 页面：优先看 Content-Type，其次看内容前缀。
-func isHTML(contentType string, body []byte) bool {
-	if strings.Contains(strings.ToLower(contentType), "text/html") {
-		return true
-	}
-	trimmed := bytes.ToLower(bytes.TrimSpace(body))
-	return bytes.HasPrefix(trimmed, []byte("<!doctype")) || bytes.HasPrefix(trimmed, []byte("<html"))
+// isHTML 判断响应体是否为 HTML 页面：以 body 为准（trim 后以 "<" 开头才算 HTML），
+// 不凭 Content-Type 拒绝——部分订阅服务会错误地返回 text/html 却给出 base64/URI 列表。
+func isHTML(_ string, body []byte) bool {
+	trimmed := bytes.TrimSpace(body)
+	return len(trimmed) > 0 && trimmed[0] == '<'
 }
 
 // certificateErrorKind 是 TLS 证书校验失败的具体类别（docs/design.md §7.2）。

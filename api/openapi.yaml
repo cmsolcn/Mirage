@@ -94,10 +94,12 @@ paths:
       operationId: getPublicSubscription
       summary: 内置订阅输出（token 即凭证）
       description: |
-        P9：按档案内置 token 输出完整配置 YAML（attachment），不经过鉴权中间件。
-        token 为 32 位小写十六进制；未知 token 返回纯文本 404 `subscription not found`。
-        响应始终 `Cache-Control: no-store`。未启用订阅管理（profiles.dir 未配置或 disabled）时
-        返回 501 JSON。
+        P9：按档案内置 token 输出完整 Clash 配置 YAML（attachment），不经过鉴权中间件。
+        内容已规范化（Clash YAML 原样；base64/明文 URI 列表或单 URI 来源会存为含 proxies、
+        默认分组与 rules 的 Clash YAML），可直接作为 `sources.yaml` 的 `source.url` 或
+        Clash/mihomo 订阅使用。token 为 32 位小写十六进制；未知 token 返回纯文本 404
+        `subscription not found`。响应始终 `Cache-Control: no-store`。未启用订阅管理
+        （profiles.dir 未配置或 disabled）时返回 501 JSON。
       security: []
       parameters:
         - { $ref: "#/components/parameters/SubToken" }
@@ -1123,11 +1125,17 @@ paths:
         P9：新建 `remote`（先拉取订阅再保存）或 `manual`（直接校验内容）档案，成功返回 201 + Detail。
         - `type` 缺省为 `manual`；`interval_hours` 为 0/缺省时补 12（负数 400）；`remote` 拉取响应含
           `Profile-Update-Interval` 时以响应头值覆盖 `interval_hours`，响应头缺失时保留请求值。
-        - `manual`：`content` 必填，需为合法 YAML 且含非空 `proxies`（每节点含 name+type、名称唯一、
-          节点数 ≤5000、内容 ≤5 MiB）。
-        - `remote`：`url` 必填且为 http(s)；面板以 20s 超时拉取，内容 ≤5 MiB、拒绝 HTML；
-          拉取失败返回 502（URL/内容无效返回 400），不创建档案。`user_agent` 缺省时拉取使用
-          `mirage/panel`。
+        - 内容格式通用：Clash YAML（含非空 `proxies` 映射，按原字节保存）、Xray/V2Ray 订阅
+          （`base64` 或明文节点 URI 列表）、或单个节点 URI（`vless://`、`ss://`、`vmess://`、
+          `trojan://`、`hysteria2://`/`hy2://`、`tuic://`、`socks5://`）。非 Clash 输入会规范化为
+          Clash YAML（含 `proxies`、默认分组与 `rules`）后再保存；每节点含 name+type、名称唯一、
+          节点数 ≤5000、内容 ≤5 MiB。
+        - `manual`：`content` 必填，接受上述任一格式；无法识别/非法内容返回 400（错误只含行号/协议/
+          字段名，不回显 URI 凭据）。
+        - `remote`：`url` 必填且为 http(s)；面板以 20s 超时拉取，内容 ≤5 MiB；响应体自动识别为
+          Clash YAML / base64 / 明文 URI 列表。HTML 以响应体为准（trim 后以 `<` 开头才拒绝；
+          `Content-Type: text/html` 但正文为 base64/URI/YAML 时放行）。拉取失败返回 502（URL/内容
+          无法识别返回 400），不创建档案。`user_agent` 缺省时拉取使用 `mirage/panel`。
         - 成功记录审计 `profile.create`（target=档案 ID，detail=类型）；失败也记录。
       security:
         - cookieAuth: []
@@ -1283,10 +1291,11 @@ paths:
       operationId: refreshProfile
       summary: 重新拉取远程订阅
       description: |
-        P9：仅 `remote` 且存在 URL 的档案支持刷新；拉取成功则以新正文、响应头用量与
-        `Profile-Update-Interval`（缺失时保留原 `interval_hours`）替换快照
-        （清除 `last_error`、更新 `updated_at`），失败保留旧快照。非 remote 返回 400；档案不存在 404；
-        拉取失败返回 502（无效响应内容/URL 返回 400）。请求体被忽略。记录审计 `profile.refresh`。
+        P9：仅 `remote` 且存在 URL 的档案支持刷新；拉取成功则以新正文（自动识别 Clash YAML /
+        base64 / 明文 URI 列表并规范化为 Clash YAML）、响应头用量与 `Profile-Update-Interval`
+        （缺失时保留原 `interval_hours`）替换快照（清除 `last_error`、更新 `updated_at`），失败保留
+        旧快照。非 remote 返回 400；档案不存在 404；拉取失败返回 502（无效响应内容/URL 返回 400）。
+        请求体被忽略。记录审计 `profile.refresh`。
       security:
         - cookieAuth: []
           csrfToken: []
@@ -1323,8 +1332,11 @@ paths:
       operationId: addProfileNodes
       summary: 导入节点
       description: |
-        P9：向档案快照导入节点。`yaml` 可为 `proxies: [...]` 映射或裸节点数组；每节点必须有
-        `name` 与 `type` 且名称唯一（内容 ≤5 MiB、节点总数 ≤5000）。与已有节点重名时默认返回
+        P9：向档案快照导入节点。`yaml` 可为 `proxies: [...]` 映射、裸节点数组，或节点 URI
+        列表（明文/base64 列表或单 URI：`vless://`、`ss://`、`vmess://`、`trojan://`、
+        `hysteria2://`/`hy2://`、`tuic://`、`socks5://`；也接受 YAML/JSON 字符串数组形式的 URI
+        列表）；URI 节点名来自 fragment，空则生成确定性名称、重名自动加 ` 2`/` 3` 后缀。每节点必须
+        有 `name` 与 `type` 且名称唯一（内容 ≤5 MiB、节点总数 ≤5000）。与已有节点重名时默认返回
         409（`节点重名: ...（可用 replace=true 覆盖）`）；`replace=true` 则覆盖同名节点。
         成功返回 added/replaced/node_count；记录审计 `profile.import_nodes`。
       security:
@@ -1477,8 +1489,8 @@ paths:
       operationId: getProfileSubscription
       summary: 内置订阅内容预览
       description: |
-        返回该档案的完整配置 YAML（与 `/sub/{token}` 输出一致），以 `Content-Disposition: inline`
-        展示，no-store。档案不存在 404。
+        返回该档案的完整 Clash 配置 YAML（与 `/sub/{token}` 输出一致；URI/base64 来源已在写入时
+        规范化为 Clash YAML），以 `Content-Disposition: inline` 展示，no-store。档案不存在 404。
       parameters:
         - { $ref: "#/components/parameters/ProfileId" }
       responses:
@@ -1536,7 +1548,9 @@ paths:
       description: |
         P12：导入备份包（请求体上限 64 MiB；非法 JSON 返回 400）。`mode` 缺省 `merge`：
         保留已有档案、同名跳过（结果含 `skipped` / `skipped_names`）；`replace`：校验通过后先清空
-        再导入。导入前整包预校验（schema/kind/名称唯一/类型/URL/内容），任何非法则 400 且零变更。
+        再导入。档案 `content` 接受 Clash YAML、base64/明文节点 URI 列表或单 URI，导入时统一
+        规范化为 Clash YAML 后保存。导入前整包预校验（schema/kind/名称唯一/类型/URL/内容），
+        任何非法则 400 且零变更。
         `sub_token` 视为偏好值，非法/冲突时回退为新生成；`/sub/{token}` 与用量随档案恢复。
         记录审计 `backup.import`（成功/失败）。
       security:
@@ -2263,9 +2277,10 @@ components:
       type: object
       description: |
         新建档案参数。`type=manual`（缺省）时 `content` 必填；`type=remote` 时 `url` 必填且须为
-        http(s)，面板先拉取（20s 超时、≤5 MiB、拒绝 HTML）再保存；响应头 `Profile-Update-Interval`
-        存在时覆盖 `interval_hours`（缺失时保留请求值，0/缺省补 12）。负数、空名称、非法类型、
-        内容不合法均返回 400。remote 拉取网络/非 200 失败返回 502。
+        http(s)，面板先拉取（20s 超时、≤5 MiB；HTML 以响应体为准，正文以 `<` 开头才拒绝）再保存；
+        响应头 `Profile-Update-Interval` 存在时覆盖 `interval_hours`（缺失时保留请求值，0/缺省补 12）。
+        内容接受 Clash YAML、base64/明文节点 URI 列表或单个节点 URI，规范化后保存为 Clash YAML。
+        负数、空名称、非法类型、内容不合法均返回 400。remote 拉取网络/非 200 失败返回 502。
       required: [name]
       properties:
         name: { type: string }
@@ -2273,7 +2288,7 @@ components:
         url: { type: string, description: remote 必填，必须为 http(s) 地址 }
         user_agent: { type: string, description: 拉取订阅使用的 User-Agent（缺省 mirage/panel） }
         interval_hours: { type: integer, minimum: 0, default: 12, description: 同步间隔（小时）；0 补 12；remote 响应头 Profile-Update-Interval 存在时以响应头为准 }
-        content: { type: string, description: manual 必填；完整 YAML（含非空 proxies）；remote 时忽略 }
+        content: { type: string, description: "manual 必填；Clash YAML（含非空 proxies）、base64/明文节点 URI 列表或单个节点 URI；remote 时忽略" }
       example:
         name: manual-example
         type: manual
@@ -2294,7 +2309,7 @@ components:
       properties:
         yaml:
           type: string
-          description: "节点 YAML：`proxies: [...]` 映射或裸节点数组；每个节点必须有 name 与 type 且名称唯一。"
+          description: "节点内容：`proxies: [...]` 映射、裸节点数组、明文/base64 节点 URI 列表或单个节点 URI（也支持 YAML/JSON 字符串数组）；URI 节点名来自 fragment，空则生成确定性名称、重名自动加后缀。"
         replace:
           type: boolean
           default: false
@@ -2350,7 +2365,7 @@ components:
         interval_hours: { type: integer, minimum: 0 }
         sub_token: { type: string, description: 内置订阅 token 偏好值（32 位小写 hex）；非法/冲突时回退新生成 }
         userinfo: { type: string, description: 'Subscription-Userinfo 原始头值，如 "upload=1; download=2; total=3; expire=4"' }
-        content: { type: string, description: 完整配置 YAML（含非空 proxies） }
+        content: { type: string, description: "Clash YAML（含非空 proxies）、base64/明文节点 URI 列表或单个节点 URI；导入时规范化为 Clash YAML" }
     Backup:
       type: object
       description: |

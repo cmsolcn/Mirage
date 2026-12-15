@@ -129,6 +129,14 @@ func randomSecret() (string, error) {
 
 const sourcesTemplate = `# Mirage 输入配置：订阅来源与运行时设置（严格解析，未知字段报错）。
 # 权限建议 root:root 0600；不要提交到版本库。
+#
+# source.url 支持两类来源：
+#   1) http(s) 订阅地址：返回 Clash YAML、Xray/V2Ray base64 或明文节点 URI 列表均可；
+#   2) 单个节点 URI：vless://、ss://、vmess://、trojan://、hysteria2://、hy2://、tuic://、socks5://，
+#      此时跳过 HTTP 拉取（例如 mirage init --url 'vless://...'）。
+# 可选 source.nodes 为节点 URI 列表，会与 url 拉取的节点合并追加；无 url 时可单独使用：
+# nodes:
+#   - "vless://00000000-0000-0000-0000-000000000000@node.example.com:443?security=tls&sni=node.example.com#node-1"
 version: 1
 
 source:

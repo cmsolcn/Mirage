@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cmsolcn/mirage/internal/model"
+	"github.com/cmsolcn/mirage/internal/subconv"
 	"github.com/cmsolcn/mirage/internal/version"
 )
 
@@ -25,6 +26,9 @@ func LoadSources(path string) (*model.Sources, []string, error) {
 }
 
 // validateSources 校验 sources.yaml 语义并回填由 panel_url/sub_id 合成的订阅地址。
+//
+// 错误信息不得回显完整 URI/凭据：source.url 为节点 URI 时只报告协议与字段名，
+// source.nodes 只报告索引/协议/字段名；URL 解析类错误也不再带原始值。
 func validateSources(s *model.Sources) ([]string, error) {
 	var warns []string
 
@@ -38,21 +42,62 @@ func validateSources(s *model.Sources) ([]string, error) {
 		return nil, fmt.Errorf("source.retries 不能为负数（当前为 %d）", s.Source.Retries)
 	}
 
-	switch {
-	case s.Source.URL != "":
-		if s.Source.PanelURL != "" || s.Source.SubID != "" {
-			warns = append(warns, "source.url 与 source.panel_url/sub_id 同时存在，以 source.url 为准")
-		}
-		if _, err := validateSourceURL("source.url", s.Source.URL, s.Source.AllowInsecureHTTP); err != nil {
+	// panel_url/sub_id：仅在未提供 source.url 时合成；与 source.url 同时存在时以 url 为准。
+	panelURL := strings.TrimSpace(s.Source.PanelURL)
+	subID := strings.TrimSpace(s.Source.SubID)
+	rawURL := strings.TrimSpace(s.Source.URL)
+	if rawURL == "" && panelURL != "" && subID != "" {
+		if _, err := validateSourceURL("source.panel_url", panelURL, s.Source.AllowInsecureHTTP); err != nil {
 			return nil, err
 		}
-	case s.Source.PanelURL != "" && s.Source.SubID != "":
-		if _, err := validateSourceURL("source.panel_url", s.Source.PanelURL, s.Source.AllowInsecureHTTP); err != nil {
-			return nil, err
+		rawURL = strings.TrimRight(panelURL, "/") + "/mihomo/" + url.PathEscape(subID)
+	} else if rawURL != "" && (panelURL != "" || subID != "") {
+		warns = append(warns, "source.url 与 source.panel_url/sub_id 同时存在，以 source.url 为准")
+	} else if rawURL == "" && (panelURL != "" || subID != "") && len(s.Source.Nodes) > 0 {
+		warns = append(warns, "source.panel_url 与 source.sub_id 未同时提供，已忽略（仅使用 source.nodes）")
+	}
+
+	if rawURL != "" {
+		scheme := rawURIScheme(rawURL)
+		switch {
+		case subconv.IsNodeURI(rawURL):
+			// source.url 直接是节点 URI：跳过 HTTP 拉取；错误只回显协议/字段名。
+			if err := subconv.ValidateNodeURI(rawURL); err != nil {
+				return nil, fmt.Errorf("source.url: %v", err)
+			}
+			if len(s.Source.Nodes)+1 > subconv.MaxNodes {
+				return nil, fmt.Errorf("source.url 与 source.nodes 合计超过 %d 个节点", subconv.MaxNodes)
+			}
+			s.Source.URL = rawURL
+		case scheme != "" && scheme != "http" && scheme != "https":
+			// 未知协议只报 scheme，绝不回显 URI 其余部分（可能含凭据）。
+			return nil, fmt.Errorf("source.url 只支持 https（或显式允许的 http）订阅地址或节点 URI（当前 scheme 为 %q）", scheme)
+		default:
+			if _, err := validateSourceURL("source.url", rawURL, s.Source.AllowInsecureHTTP); err != nil {
+				return nil, err
+			}
+			s.Source.URL = rawURL
 		}
-		s.Source.URL = strings.TrimRight(s.Source.PanelURL, "/") + "/mihomo/" + url.PathEscape(s.Source.SubID)
-	default:
-		return nil, fmt.Errorf("必须提供 source.url，或同时提供 source.panel_url 与 source.sub_id")
+	} else {
+		s.Source.URL = ""
+	}
+
+	if len(s.Source.Nodes) > subconv.MaxNodes {
+		return nil, fmt.Errorf("source.nodes 超过 %d 个节点上限", subconv.MaxNodes)
+	}
+	for i, raw := range s.Source.Nodes {
+		node := strings.TrimSpace(raw)
+		if node == "" {
+			return nil, fmt.Errorf("source.nodes[%d] 不能为空", i)
+		}
+		if err := subconv.ValidateNodeURI(node); err != nil {
+			return nil, fmt.Errorf("source.nodes[%d]: %v", i, err)
+		}
+		s.Source.Nodes[i] = node
+	}
+
+	if s.Source.URL == "" && len(s.Source.Nodes) == 0 {
+		return nil, fmt.Errorf("必须提供 source.url 或 source.nodes，或同时提供 source.panel_url 与 source.sub_id")
 	}
 
 	if s.Source.UserAgent == "" {
@@ -87,11 +132,30 @@ func validateSources(s *model.Sources) ([]string, error) {
 	return warns, nil
 }
 
+// rawURIScheme 提取 "scheme://" 前缀（小写）；无合法 scheme 时返回空串。
+func rawURIScheme(raw string) string {
+	idx := strings.Index(raw, "://")
+	if idx <= 0 {
+		return ""
+	}
+	scheme := raw[:idx]
+	for i, r := range scheme {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case i > 0 && (r >= '0' && r <= '9' || r == '+' || r == '-' || r == '.'):
+		default:
+			return ""
+		}
+	}
+	return strings.ToLower(scheme)
+}
+
 // validateSourceURL 校验订阅类 URL：默认只允许 https；http 仅允许回环地址或显式允许。
+// 错误信息不回显原始 URL（可能含 sub-id/userinfo）。
 func validateSourceURL(name, raw string, allowInsecureHTTP bool) (*url.URL, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("%s 不是合法 URL: %q", name, raw)
+	if err != nil || u.Host == "" || u.Scheme == "" {
+		return nil, fmt.Errorf("%s 不是合法 URL（缺少合法 scheme 或主机）", name)
 	}
 	if u.User != nil {
 		return nil, fmt.Errorf("%s 不允许包含用户信息（userinfo）", name)

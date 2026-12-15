@@ -261,18 +261,12 @@ func RunSync(ctx context.Context, set *config.Set, httpClient fetch.Doer, opts S
 // renderCandidate 执行步骤 1–5：拉取 → 解析 → 合并 → 补丁 → 渲染 → L1。
 func renderCandidate(ctx context.Context, set *config.Set, httpClient fetch.Doer, livePath string) (*rendered, error) {
 	src := set.Sources.Source
-	raw, err := fetch.Fetch(ctx, fetch.Options{
-		URL:       src.URL,
-		UserAgent: src.UserAgent,
-		Timeout:   time.Duration(src.Timeout),
-		Retries:   src.Retries,
-		Client:    httpClient,
-	})
+	baseBytes, metadata, sourceWarns, err := prepareSource(ctx, src, httpClient)
 	if err != nil {
 		return nil, err
 	}
 
-	base, err := merge.Parse(raw.Body)
+	base, err := merge.Parse(baseBytes)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
@@ -309,12 +303,15 @@ func renderCandidate(ctx context.Context, set *config.Set, httpClient fetch.Doer
 	}
 	proxies, _ := final["proxies"].([]any)
 
+	allWarns := make([]string, 0, len(sourceWarns)+len(warns))
+	allWarns = append(allWarns, sourceWarns...)
+	allWarns = append(allWarns, warns...)
 	return &rendered{
 		result: &SyncResult{
-			Metadata:   raw.Metadata,
+			Metadata:   metadata,
 			ProxyCount: len(proxies),
 			Candidate:  candidate,
-			Warnings:   warns,
+			Warnings:   allWarns,
 			LivePath:   livePath,
 		},
 		final: final,

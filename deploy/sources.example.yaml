@@ -1,14 +1,39 @@
-# Mirage sources.yaml 示例（design §6.2）。严格解析：未知字段会报错。
-# 安装后权限 0600，属主 root；不要提交真实订阅地址到版本库。
+# Mirage sources.yaml 示例（严格解析：未知字段会报错；安装后权限 0600，属主 root）。
+# 不要提交真实订阅地址、节点 URI 或凭据到版本库；以下均为合成示例（*.example.com / 全零 UUID）。
+#
+# source 支持三种来源（可组合）：
+#   A. http(s) 订阅地址：正文可为 Clash YAML、Xray/V2Ray base64 订阅或明文节点 URI 列表，
+#      拉取后自动识别并规范化；响应头 Profile-Update-Interval / Subscription-Userinfo 照常记录。
+#   B. 单个节点 URI 直接作为 source.url：跳过 HTTP 拉取（mirage init --url 'vless://...' 同样适用）。
+#   C. source.nodes：节点 URI 列表（可选），与 url 拉取的节点合并追加；无 url 时可单独使用。
+#      源 URL 配置了但拉取失败时仍按原失败语义（69/75）处理，不会静默退化为只用 nodes。
+# 支持的节点协议：vless://、ss://、vmess://、trojan://、hysteria2://（hy2://）、tuic://、socks5://。
+# 限制：单次转换最多 5000 个节点；不支持/非法节点报行号、协议、字段名（不回显 URI/凭据）。
 version: 1
 
 source:
-  type: subscription            # v0.1 唯一取值
+  type: subscription            # 唯一取值
+  # ---- 模式 A：http(s) 订阅（Clash YAML / base64 / 明文 URI 列表均可）----
   url: "https://panel.example.com:2096/mihomo/SUB_ID"
   # 也可以拆开写（二选一，同时给 url 时以 url 为准并警告）：
   # panel_url: "https://panel.example.com:2096"
   # sub_id: "SUB_ID"
-  timeout: 20s                  # 连接+读取总超时
+  #
+  # ---- 模式 B：source.url 直接写单个节点 URI（跳过 HTTP 拉取）------------
+  # url: "vless://00000000-0000-0000-0000-000000000000@node.example.com:443?encryption=none&flow=xtls-rprx-vision&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&security=reality&sid=0123456789abcdef&sni=www.example.com&type=tcp#example-reality"
+  # url: "ss://YWVzLTI1Ni1nY206ZXhhbXBsZQ==@ss.example.com:8388#example-ss"
+  #
+  # ---- 模式 C：source.nodes 追加节点 URI（可与上面的 url 共存；无 url 时仅用 nodes）----
+  # nodes:
+  #   - "vless://00000000-0000-0000-0000-000000000000@node.example.com:443?security=tls&sni=node.example.com&type=ws&host=cdn.example.com&path=%2Fws#example-ws"
+  #   - "trojan://example-password@trojan.example.com:443?sni=trojan.example.com#example-trojan"
+  #   - "hysteria2://example-password@hy.example.com:443?sni=hy.example.com&obfs=salamander&obfs-password=example#example-hy2"
+  #   - "tuic://00000000-0000-0000-0000-000000000000:example-password@tu.example.com:443?sni=tu.example.com&alpn=h3#example-tuic"
+  #
+  # 仅 nodes 的最小示例（不需要 url / HTTP）：
+  # nodes:
+  #   - "vless://00000000-0000-0000-0000-000000000000@node.example.com:443?security=reality&sni=www.example.com&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=0123456789abcdef#only-node"
+  timeout: 20s                  # 连接+读取总超时（仅 http(s) 拉取）
   retries: 2                    # 仅对网络错误/5xx 重试
   user_agent: "mirage/0.1"      # 可选；默认 mirage/<version>
   allow_insecure_http: false    # http:// 且非 loopback 时必须显式 true，否则拒绝
@@ -19,7 +44,7 @@ mihomo:
   group: "mihomo"               # live config 属组（存在则 chown root:<group>）
 
 validate:
-  timeout: 10s                  # `mihomo -t` 超时
+  timeout: 10s                  # mihomo -t 超时
 
 reload:
   mode: controller              # controller | none（none 表示只写文件）
