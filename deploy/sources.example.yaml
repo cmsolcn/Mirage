@@ -1,4 +1,5 @@
 # Mirage sources.yaml 示例（严格解析：未知字段会报错；安装后权限 0600，属主 root）。
+# 生产为自包含布局 /home/Mirage：mihomo.config_path=/home/Mirage/mihomo/config.yaml、state.dir=/home/Mirage/state。
 # 不要提交真实订阅地址、节点 URI 或凭据到版本库；以下均为合成示例（*.example.com / 全零 UUID）。
 #
 # source 支持三种来源（可组合）：
@@ -33,14 +34,19 @@ source:
   # 仅 nodes 的最小示例（不需要 url / HTTP）：
   # nodes:
   #   - "vless://00000000-0000-0000-0000-000000000000@node.example.com:443?security=reality&sni=www.example.com&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=0123456789abcdef#only-node"
+  # ---- 面板管理的额外节点文件（可选；绝对路径）----
+  # 面板会把「手动订阅档案全部节点 + 远程档案导入节点」自动写入该文件，sync 时在基础配置之后追加（按 name 去重）。
+  # 生产默认由 install.sh 写入 /home/Mirage/state/panel-extra-nodes.yaml；面板据 sync.state_dir 自动推导同目录文件。
+  # 文件不存在或为空时等价于未配置；请勿手工编辑（面板自动维护）。
+  # extra_proxies_file: "/home/Mirage/state/panel-extra-nodes.yaml"
   timeout: 20s                  # 连接+读取总超时（仅 http(s) 拉取）
   retries: 2                    # 仅对网络错误/5xx 重试
   user_agent: "mirage/0.1"      # 可选；默认 mirage/<version>
   allow_insecure_http: false    # http:// 且非 loopback 时必须显式 true，否则拒绝
 
 mihomo:
-  binary: "mihomo"              # PATH 查找或绝对路径
-  config_path: "/etc/mihomo/config.yaml"
+  binary: "/home/Mirage/bin/mihomo"          # 生产自包含路径（PATH 查找或绝对路径）
+  config_path: "/home/Mirage/mihomo/config.yaml"
   group: "mihomo"               # live config 属组（存在则 chown root:<group>）
 
 validate:
@@ -57,4 +63,4 @@ reload:
       timeout: 8s
 
 state:
-  dir: "/var/lib/mirage"
+  dir: "/home/Mirage/state"

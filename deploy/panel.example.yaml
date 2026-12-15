@@ -1,6 +1,7 @@
-# Mirage 面板配置示例（安装到 /etc/mirage/panel.yaml，权限 0600）。
+# Mirage 面板配置示例（生产自包含布局，安装到 /home/Mirage/config/panel.yaml，权限 0600）。
+# 生产配置由 scripts/install.sh 生成（全部路径 /home/Mirage/...）；本文件供手工部署/参考。
 # 简化部署：mirage-panel 原生 HTTPS 直接对外（无需 nginx），内置定时同步（无需 sync timer）。
-# 详细字段见 docs/design.md §16.2 / §16.10；默认只监听本机。
+# 详细字段见 docs/design.md §16.2 / §16.10；示例只监听本机，对外请启用 tls.* 与 auth。
 listen: "127.0.0.1:8081"
 title: "Mirage"
 
@@ -14,34 +15,38 @@ core:
 # 启用 TLS 且 auth.enabled=true 时必须设置 auth.cookie_secure=true，否则启动报配置错误。
 # 证书可由 scripts/install.sh --tls 生成自签，或 --tls-cert/--tls-key 复用已有证书。
 # tls:
-#   cert_file: /etc/mirage/tls/panel.crt
-#   key_file: /etc/mirage/tls/panel.key
+#   cert_file: /home/Mirage/config/tls/panel.crt
+#   key_file: /home/Mirage/config/tls/panel.key
 
 # 面板配置编辑（P3）：必须提供才会出现「配置」页；留空则只读。
 config:
-  live_path: /etc/mihomo/config.yaml
-  binary: /usr/local/bin/mihomo
-  workdir: /etc/mihomo
+  live_path: /home/Mirage/mihomo/config.yaml
+  binary: /home/Mirage/bin/mihomo
+  workdir: /home/Mirage/mihomo
   group: mihomo
-  history_dir: /var/lib/mirage/panel-history
+  history_dir: /home/Mirage/state/panel-history
   validate_timeout: 10s
+
+# 订阅档案目录（生产由 install.sh 写入 /home/Mirage/state/panel-profiles；省略时可用内置默认）。
+# profiles:
+#   dir: /home/Mirage/state/panel-profiles
 
 # 鉴权（P6）：生产对外暴露必须 enabled=true；用户文件 0600。
 # 生成密码哈希：echo 'your-password' | mirage serve --hash-password
 auth:
   enabled: false
-  file: /etc/mirage/panel-users.yaml
+  file: /home/Mirage/config/panel-users.yaml
   session_ttl: 12h
   cookie_secure: false         # 启用 tls.* 且 auth.enabled=true 时必须为 true（原生 HTTPS）
   totp: false
 
 # 同步器状态、手动触发与内置定时同步（O1 + 简化部署）：
-# - state_dir：读取 state.json；默认 /var/lib/mirage。
+# - state_dir：读取 state.json；生产布局为 /home/Mirage/state（install.sh 显式写入；与 sources.yaml state.dir 一致）。
 # - run_command：固定 argv（绝对路径、不经 shell）；同时供手动触发与内置定时同步使用。
 # - auto_interval：内置定时同步间隔（如 30m）；省略或 0 表示关闭；>0 时要求 run_command 非空。
 # - 定时同步首次在 interval 之后触发，与手动触发互斥（并发时跳过），不写 actions 审计。
 sync:
-  state_dir: /var/lib/mirage
-  run_command: ["/opt/mirage/mirage", "sync", "--dir", "/etc/mirage"]   # 可选；留空则仅展示状态、不可触发
+  state_dir: /home/Mirage/state
+  run_command: ["/home/Mirage/bin/mirage", "sync", "--dir", "/home/Mirage/config", "--config", "/home/Mirage/mihomo/config.yaml", "--state-dir", "/home/Mirage/state", "--mihomo", "/home/Mirage/bin/mihomo"]   # 可选；留空则仅展示状态、不可触发
   timeout: 120s
   # auto_interval: 30m

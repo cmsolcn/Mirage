@@ -1,18 +1,24 @@
-# Mirage 定时同步 unit（仅 sync-only 安装使用；面板安装改用内置 sync.auto_interval，不再安装本 timer）。
+# Mirage 定时同步 unit（仅 sync-only 兼容安装使用；面板安装改用内置 sync.auto_interval，不再安装本 timer）。
+# 生产自包含布局 /home/Mirage；install.sh --sync-only 会按当前根动态生成同路径 unit（发现/指定 mihomo 时含 --mihomo），
+# 本模板供手工安装/参考。
 # 安装：sudo install -m 0644 deploy/mirage-sync.service /etc/systemd/system/
+#       sudo install -m 0644 deploy/mirage-sync.timer /etc/systemd/system/
+#       sudo systemctl enable --now mirage-sync.timer
 [Unit]
-Description=Mirage sync (subscription -> mihomo config)
+Description=Mirage sync (subscription -> mihomo config; /home/Mirage self-contained)
+Documentation=https://github.com/cmsolcn/Mirage/blob/main/docs/design.md
 Wants=network-online.target
 After=network-online.target mirage-kernel.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/mirage/mirage sync
+# 显式传入配置/状态/内核路径；若希望回退 sources.yaml 的 mihomo.binary/PATH，可删除 --mihomo 及其参数。
+ExecStart=/home/Mirage/bin/mirage sync --dir /home/Mirage/config --config /home/Mirage/mihomo/config.yaml --state-dir /home/Mirage/state --mihomo /home/Mirage/bin/mihomo
 # 75 = 临时失败/已回滚：失败已处理，timer 不标红。
 SuccessExitStatus=0 75
 PrivateTmp=yes
 ProtectSystem=strict
-ProtectHome=yes
-ReadWritePaths=/etc/mihomo /var/lib/mirage
-ReadOnlyPaths=/etc/mirage
+ProtectHome=no
+ReadOnlyPaths=/home/Mirage/config
+ReadWritePaths=/home/Mirage/mihomo /home/Mirage/state
 NoNewPrivileges=yes

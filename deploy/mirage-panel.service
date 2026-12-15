@@ -3,24 +3,24 @@ Description=Mirage 自研面板（原生 HTTPS + 内置定时同步；mihomo/Xra
 Documentation=https://github.com/cmsolcn/Mirage/blob/main/docs/design.md
 Wants=network-online.target mirage-kernel.service
 After=network-online.target mirage-kernel.service
-# 部署拓扑：mirage-kernel（mihomo）+ mirage-panel（mirage serve）两个常驻服务；
-# 面板原生 HTTPS（panel.yaml tls.*）直接对外，不再需要 nginx/反代；
+# 部署拓扑：mirage-kernel（mihomo）+ mirage-panel（mirage serve）两个常驻服务；自包含生产根 /home/Mirage。
+# 面板原生 HTTPS（/home/Mirage/config/panel.yaml tls.*）直接对外，不再需要 nginx/反代；
 # 定时同步由面板内置调度（panel.yaml sync.auto_interval）执行，不再安装/启用 mirage-sync.timer。
 # Restart=always：面板是常驻服务；mihomo 重启由面板内部上游流重连处理，无需 PartOf。
 
 [Service]
 Type=simple
-# 生产必须提供 /etc/mirage/panel.yaml（0600）；没有配置时拒绝启动，避免误用 mock 内核。
-ExecStartPre=/bin/test -f /etc/mirage/panel.yaml
-ExecStart=/opt/mirage/mirage serve
+# 生产必须提供 /home/Mirage/config/panel.yaml（0600）；没有配置时拒绝启动，避免误用 mock 内核。
+ExecStartPre=/bin/test -f /home/Mirage/config/panel.yaml
+ExecStart=/home/Mirage/bin/mirage serve --panel-config /home/Mirage/config/panel.yaml
 Restart=always
 RestartSec=2s
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
-ProtectHome=yes
-ReadOnlyPaths=/etc/mirage
-ReadWritePaths=/etc/mihomo /var/lib/mirage
+ProtectHome=no
+ReadOnlyPaths=/home/Mirage/config
+ReadWritePaths=/home/Mirage/mihomo /home/Mirage/state
 LimitNOFILE=65536
 
 [Install]
