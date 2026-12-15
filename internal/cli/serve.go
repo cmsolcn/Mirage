@@ -173,6 +173,13 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		logger.Info("内置定时同步已启用", "interval", autoInterval.String(), "state_dir", cfg.Sync.StateDir)
 	}
 
+	extraNodesFile := ""
+	if cfg.Sync.StateDir != "" && cfg.Profiles.Enabled() {
+		if _, isMock := apiCore.(*mock.Core); !isMock {
+			extraNodesFile = filepath.Join(cfg.Sync.StateDir, "panel-extra-nodes.yaml")
+		}
+	}
+
 	app, err := panel.New(panel.Options{
 		Listen:       cfg.Listen,
 		TLS:          tlsCert,
@@ -189,8 +196,10 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			AuthEnabled: cfg.Auth.Enabled,
 			TOTPEnabled: cfg.Auth.TOTP,
 		},
-		Sync:  syncView,
-		Audit: auditLog,
+		Sync:              syncView,
+		Audit:             auditLog,
+		ExtraNodesFile:    extraNodesFile,
+		ExtraManifestFile: extraManifestPath(extraNodesFile),
 	})
 	if err != nil {
 		logger.Error("初始化面板失败", "error", err)
@@ -221,6 +230,14 @@ func runServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	logger.Info("面板已停止", "scheme", scheme)
 	return ExitOK
+}
+
+// extraManifestPath 返回面板额外节点 manifest 路径；未启用时返回空。
+func extraManifestPath(extraNodesFile string) string {
+	if strings.TrimSpace(extraNodesFile) == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(extraNodesFile), "panel-extra-manifest.json")
 }
 
 // buildProfileStore 按运行模式装配订阅档案仓库（design §16.12）：

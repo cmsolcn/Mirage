@@ -68,5 +68,6 @@ func (s *Server) handleBackupImport(w http.ResponseWriter, r *http.Request) {
 		s.logger.Info("备份导入：跳过同名档案", "skipped", result.Skipped, "names", result.SkippedNames)
 	}
 	s.logger.Info("备份导入完成", "imported", result.Imported, "skipped", result.Skipped, "mode", mode)
+	s.syncExtraNodes()
 	writeJSON(w, http.StatusOK, result)
 }

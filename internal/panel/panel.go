@@ -44,6 +44,10 @@ type Options struct {
 	Sync *syncview.View
 	// Audit 是写操作审计日志（O4/F5）；nil 时仅内存保留。
 	Audit *audit.Log
+	// ExtraNodesFile 是面板自动维护的额外节点文件（source.extra_proxies_file）；为空时禁用。
+	ExtraNodesFile string
+	// ExtraManifestFile 记录远程档案导入节点；为空时按 ExtraNodesFile 同目录推导。
+	ExtraManifestFile string
 }
 
 // App 是面板进程。
@@ -68,14 +72,16 @@ func New(opts Options) (*App, error) {
 		return nil, fmt.Errorf("缺少监听地址")
 	}
 	srv := server.New(server.Options{
-		Core:         opts.Core,
-		Title:        opts.Title,
-		Logger:       opts.Logger,
-		ConfigStore:  opts.ConfigStore,
-		ProfileStore: opts.ProfileStore,
-		Panel:        opts.Panel,
-		Sync:         opts.Sync,
-		Audit:        opts.Audit,
+		Core:              opts.Core,
+		Title:             opts.Title,
+		Logger:            opts.Logger,
+		ConfigStore:       opts.ConfigStore,
+		ProfileStore:      opts.ProfileStore,
+		Panel:             opts.Panel,
+		Sync:              opts.Sync,
+		Audit:             opts.Audit,
+		ExtraNodesFile:    opts.ExtraNodesFile,
+		ExtraManifestFile: opts.ExtraManifestFile,
 	})
 	handler := srv.Handler()
 	if opts.Middleware != nil {

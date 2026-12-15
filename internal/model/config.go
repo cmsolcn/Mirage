@@ -29,6 +29,7 @@ type Source struct {
 	PanelURL          string      `yaml:"panel_url"`
 	SubID             string      `yaml:"sub_id"`
 	Nodes             NodeURIList `yaml:"nodes"`
+	ExtraProxiesFile  string      `yaml:"extra_proxies_file"`
 	Timeout           Duration    `yaml:"timeout"`
 	Retries           int         `yaml:"retries"`
 	UserAgent         string      `yaml:"user_agent"`

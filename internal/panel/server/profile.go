@@ -125,6 +125,7 @@ func (s *Server) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, "profile.create", detail.ID, nil, kind)
+	s.syncExtraNodes()
 	writeJSON(w, http.StatusCreated, detail)
 }
 
@@ -179,6 +180,7 @@ func (s *Server) handleProfileDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, "profile.delete", r.PathValue("id"), nil, "")
+	s.syncExtraNodes()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -211,6 +213,7 @@ func (s *Server) handleProfileRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAudit(r, "profile.refresh", detail.ID, nil, fmt.Sprintf("nodes=%d", detail.NodeCount))
+	s.syncExtraNodes()
 	writeJSON(w, http.StatusOK, detail)
 }
 
@@ -224,14 +227,23 @@ func (s *Server) handleProfileAddNodes(w http.ResponseWriter, r *http.Request) {
 	if !s.decodeBody(w, r, &payload) {
 		return
 	}
-	result, err := store.AddNodes(r.PathValue("id"), []byte(payload.YAML), payload.Replace)
+	id := r.PathValue("id")
+	beforeDetail, beforeErr := store.Get(id)
+	result, err := store.AddNodes(id, []byte(payload.YAML), payload.Replace)
 	if err != nil {
-		s.recordAudit(r, "profile.import_nodes", r.PathValue("id"), err, "")
+		s.recordAudit(r, "profile.import_nodes", id, err, "")
 		s.writeError(w, err)
 		return
 	}
+	if beforeErr == nil && beforeDetail.Type == profiles.TypeRemote {
+		afterDetail, aerr := store.Get(id)
+		if aerr == nil {
+			s.updateRemoteImports(id, payload.Replace, nodeNames(beforeDetail.Nodes), nodeNames(afterDetail.Nodes))
+		}
+	}
+	s.syncExtraNodes()
 	detail := fmt.Sprintf("added=%d replaced=%d", result.Added, result.Replaced)
-	s.recordAudit(r, "profile.import_nodes", r.PathValue("id"), nil, detail)
+	s.recordAudit(r, "profile.import_nodes", id, nil, detail)
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -241,13 +253,17 @@ func (s *Server) handleProfileRemoveNode(w http.ResponseWriter, r *http.Request)
 	if store == nil {
 		return
 	}
-	detail, err := store.RemoveNode(r.PathValue("id"), r.PathValue("name"))
+	id := r.PathValue("id")
+	name := r.PathValue("name")
+	detail, err := store.RemoveNode(id, name)
 	if err != nil {
-		s.recordAudit(r, "profile.remove_node", r.PathValue("id"), err, r.PathValue("name"))
+		s.recordAudit(r, "profile.remove_node", id, err, name)
 		s.writeError(w, err)
 		return
 	}
-	s.recordAudit(r, "profile.remove_node", r.PathValue("id"), nil, r.PathValue("name"))
+	s.removeRemoteImport(id, name)
+	s.syncExtraNodes()
+	s.recordAudit(r, "profile.remove_node", id, nil, name)
 	writeJSON(w, http.StatusOK, detail)
 }
 
@@ -351,4 +367,13 @@ func writeSubscription(w http.ResponseWriter, data []byte, disposition string) {
 	w.Header().Set("Content-Disposition", disposition+`; filename="mirage-subscription.yaml"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+// nodeNames 提取档案节点名列表（用于远程档案导入节点的 manifest 增量记录）。
+func nodeNames(nodes []profiles.Node) []string {
+	out := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, n.Name)
+	}
+	return out
 }

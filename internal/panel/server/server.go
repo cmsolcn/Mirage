@@ -41,6 +41,11 @@ type Options struct {
 	Sync *syncview.View
 	// Audit 是写操作审计日志（O4/F5）；nil 时仅内存保留（不落盘）。
 	Audit *audit.Log
+	// ExtraNodesFile 是面板自动维护的额外节点文件（source.extra_proxies_file）；为空时禁用。
+	// 手动订阅档案全部节点与远程档案导入节点会写入该文件并随同步合并进内核。
+	ExtraNodesFile string
+	// ExtraManifestFile 记录远程档案导入节点（默认与 ExtraNodesFile 同目录的 panel-extra-manifest.json）。
+	ExtraManifestFile string
 }
 
 // PanelInfo 描述面板自身的构建与运行信息（设置/关于页展示，不含任何密钥）。
@@ -67,6 +72,10 @@ type Server struct {
 	sync      *syncview.View
 	audit     *audit.Log
 	startedAt time.Time
+
+	extraNodesFile    string
+	extraManifestFile string
+	extraMu           sync.Mutex
 
 	traffic *hub.Hub[core.Traffic]
 	memory  *hub.Hub[core.Memory]
@@ -99,7 +108,11 @@ func New(opts Options) *Server {
 	if auditLog == nil {
 		auditLog = audit.New("", opts.Logger)
 	}
-	return &Server{
+	extraManifest := opts.ExtraManifestFile
+	if extraManifest == "" {
+		extraManifest = defaultExtraManifestPath(opts.ExtraNodesFile)
+	}
+	s := &Server{
 		core:      opts.Core,
 		title:     opts.Title,
 		logger:    opts.Logger,
@@ -115,7 +128,16 @@ func New(opts Options) *Server {
 		conns:     hub.New[[]byte](1),
 		logs:      hub.New[core.LogEntry](16),
 		logRing:   make([]core.LogEntry, 0, LogRingSize),
+
+		extraNodesFile:    opts.ExtraNodesFile,
+		extraManifestFile: extraManifest,
 	}
+	if s.extraNodesFile != "" && s.profiles != nil {
+		if err := s.rebuildExtraNodes(); err != nil {
+			s.logger.Warn("初始化面板额外节点失败", "error", err)
+		}
+	}
+	return s
 }
 
 // Handler 返回路由。

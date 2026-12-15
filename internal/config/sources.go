@@ -100,6 +100,15 @@ func validateSources(s *model.Sources) ([]string, error) {
 		return nil, fmt.Errorf("必须提供 source.url 或 source.nodes，或同时提供 source.panel_url 与 source.sub_id")
 	}
 
+	if raw := strings.TrimSpace(s.Source.ExtraProxiesFile); raw != "" {
+		if !filepath.IsAbs(raw) {
+			return nil, fmt.Errorf("source.extra_proxies_file 必须是绝对路径")
+		}
+		s.Source.ExtraProxiesFile = raw
+	} else {
+		s.Source.ExtraProxiesFile = ""
+	}
+
 	if s.Source.UserAgent == "" {
 		s.Source.UserAgent = "mirage/" + version.Version
 	}
