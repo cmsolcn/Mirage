@@ -413,29 +413,45 @@ export interface AuthSession {
   expires_at: string;
 }
 
+/**
+ * parseSessionResponse 解析 GET /api/v1/auth/session 的响应（纯函数，便于单测）。
+ *
+ * - 鉴权启用且已登录：200 + AuthSession JSON → 返回会话；
+ * - 鉴权启用但未登录：401 + {error} JSON → 抛出 ApiError(401)，App 据此展示登录页；
+ * - 鉴权未启用：路由未注册，SPA 回退返回 200 HTML → 视为匿名、无需登录。
+ * 注意：不能「只要 JSON 可解析就当作会话」，否则 401 的 {"error":…} 会被误判为已登录，
+ * 导致登录页不出现（P12 引入的回归，2026-12-15 由真实浏览器测试发现）。
+ */
+export function parseSessionResponse(status: number, ok: boolean, text: string): AuthSession {
+  let payload: unknown = null;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    payload = null;
+  }
+  if (ok) {
+    if (payload && typeof payload === "object" && "authenticated" in payload) {
+      return payload as AuthSession;
+    }
+    return { authenticated: false, user: "", csrf_token: "", expires_at: "" };
+  }
+  const detail =
+    payload && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
+      ? (payload as { error: string }).error
+      : "";
+  throw new ApiError(status, `HTTP ${status}${detail ? `: ${detail}` : ""}`);
+}
+
 export const authAPI = {
   session: async () => {
-    // 未启用鉴权（mock/无 auth 中间件）时服务端没有 /auth/session 路由，SPA 回退会返回 HTML；
-    // 这里显式识别并视为「匿名、无需登录」，避免页面出现 JSON 解析错误横幅。
     const response = await fetch("/api/v1/auth/session", {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
     const text = await response.text();
-    let payload: AuthSession | null = null;
-    try {
-      payload = JSON.parse(text) as AuthSession;
-    } catch {
-      payload = null;
-    }
-    if (payload) {
-      setCSRFToken(payload.csrf_token);
-      return payload;
-    }
-    if (response.ok) {
-      return { authenticated: false, user: "", csrf_token: "", expires_at: "" };
-    }
-    throw new ApiError(response.status, text || `HTTP ${response.status}`);
+    const session = parseSessionResponse(response.status, response.ok, text);
+    setCSRFToken(session.csrf_token ?? "");
+    return session;
   },
   login: async (username: string, password: string, totp = "") => {
     const s = await request<AuthSession>("POST", "/api/v1/auth/login", { username, password, totp });

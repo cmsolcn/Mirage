@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -212,5 +213,50 @@ func TestProfilesUsage(t *testing.T) {
 	}
 	if _, ok := created["usage"]; ok {
 		t.Fatalf("manual profile should not have usage: %v", created["usage"])
+	}
+}
+
+// P11：远程订阅的 Profile-Update-Interval 应同步为 interval_hours；响应头缺失时保留原值。
+func TestProfileIntervalFromUpstream(t *testing.T) {
+	interval := 6
+	sub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml")
+		if interval > 0 {
+			w.Header().Set("Profile-Update-Interval", strconv.Itoa(interval))
+		}
+		_, _ = w.Write([]byte("proxies:\n  - name: n1\n    type: vless\n    server: 127.0.0.1\n    port: 443\n"))
+	}))
+	defer sub.Close()
+	ts := newProfileTestServer(t)
+	code, created := postJSON(t, ts.URL+"/api/v1/profiles", map[string]any{
+		"name": "远程", "type": "remote", "url": sub.URL + "/sub", "interval_hours": 24,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create: code=%d body=%v", code, created)
+	}
+	id, _ := created["id"].(string)
+	if id == "" {
+		t.Fatalf("create: 缺少 id: %v", created)
+	}
+	if got, _ := created["interval_hours"].(float64); got != 6 {
+		t.Fatalf("create interval = %v，期望响应头值 6", created["interval_hours"])
+	}
+	// 刷新：响应头更新为 3 → interval_hours=3。
+	interval = 3
+	code, refreshed := postJSON(t, ts.URL+"/api/v1/profiles/"+id+"/refresh", map[string]any{})
+	if code != http.StatusOK {
+		t.Fatalf("refresh: code=%d body=%v", code, refreshed)
+	}
+	if got, _ := refreshed["interval_hours"].(float64); got != 3 {
+		t.Fatalf("refresh interval = %v，期望 3", refreshed["interval_hours"])
+	}
+	// 响应头缺失 → 保留原值 3。
+	interval = 0
+	code, kept := postJSON(t, ts.URL+"/api/v1/profiles/"+id+"/refresh", map[string]any{})
+	if code != http.StatusOK {
+		t.Fatalf("refresh(no header): code=%d body=%v", code, kept)
+	}
+	if got, _ := kept["interval_hours"].(float64); got != 3 {
+		t.Fatalf("refresh(no header) interval = %v，期望保留 3", kept["interval_hours"])
 	}
 }

@@ -103,7 +103,8 @@ type Store interface {
 	Update(id string, in Update) (Detail, error)
 	Delete(id string) error
 	// ReplaceContent 用新拉取的订阅内容与响应头元数据替换快照（remote 刷新）。
-	ReplaceContent(id string, content []byte, userinfo string) (Detail, error)
+	// intervalHours 来自 Profile-Update-Interval；<=0 表示响应头缺失，保留档案原值。
+	ReplaceContent(id string, content []byte, userinfo string, intervalHours int) (Detail, error)
 	AddNodes(id string, nodeYAML []byte, replace bool) (AddResult, error)
 	RemoveNode(id, name string) (Detail, error)
 	// ExportNodes 导出节点列表：format=json|yaml。

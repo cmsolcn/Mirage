@@ -109,13 +109,16 @@ func TestUsagePersistedAndRefreshed(t *testing.T) {
 	if len(list) != 1 || list[0].Usage == nil || list[0].Usage.Download != 200 {
 		t.Fatalf("list usage = %+v", list)
 	}
-	// 刷新：新内容 + 新 userinfo 持久化。
-	updated, err := store.ReplaceContent(detail.ID, []byte(testContent), "upload=300; download=400; total=1000; expire=1767225600")
+	// 刷新：新内容 + 新 userinfo + Profile-Update-Interval 持久化。
+	updated, err := store.ReplaceContent(detail.ID, []byte(testContent), "upload=300; download=400; total=1000; expire=1767225600", 6)
 	if err != nil {
 		t.Fatalf("ReplaceContent: %v", err)
 	}
 	if updated.Usage == nil || updated.Usage.Upload != 300 || updated.Usage.Download != 400 {
 		t.Fatalf("updated usage = %+v", updated.Usage)
+	}
+	if updated.IntervalHours != 6 {
+		t.Fatalf("updated interval = %d，期望 6", updated.IntervalHours)
 	}
 	// 重新打开仓库，确认 userinfo 落盘。
 	reopened, err := NewFileStore(dir)
@@ -126,10 +129,13 @@ func TestUsagePersistedAndRefreshed(t *testing.T) {
 	if err != nil || got.Usage == nil || got.Usage.Upload != 300 {
 		t.Fatalf("reopened usage = %+v err=%v", got.Usage, err)
 	}
-	// 没有 userinfo 的刷新应清空 usage。
-	cleared, err := reopened.ReplaceContent(detail.ID, []byte(testContent), "")
+	// 没有 userinfo 的刷新应清空 usage；响应头缺失（interval=0）时保留原 interval。
+	cleared, err := reopened.ReplaceContent(detail.ID, []byte(testContent), "", 0)
 	if err != nil || cleared.Usage != nil {
 		t.Fatalf("cleared usage = %+v err=%v", cleared.Usage, err)
+	}
+	if cleared.IntervalHours != 6 {
+		t.Fatalf("cleared interval = %d，期望保留 6", cleared.IntervalHours)
 	}
 }
 

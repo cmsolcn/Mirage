@@ -103,6 +103,10 @@ func (s *Server) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		content = fetched.Body
 		userinfo = fetched.Meta.Userinfo
+		// P11：Profile-Update-Interval 同步为 interval_hours；响应头缺失时保留请求值。
+		if fetched.Meta.IntervalHours > 0 {
+			payload.IntervalHours = fetched.Meta.IntervalHours
+		}
 	} else {
 		content = []byte(payload.Content)
 	}
@@ -200,7 +204,7 @@ func (s *Server) handleProfileRefresh(w http.ResponseWriter, r *http.Request) {
 		s.recordAudit(r, "profile.refresh", detail.ID, fmt.Errorf("拉取订阅失败"), "")
 		return
 	}
-	detail, err = store.ReplaceContent(detail.ID, fetched.Body, fetched.Meta.Userinfo)
+	detail, err = store.ReplaceContent(detail.ID, fetched.Body, fetched.Meta.Userinfo, fetched.Meta.IntervalHours)
 	if err != nil {
 		s.recordAudit(r, "profile.refresh", detail.ID, err, "")
 		s.writeError(w, err)

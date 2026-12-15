@@ -161,8 +161,8 @@ func (b *base) Delete(id string) error {
 	return nil
 }
 
-// ReplaceContent 用新内容替换快照（订阅刷新）。
-func (b *base) ReplaceContent(id string, content []byte, userinfo string) (Detail, error) {
+// ReplaceContent 用新内容替换快照（订阅刷新）；intervalHours>0 时同步 Profile-Update-Interval。
+func (b *base) ReplaceContent(id string, content []byte, userinfo string, intervalHours int) (Detail, error) {
 	if _, _, err := parseContent(content); err != nil {
 		return Detail{}, err
 	}
@@ -174,6 +174,9 @@ func (b *base) ReplaceContent(id string, content []byte, userinfo string) (Detai
 	}
 	rec.Content = content
 	rec.Userinfo = strings.TrimSpace(userinfo)
+	if intervalHours > 0 {
+		rec.IntervalHours = intervalHours
+	}
 	rec.UpdatedAt = nowUTC()
 	rec.LastError = ""
 	if b.onSave != nil {
